@@ -1,4 +1,4 @@
-﻿﻿<#
+﻿<#
 .SYNOPSIS
 Raft Simplified — Windows için sıfır bağımlılıklı otomatik kurucu ve kaldırıcı.
 #>

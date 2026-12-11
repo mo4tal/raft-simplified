@@ -285,6 +285,7 @@ class TestCrossPlatformDiscoveryAndInstallers(unittest.TestCase):
     def test_install_windows_ps1_has_utf8_bom_and_crlf(self) -> None:
         ps1 = (SCRIPTS_DIR / "install-windows.ps1").read_bytes()
         self.assertTrue(ps1.startswith(b"\xef\xbb\xbf"), "install-windows.ps1 UTF-8 BOM ile başlamalı")
+        self.assertFalse(ps1.startswith(b"\xef\xbb\xbf\xef\xbb\xbf"), "install-windows.ps1 çift UTF-8 BOM içermemeli")
         self.assertIn(b"\r\n", ps1, "install-windows.ps1 CRLF satır sonu kullanmalı")
         for bat_name in ("KUR-WINDOWS.bat", "KALDIR-WINDOWS.bat"):
             bat_bytes = (SCRIPTS_DIR / bat_name).read_bytes()
