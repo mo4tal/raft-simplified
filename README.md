@@ -43,8 +43,8 @@ Raft, Windows ve Linux (Steam Proton) üzerinde aynı x64 Unity Mono ikilisini �
 ```mermaid
 flowchart TD
     A["1. Releases sayfasını aç<br/>github.com/mo4tal/raft-simplified/releases/latest"] --> B{"Bilgisayarında BepInEx 5<br/>zaten kurulu mu?"}
-    B -- "Hayır / İlk kurulum<br/>(Emin değilsen bunu seç)" --> C["⬇️ İndir: RaftSimplified-v1.0.0-Full.zip<br/>(BepInEx 5 + Mod + Otomatik Kurucu)"]
-    B -- "Evet, zaten BepInEx var<br/>(Sadece güncelleme)" --> D["⬇️ İndir: RaftSimplified-v1.0.0-ModOnly.zip<br/>(Yalnızca Mod DLL + Kurucu)"]
+    B -- "Hayır / İlk kurulum<br/>(Emin değilsen bunu seç)" --> C["⬇️ İndir: RaftSimplified-v1.0.1-Full.zip<br/>(BepInEx 5 + Mod + Otomatik Kurucu)"]
+    B -- "Evet, zaten BepInEx var<br/>(Sadece güncelleme)" --> D["⬇️ İndir: RaftSimplified-v1.0.1-ModOnly.zip<br/>(Yalnızca Mod DLL + Kurucu)"]
     C --> E{"İşletim Sistemin?"}
     D --> E
     E -- "🪟 Windows" --> F["ZIP'i çıkar -> KUR-WINDOWS.bat çift tıkla<br/>(Steam Başlatma Seçeneği GEREKMEZ)"]
@@ -55,8 +55,8 @@ flowchart TD
 
 | Paket Adı | Kimler İndirmeli? | İçerik |
 | :--- | :--- | :--- |
-| **`RaftSimplified-v1.0.0-Full.zip`** *(Önerilen)* | **İlk kez kuranlar** (hem Windows hem Linux) | BepInEx 5 (`winhttp.dll` + çekirdek) + `BarrelLootBoost.dll` + Tek tık kurucular |
-| **`RaftSimplified-v1.0.0-ModOnly.zip`** | Bilgisayarında zaten `BepInEx 5` kurulu olanlar | Yalnızca `BarrelLootBoost.dll` + Tek tık kurucular *(mevcut `.cfg` ayarlarınıza dokunmaz)* |
+| **`RaftSimplified-v1.0.1-Full.zip`** *(Önerilen)* | **İlk kez kuranlar** (hem Windows hem Linux) | BepInEx 5 (`winhttp.dll` + çekirdek) + `BarrelLootBoost.dll` + Tek tık kurucular |
+| **`RaftSimplified-v1.0.1-ModOnly.zip`** | Bilgisayarında zaten `BepInEx 5` kurulu olanlar | Yalnızca `BarrelLootBoost.dll` + Tek tık kurucular *(mevcut `.cfg` ayarlarınıza dokunmaz)* |
 
 ---
 
@@ -64,13 +64,13 @@ flowchart TD
 
 ### Yöntem 1 — Tek Tık Otomatik Kurulum *(Önerilen)*
 
-1. **[Son Sürüm (Releases)](https://github.com/mo4tal/raft-simplified/releases/latest)** sayfasından **`RaftSimplified-v1.0.0-Full.zip`** dosyasını indirin.
+1. **[Son Sürüm (Releases)](https://github.com/mo4tal/raft-simplified/releases/latest)** sayfasından **`RaftSimplified-v1.0.1-Full.zip`** dosyasını indirin.
 2. İndirilen `.zip` dosyasına **sağ tıklayın → "Tümünü Ayıkla..."** diyerek bir klasöre çıkarın *(örneğin Masaüstü)*.
    - *Önemli: ZIP içindeki dosyaları çıkarmadan doğrudan ZIP içinden `.bat` çalıştırmayın.*
 3. Çıkan klasördeki **`KUR-WINDOWS.bat`** dosyasına **çift tıklayın**.
    - **Windows Defender SmartScreen** *"Windows kişisel bilgisayarınızı korudu"* penceresi açarsa: **`Ek bilgi`** → **`Yine de çalıştır`** butonuna tıklayın.
    - Kurucu otomatik olarak:
-     - Steam Registry ve tüm disklerde (`C:`, `D:`, `E:`, `F:`) Raft klasörünüzü bulur *(bulamazsa sizden yolu ister)*.
+     - Steam Registry ve tüm mevcut disklerinizde Raft klasörünüzü bulur *(bulamazsa sizden yolu ister)*.
      - Varsa Raft kayıtlarınızın yedeğini `Belgeler\RaftSimplified-Backups\` içine alır.
      - Mevcut `.cfg` ayarlarınızı bozmadan mod ve BepInEx dosyalarını kopyalar ve kurulumu doğrular.
 4. **Steam'den Raft'ı normal şekilde başlatın!**
@@ -97,7 +97,7 @@ flowchart TD
 
 ### Yöntem 1 — Tek Komut Otomatik Kurulum *(Önerilen)*
 
-1. **[Son Sürüm (Releases)](https://github.com/mo4tal/raft-simplified/releases/latest)** sayfasından **`RaftSimplified-v1.0.0-Full.zip`** dosyasını indirin ve bir klasöre çıkarın.
+1. **[Son Sürüm (Releases)](https://github.com/mo4tal/raft-simplified/releases/latest)** sayfasından **`RaftSimplified-v1.0.1-Full.zip`** dosyasını indirin ve bir klasöre çıkarın.
 2. Çıkan klasörde terminal açın *(Steam Deck'te Masaüstü Modu → Konsole)* ve çalıştırın:
    ```bash
    bash install-linux.sh
@@ -148,7 +148,7 @@ Raft/                                          ◀── Raft.exe'nin bulunduğu
 > [!WARNING]
 > **En Sık Yapılan Hata — İç İçe Klasör:**
 > ZIP içeriğini manuel kopyalarken dosyaları bir alt klasörün içinde bırakmayın!
-> - ❌ **YANLIŞ:** `Raft/RaftSimplified-v1.0.0-Full/winhttp.dll`
+> - ❌ **YANLIŞ:** `Raft/RaftSimplified-v1.0.1-Full/winhttp.dll`
 > - ✅ **DOĞRU:** `Raft/winhttp.dll`
 
 ---
@@ -175,7 +175,7 @@ Windows ve Linux (Proton) oyuncuları aynı odada sorunsuz oynayabilir. Tek kura
 
 | Özellik | 🪟 Windows (Steam) | 🐧 Linux / Steam Deck (Proton) |
 | :--- | :--- | :--- |
-| Kullanılan ZIP | `RaftSimplified-v1.0.0-Full.zip` | **Aynı ZIP** |
+| Kullanılan ZIP | `RaftSimplified-v1.0.1-Full.zip` | **Aynı ZIP** |
 | Otomatik Kurucu | `KUR-WINDOWS.bat` (çift tık) | `bash install-linux.sh` |
 | Steam Başlatma Seçeneği | **Gerekmez** (boş) | **Zorunlu:** `WINEDLLOVERRIDES="winhttp=n,b" %command%` |
 | Kayıt Klasörü | `%USERPROFILE%\AppData\LocalLow\Redbeet Interactive\Raft\User` | `~/.local/share/Steam/steamapps/compatdata/648800/pfx/drive_c/users/steamuser/AppData/LocalLow/Redbeet Interactive/Raft/User` |
@@ -219,7 +219,7 @@ Oyun bir kez açıldıktan sonra `Raft/BepInEx/config/com.mo4tal.raft.barrel-loo
 | **Linux'ta oyun açılıyor ama `BepInEx/LogOutput.log` oluşmuyor** | Proton `winhttp.dll`'i yüklemiyor | Steam → Raft → Özellikler → Başlatma Seçenekleri'ne `WINEDLLOVERRIDES="winhttp=n,b" %command%` ekleyin. |
 | **Windows'ta `KUR-WINDOWS.bat` açınca SmartScreen uyarısı çıkıyor** | İmzalanmamış yerel `.bat`/`.ps1` betiği | Pencerede **`Ek bilgi`** → **`Yine de çalıştır`** seçin. İsterseniz manuel kurulum da yapabilirsiniz. |
 | **Raft C: dışında başka bir diskte (D:, E:, SD Kart)** | Özel Steam kütüphanesi | Otomatik kurucular Steam `libraryfolders.vdf` dosyasını okur ve tüm diskleri otomatik bulur. Bulamazsa klasör yolunu sorar. |
-| **`BepInEx.dll` eksik / ModOnly hatası** | İlk kurulumda `ModOnly` paketi indirilmiş | İlk kez kuruyorsanız mutlaka `RaftSimplified-v1.0.0-Full.zip` indirin. |
+| **`BepInEx.dll` eksik / ModOnly hatası** | İlk kurulumda `ModOnly` paketi indirilmiş | İlk kez kuruyorsanız mutlaka `RaftSimplified-v1.0.1-Full.zip` indirin. |
 | **Oyun açılmıyor veya eski kayda dönmek istiyorum** | Mod çakışması veya eski kayıt ihtiyacı | `KALDIR-WINDOWS.bat` / `--uninstall` çalıştırın; otomatik alınan kayıt yedeğinizi `Belgeler\RaftSimplified-Backups` (Windows) veya `~/.local/share/raft-simplified/backups` (Linux) altından geri yükleyin. |
 
 </details>
@@ -248,7 +248,7 @@ python scripts/install-bepinex.py
 python scripts/deploy-local.py
 
 # 4. Dağıtım paketi (.zip) üret
-python scripts/pack-windows.py --bepinex-zip cache/bepinex/BepInEx_win_x64_*.zip --version 1.0.0
+python scripts/pack-windows.py --bepinex-zip cache/bepinex/BepInEx_win_x64_*.zip --version 1.0.1
 ```
 
 </details>
@@ -277,7 +277,7 @@ make backup-saves
 make fetch-bepinex
 python3 scripts/install-bepinex.py
 make deploy
-make pack-release VERSION=1.0.0
+make pack-release VERSION=1.0.1
 ```
 
 </details>

@@ -58,31 +58,88 @@ jobs:
           $tmp = Join-Path $env:RUNNER_TEMP "raft-win-smoke"
           if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
           $pkgDir = Join-Path $tmp "pkg"
-          $raftDir = Join-Path $tmp "Raft"
+          $fakeSteam = Join-Path $tmp "FakeSteam"
+          $fakeLib = Join-Path $tmp "FakeLib"
+          $raftDir = Join-Path $fakeLib "steamapps\common\Raft"
+          $explicitRaftDir = Join-Path $tmp "ExplicitRaft"
           New-Item -ItemType Directory -Path (Join-Path $pkgDir "BepInEx\core"), (Join-Path $pkgDir "BepInEx\plugins\RaftSimplified"), (Join-Path $pkgDir "BepInEx\config") -Force | Out-Null
-          New-Item -ItemType Directory -Path (Join-Path $raftDir "BepInEx\config") -Force | Out-Null
+          New-Item -ItemType Directory -Path (Join-Path $fakeSteam "steamapps"), (Join-Path $raftDir "BepInEx\config"), (Join-Path $explicitRaftDir "BepInEx\config") -Force | Out-Null
 
           Copy-Item "scripts/install-windows.ps1" (Join-Path $pkgDir "install-windows.ps1")
+          Copy-Item "scripts/KUR-WINDOWS.bat" (Join-Path $pkgDir "KUR-WINDOWS.bat")
+          Copy-Item "scripts/KALDIR-WINDOWS.bat" (Join-Path $pkgDir "KALDIR-WINDOWS.bat")
           [System.IO.File]::WriteAllText((Join-Path $pkgDir "winhttp.dll"), "stub")
           [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\core\BepInEx.dll"), "stub")
           [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\plugins\RaftSimplified\BarrelLootBoost.dll"), "stub")
           [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg"), "NEW_CFG")
           [System.IO.File]::WriteAllText((Join-Path $raftDir "Raft.exe"), "stub")
           [System.IO.File]::WriteAllText((Join-Path $raftDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg"), "USER_CFG")
+          [System.IO.File]::WriteAllText((Join-Path $explicitRaftDir "Raft.exe"), "stub")
+          [System.IO.File]::WriteAllText((Join-Path $explicitRaftDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg"), "USER_CFG")
 
-          powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkgDir "install-windows.ps1") -RaftDir $raftDir -SkipBackup -NonInteractive
-          if ($LASTEXITCODE -ne 0) { throw "Installer failed with code $LASTEXITCODE" }
-          if (-not (Test-Path (Join-Path $raftDir "BepInEx\plugins\RaftSimplified\BarrelLootBoost.dll"))) {
-            throw "Installed mod DLL missing after install."
-          }
-          $cfg = Get-Content (Join-Path $raftDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg") -Raw
-          if ($cfg.Trim() -ne "USER_CFG") {
-            throw "Existing user config was overwritten: $cfg"
-          }
+          $escapedFakeLib = $fakeLib.Replace('\', '\\')
+          $vdfLines = @(
+            '"libraryfolders"'
+            '{'
+            '  "0"'
+            '  {'
+            '    "path"    "Z:\\GoneDrive\\SteamLibrary"'
+            '  }'
+            '  "1"'
+            '  {'
+            '    "path"    "Q:\\MissingSteam"'
+            '  }'
+            '  "2"'
+            '  {'
+            "    `"path`"    `"$escapedFakeLib`""
+            '  }'
+            '}'
+          )
+          $vdfContent = $vdfLines -join "`n"
+          [System.IO.File]::WriteAllText((Join-Path $fakeSteam "steamapps\libraryfolders.vdf"), $vdfContent)
 
-          powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkgDir "install-windows.ps1") -RaftDir $raftDir -Uninstall -NonInteractive
-          if ($LASTEXITCODE -ne 0) { throw "Uninstaller failed with code $LASTEXITCODE" }
-          if (Test-Path (Join-Path $raftDir "BepInEx\plugins\RaftSimplified")) {
-            throw "Plugins folder still exists after -Uninstall."
+          $origSteamRoot = $env:STEAM_ROOT
+          try {
+            # 1) Auto-discovery via KUR-WINDOWS.bat WITHOUT -RaftDir (handles non-existent drives Z:, Q:)
+            $env:STEAM_ROOT = $fakeSteam
+            Push-Location $pkgDir
+            try {
+              & cmd.exe /c "KUR-WINDOWS.bat -SkipBackup -NonInteractive"
+              if ($LASTEXITCODE -ne 0) { throw "KUR-WINDOWS.bat auto-discovery install failed with code $LASTEXITCODE" }
+              if (-not (Test-Path (Join-Path $raftDir "BepInEx\plugins\RaftSimplified\BarrelLootBoost.dll"))) {
+                throw "Installed mod DLL missing after KUR-WINDOWS.bat auto-discovery install."
+              }
+              $cfg = Get-Content (Join-Path $raftDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg") -Raw
+              if ($cfg.Trim() -ne "USER_CFG") {
+                throw "Existing user config was overwritten during auto-discovery install: $cfg"
+              }
+
+              & cmd.exe /c "KALDIR-WINDOWS.bat -NonInteractive"
+              if ($LASTEXITCODE -ne 0) { throw "KALDIR-WINDOWS.bat auto-discovery uninstall failed with code $LASTEXITCODE" }
+              if (Test-Path (Join-Path $raftDir "BepInEx\plugins\RaftSimplified")) {
+                throw "Plugins folder still exists after KALDIR-WINDOWS.bat uninstall."
+              }
+            } finally {
+              Pop-Location
+            }
+
+            # 2) Explicit -RaftDir install + uninstall via install-windows.ps1
+            powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkgDir "install-windows.ps1") -RaftDir $explicitRaftDir -SkipBackup -NonInteractive
+            if ($LASTEXITCODE -ne 0) { throw "Installer failed with code $LASTEXITCODE" }
+            if (-not (Test-Path (Join-Path $explicitRaftDir "BepInEx\plugins\RaftSimplified\BarrelLootBoost.dll"))) {
+              throw "Installed mod DLL missing after explicit -RaftDir install."
+            }
+            $cfgExplicit = Get-Content (Join-Path $explicitRaftDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg") -Raw
+            if ($cfgExplicit.Trim() -ne "USER_CFG") {
+              throw "Existing user config was overwritten: $cfgExplicit"
+            }
+
+            powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkgDir "install-windows.ps1") -RaftDir $explicitRaftDir -Uninstall -NonInteractive
+            if ($LASTEXITCODE -ne 0) { throw "Uninstaller failed with code $LASTEXITCODE" }
+            if (Test-Path (Join-Path $explicitRaftDir "BepInEx\plugins\RaftSimplified")) {
+              throw "Plugins folder still exists after -Uninstall."
+            }
+          } finally {
+            $env:STEAM_ROOT = $origSteamRoot
+            if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
           }
-          Remove-Item $tmp -Recurse -Force

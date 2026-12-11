@@ -6,11 +6,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -287,9 +289,21 @@ class TestCrossPlatformDiscoveryAndInstallers(unittest.TestCase):
         self.assertTrue(ps1.startswith(b"\xef\xbb\xbf"), "install-windows.ps1 UTF-8 BOM ile başlamalı")
         self.assertFalse(ps1.startswith(b"\xef\xbb\xbf\xef\xbb\xbf"), "install-windows.ps1 çift UTF-8 BOM içermemeli")
         self.assertIn(b"\r\n", ps1, "install-windows.ps1 CRLF satır sonu kullanmalı")
+        ps1_text = ps1.decode("utf-8-sig")
+        self.assertIsNone(
+            re.search(r"(?<![A-Za-z0-9_-])Join-Path(?![A-Za-z0-9_-])", ps1_text),
+            "install-windows.ps1 içinde PSDrive-bağımlı çıplak Join-Path kullanılmamalıdır",
+        )
         for bat_name in ("KUR-WINDOWS.bat", "KALDIR-WINDOWS.bat"):
             bat_bytes = (SCRIPTS_DIR / bat_name).read_bytes()
+            self.assertFalse(bat_bytes.startswith(b"\xef\xbb\xbf"), f"{bat_name} UTF-8 BOM içermemeli")
             self.assertIn(b"\r\n", bat_bytes, f"{bat_name} CRLF satır sonu kullanmalı")
+
+    def test_config_safe_path_checks_handle_oserror(self) -> None:
+        with mock.patch.object(Path, "is_dir", side_effect=OSError("The device is not ready")):
+            self.assertFalse(config._safe_is_dir(Path("Z:/MissingDrive")))
+        with mock.patch.object(Path, "is_file", side_effect=OSError("The device is not ready")):
+            self.assertFalse(config._safe_is_file(Path("Z:/MissingDrive/Raft.exe")))
 
     def test_backup_saves_zip_and_targz(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

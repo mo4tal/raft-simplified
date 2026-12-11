@@ -28,7 +28,7 @@ YÖNTEM 1 — TEK TIK OTOMATİK KURULUM (ÖNERİLEN)
    (Windows'ta sağ tık -> "Tümünü Ayıkla...")
 2. Çıkan klasördeki `KUR-WINDOWS.bat` dosyasına çift tıklayın.
    - Windows Defender SmartScreen uyarı verirse: "Ek bilgi" -> "Yine de çalıştır".
-   - Kurucu Steam/Raft klasörünü (C:, D:, E: dahil) otomatik bulur, kayıt yedeğinizi
+   - Kurucu Steam/Raft klasörünü (tüm mevcut diskler dahil) otomatik bulur, kayıt yedeğinizi
      Belgeler\\RaftSimplified-Backups altına alır ve kurulumu doğrular.
 3. Windows'ta Steam Başlatma Seçeneği (Launch Options) eklemenize GEREK YOKTUR.
 4. Steam'den Raft'ı normal şekilde başlatın.

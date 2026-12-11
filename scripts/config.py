@@ -33,9 +33,25 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 HOME = Path.home()
 
 
+def _safe_is_dir(path: Path) -> bool:
+    """Hazır olmayan/kopuk disk sürücülerinde OSError fırlatmadan dizin kontrolü yapar."""
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def _safe_is_file(path: Path) -> bool:
+    """Hazır olmayan/kopuk disk sürücülerinde OSError fırlatmadan dosya kontrolü yapar."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def parse_libraryfolders_vdf(vdf_path: Path) -> list[Path]:
     """Steam libraryfolders.vdf içindeki tüm kütüphane kök yollarını ayrıştırır."""
-    if not vdf_path.is_file():
+    if not _safe_is_file(vdf_path):
         return []
     try:
         text = vdf_path.read_text(encoding="utf-8", errors="ignore")
@@ -144,7 +160,7 @@ def _detect_primary_steam_root(steam_roots: list[Path] | None = None) -> Path:
     if env_root:
         return Path(env_root)
     for root in roots:
-        if root.is_dir():
+        if _safe_is_dir(root):
             return root
     return roots[0] if roots else (Path("C:/Program Files (x86)/Steam") if IS_WINDOWS else HOME / ".local/share/Steam")
 
@@ -157,7 +173,7 @@ def detect_raft_dir(steam_roots: list[Path] | None = None) -> Path:
 
     for lib in _iter_steam_libraries(steam_roots):
         candidate = lib / "steamapps/common/Raft"
-        if (candidate / "Raft.exe").is_file() or (candidate / "Raft_Data/Managed/Assembly-CSharp.dll").is_file():
+        if _safe_is_file(candidate / "Raft.exe") or _safe_is_file(candidate / "Raft_Data/Managed/Assembly-CSharp.dll"):
             return candidate
 
     if IS_WINDOWS:
@@ -178,7 +194,7 @@ def detect_raft_local_low_dir(steam_roots: list[Path] | None = None) -> Path:
             / STEAM_APP_ID
             / "pfx/drive_c/users/steamuser/AppData/LocalLow/Redbeet Interactive/Raft"
         )
-        if candidate.is_dir():
+        if _safe_is_dir(candidate):
             return candidate
 
     return (
@@ -193,7 +209,7 @@ def detect_steam_appmanifest(steam_roots: list[Path] | None = None) -> Path:
     """appmanifest_648800.acf dosyasını Steam kütüphanelerinde arar."""
     for lib in _iter_steam_libraries(steam_roots):
         candidate = lib / "steamapps" / f"appmanifest_{STEAM_APP_ID}.acf"
-        if candidate.is_file():
+        if _safe_is_file(candidate):
             return candidate
     return _detect_primary_steam_root(steam_roots) / "steamapps" / f"appmanifest_{STEAM_APP_ID}.acf"
 

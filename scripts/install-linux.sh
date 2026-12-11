@@ -102,11 +102,13 @@ collect_steam_libraries() {
     if [[ -f "$vdf" ]]; then
       while IFS= read -r lib_path; do
         [[ -n "$lib_path" ]] && add_lib "$lib_path"
-      done < <(grep -E '"path"[[:space:]]+"' "$vdf" | sed -E 's/.*"path"[[:space:]]+"([^"]+)".*/\1/' || true)
+      done < <(tr -d '\r' < "$vdf" | grep -E '"path"[[:space:]]+"' | sed -E 's/.*"path"[[:space:]]+"([^"]+)".*/\1/' || true)
     fi
   done
 
-  printf '%s\n' "${libs[@]}"
+  if [[ ${#libs[@]} -gt 0 ]]; then
+    printf '%s\n' "${libs[@]}"
+  fi
 }
 
 find_raft_dir() {

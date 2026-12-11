@@ -16,9 +16,58 @@ $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
+function Join-PathSafe {
+    param(
+        [string]$BasePath,
+        [string]$ChildPath
+    )
+    if ([string]::IsNullOrWhiteSpace($BasePath)) { return $ChildPath }
+    if ([string]::IsNullOrWhiteSpace($ChildPath)) { return $BasePath }
+    return [System.IO.Path]::Combine($BasePath, $ChildPath)
+}
+
+function Test-FileSafe {
+    param([string]$PathToCheck)
+    if ([string]::IsNullOrWhiteSpace($PathToCheck)) { return $false }
+    try {
+        return [System.IO.File]::Exists($PathToCheck)
+    } catch {
+        return $false
+    }
+}
+
+function Test-DirSafe {
+    param([string]$PathToCheck)
+    if ([string]::IsNullOrWhiteSpace($PathToCheck)) { return $false }
+    try {
+        return [System.IO.Directory]::Exists($PathToCheck)
+    } catch {
+        return $false
+    }
+}
+
+function Get-FullPathSafe {
+    param([string]$PathToResolve)
+    if ([string]::IsNullOrWhiteSpace($PathToResolve)) { return $PathToResolve }
+    try {
+        return [System.IO.Path]::GetFullPath($PathToResolve)
+    } catch {
+        return $PathToResolve
+    }
+}
+
+function Unblock-FileSafe {
+    param([string]$FilePath)
+    if (Test-FileSafe $FilePath) {
+        try {
+            Unblock-File -LiteralPath $FilePath -ErrorAction SilentlyContinue
+        } catch { }
+    }
+}
+
 function Write-Banner {
     Write-Host "==========================================================" -ForegroundColor Cyan
-    Write-Host "  Raft Simplified — Windows Otomatik Kurulum Yardimcisi" -ForegroundColor Cyan
+    Write-Host "  Raft Simplified — Windows Otomatik Kurulum Yardımcısı" -ForegroundColor Cyan
     Write-Host "==========================================================" -ForegroundColor Cyan
     Write-Host ""
 }
@@ -26,13 +75,22 @@ function Write-Banner {
 function Test-ValidRaftDir {
     param([string]$PathToCheck)
     if ([string]::IsNullOrWhiteSpace($PathToCheck)) { return $false }
-    $exe = Join-Path $PathToCheck "Raft.exe"
-    $dll = Join-Path $PathToCheck "Raft_Data\Managed\Assembly-CSharp.dll"
-    return (Test-Path -LiteralPath $exe -PathType Leaf) -or (Test-Path -LiteralPath $dll -PathType Leaf)
+    try {
+        $exe = Join-PathSafe $PathToCheck "Raft.exe"
+        $dll = Join-PathSafe $PathToCheck "Raft_Data\Managed\Assembly-CSharp.dll"
+        return (Test-FileSafe $exe) -or (Test-FileSafe $dll)
+    } catch {
+        return $false
+    }
 }
 
 function Get-SteamLibraryPaths {
     $roots = New-Object System.Collections.Generic.List[string]
+
+    if (-not [string]::IsNullOrWhiteSpace($env:STEAM_ROOT)) {
+        $roots.Add(($env:STEAM_ROOT.Trim() -replace '/', '\'))
+    }
+
     $regQueries = @(
         @{ Path = "HKCU:\Software\Valve\Steam"; Name = "SteamPath" },
         @{ Path = "HKLM:\SOFTWARE\WOW6432Node\Valve\Steam"; Name = "InstallPath" },
@@ -50,17 +108,34 @@ function Get-SteamLibraryPaths {
         } catch { }
     }
 
-    $defaults = @(
-        "C:\Program Files (x86)\Steam",
-        "C:\Program Files\Steam",
-        "D:\Steam",
-        "D:\SteamLibrary",
-        "E:\Steam",
-        "E:\SteamLibrary",
-        "F:\SteamLibrary"
-    )
-    foreach ($d in $defaults) {
-        $roots.Add($d)
+    $driveScanned = $false
+    try {
+        $drives = @([System.IO.DriveInfo]::GetDrives())
+        foreach ($d in $drives) {
+            try {
+                if (-not $d.IsReady) { continue }
+                if ($d.DriveType -ne [System.IO.DriveType]::Fixed -and $d.DriveType -ne [System.IO.DriveType]::Removable) {
+                    continue
+                }
+                $rootDrive = $d.RootDirectory.FullName.TrimEnd('\', '/')
+                if ([string]::IsNullOrWhiteSpace($rootDrive)) { continue }
+                $driveScanned = $true
+
+                if ([string]::Equals($rootDrive, "C:", [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $roots.Add((Join-PathSafe $rootDrive "Program Files (x86)\Steam"))
+                    $roots.Add((Join-PathSafe $rootDrive "Program Files\Steam"))
+                }
+                $roots.Add((Join-PathSafe $rootDrive "Steam"))
+                $roots.Add((Join-PathSafe $rootDrive "SteamLibrary"))
+                $roots.Add((Join-PathSafe $rootDrive "Games\Steam"))
+                $roots.Add((Join-PathSafe $rootDrive "Games\SteamLibrary"))
+            } catch { }
+        }
+    } catch { }
+
+    if (-not $driveScanned) {
+        $roots.Add("C:\Program Files (x86)\Steam")
+        $roots.Add("C:\Program Files\Steam")
     }
 
     $libs = New-Object System.Collections.Generic.List[string]
@@ -68,15 +143,21 @@ function Get-SteamLibraryPaths {
 
     foreach ($r in $roots) {
         if ([string]::IsNullOrWhiteSpace($r)) { continue }
-        if ($seen.Add($r)) { $libs.Add($r) }
+        $normalizedRoot = ($r.Trim() -replace '/', '\').TrimEnd('\')
+        if ([string]::IsNullOrWhiteSpace($normalizedRoot)) { continue }
+        if ($seen.Add($normalizedRoot)) { $libs.Add($normalizedRoot) }
 
-        $vdf = Join-Path $r "steamapps\libraryfolders.vdf"
-        if (Test-Path -LiteralPath $vdf -PathType Leaf) {
+        $vdf = Join-PathSafe $normalizedRoot "steamapps\libraryfolders.vdf"
+        if (Test-FileSafe $vdf) {
             try {
-                $content = Get-Content -LiteralPath $vdf -Raw -Encoding UTF8
-                $matches = [regex]::Matches($content, '"path"\s+"([^"]+)"')
+                $content = [System.IO.File]::ReadAllText($vdf, [System.Text.Encoding]::UTF8)
+                $matches = [regex]::Matches(
+                    $content,
+                    '"path"\s+"([^"]+)"',
+                    [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
+                )
                 foreach ($m in $matches) {
-                    $libPath = ($m.Groups[1].Value -replace '\\\\', '\').Trim()
+                    $libPath = ($m.Groups[1].Value -replace '\\\\', '\' -replace '/', '\').Trim().TrimEnd('\')
                     if (-not [string]::IsNullOrWhiteSpace($libPath) -and $seen.Add($libPath)) {
                         $libs.Add($libPath)
                     }
@@ -84,7 +165,7 @@ function Get-SteamLibraryPaths {
             } catch { }
         }
     }
-    return $libs
+    return @($libs)
 }
 
 function Find-RaftDirectory {
@@ -92,21 +173,21 @@ function Find-RaftDirectory {
 
     if (-not [string]::IsNullOrWhiteSpace($ExplicitDir)) {
         if (Test-ValidRaftDir $ExplicitDir) {
-            return (Resolve-Path -LiteralPath $ExplicitDir).Path
+            return (Get-FullPathSafe $ExplicitDir)
         }
         throw "Belirtilen Raft klasörü geçerli değil (Raft.exe bulunamadı): $ExplicitDir"
     }
 
     if (-not [string]::IsNullOrWhiteSpace($env:RAFT_DIR)) {
         if (Test-ValidRaftDir $env:RAFT_DIR) {
-            return (Resolve-Path -LiteralPath $env:RAFT_DIR).Path
+            return (Get-FullPathSafe $env:RAFT_DIR)
         }
     }
 
-    foreach ($lib in (Get-SteamLibraryPaths)) {
-        $candidate = Join-Path $lib "steamapps\common\Raft"
+    foreach ($lib in @(Get-SteamLibraryPaths)) {
+        $candidate = Join-PathSafe $lib "steamapps\common\Raft"
         if (Test-ValidRaftDir $candidate) {
-            return (Resolve-Path -LiteralPath $candidate).Path
+            return (Get-FullPathSafe $candidate)
         }
     }
 
@@ -126,27 +207,46 @@ function Find-RaftDirectory {
         }
         $cleaned = $entered.Trim().Trim('"')
         if (Test-ValidRaftDir $cleaned) {
-            return (Resolve-Path -LiteralPath $cleaned).Path
+            return (Get-FullPathSafe $cleaned)
         }
         Write-Host "[HATA] Bu klasörde Raft.exe bulunamadı: $cleaned" -ForegroundColor Red
     }
 }
 
 function Backup-RaftSaves {
-    $saveDir = Join-Path $env:USERPROFILE "AppData\LocalLow\Redbeet Interactive\Raft\User"
-    if (-not (Test-Path -LiteralPath $saveDir -PathType Container)) {
+    $saveDir = Join-PathSafe $env:USERPROFILE "AppData\LocalLow\Redbeet Interactive\Raft\User"
+    if (-not (Test-DirSafe $saveDir)) {
         Write-Host "[BİLGİ] Kayıt klasörü henüz yok (oyun ilk kez açılmamış olabilir); yedekleme atlandı." -ForegroundColor DarkGray
         return
     }
 
+    $zipDest = $null
     try {
-        $backupRoot = Join-Path $env:USERPROFILE "Documents\RaftSimplified-Backups"
-        New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+        $docsDir = [Environment]::GetFolderPath("MyDocuments")
+        if ([string]::IsNullOrWhiteSpace($docsDir)) {
+            $docsDir = Join-PathSafe $env:USERPROFILE "Documents"
+        }
+        $backupRoot = Join-PathSafe $docsDir "RaftSimplified-Backups"
+        if (-not (Test-DirSafe $backupRoot)) {
+            New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+        }
         $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-        $zipDest = Join-Path $backupRoot "raft-saves-$stamp.zip"
-        Compress-Archive -Path $saveDir -DestinationPath $zipDest -CompressionLevel Optimal -Force
+        $zipDest = Join-PathSafe $backupRoot "raft-saves-$stamp.zip"
+        if (Test-FileSafe $zipDest) {
+            Remove-Item -LiteralPath $zipDest -Force
+        }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            $saveDir,
+            $zipDest,
+            [System.IO.Compression.CompressionLevel]::Optimal,
+            $true
+        )
         Write-Host "[OK] Kayıt yedeği alındı -> $zipDest" -ForegroundColor Green
     } catch {
+        if (-not [string]::IsNullOrWhiteSpace($zipDest) -and (Test-FileSafe $zipDest)) {
+            try { Remove-Item -LiteralPath $zipDest -Force -ErrorAction SilentlyContinue } catch { }
+        }
         Write-Host "[UYARI] Kayıt yedeği alınırken hata oluştu (kuruluma devam ediliyor): $($_.Exception.Message)" -ForegroundColor Yellow
     }
 }
@@ -157,7 +257,7 @@ function Expand-ZipSafely {
         [string]$DestDir
     )
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $destFull = [System.IO.Path]::GetFullPath($DestDir)
+    $destFull = Get-FullPathSafe $DestDir
     if (-not $destFull.EndsWith([System.IO.Path]::DirectorySeparatorChar)) {
         $destFull += [System.IO.Path]::DirectorySeparatorChar
     }
@@ -166,15 +266,16 @@ function Expand-ZipSafely {
     try {
         foreach ($entry in $archive.Entries) {
             if ([string]::IsNullOrEmpty($entry.Name)) { continue }
-            $targetPath = [System.IO.Path]::GetFullPath((Join-Path $DestDir $entry.FullName))
+            $targetPath = Get-FullPathSafe (Join-PathSafe $DestDir $entry.FullName)
             if (-not $targetPath.StartsWith($destFull, [System.StringComparison]::OrdinalIgnoreCase)) {
                 throw "Güvenli olmayan ZIP yolu engellendi: $($entry.FullName)"
             }
             $parent = Split-Path -Parent $targetPath
-            if (-not (Test-Path -LiteralPath $parent)) {
+            if (-not (Test-DirSafe $parent)) {
                 New-Item -ItemType Directory -Path $parent -Force | Out-Null
             }
             [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $targetPath, $true)
+            Unblock-FileSafe $targetPath
         }
     } finally {
         $archive.Dispose()
@@ -191,33 +292,37 @@ function Copy-PackageTree {
     $preserved = 0
 
     foreach ($rootFile in @("winhttp.dll", "doorstop_config.ini", ".doorstop_version", "changelog.txt")) {
-        $srcFile = Join-Path $SourceRoot $rootFile
-        if (Test-Path -LiteralPath $srcFile -PathType Leaf) {
-            Copy-Item -LiteralPath $srcFile -Destination (Join-Path $TargetRaftDir $rootFile) -Force
+        $srcFile = Join-PathSafe $SourceRoot $rootFile
+        if (Test-FileSafe $srcFile) {
+            $destRootFile = Join-PathSafe $TargetRaftDir $rootFile
+            Copy-Item -LiteralPath $srcFile -Destination $destRootFile -Force
+            Unblock-FileSafe $destRootFile
             $copied++
         }
     }
 
-    $srcBepInEx = Join-Path $SourceRoot "BepInEx"
-    if (Test-Path -LiteralPath $srcBepInEx -PathType Container) {
-        $srcBepFull = [System.IO.Path]::GetFullPath($srcBepInEx)
-        $files = Get-ChildItem -LiteralPath $srcBepInEx -Recurse -File
+    $srcBepInEx = Join-PathSafe $SourceRoot "BepInEx"
+    if (Test-DirSafe $srcBepInEx) {
+        $srcBepFull = (Get-FullPathSafe $srcBepInEx).TrimEnd('\', '/')
+        $targetBepDir = Join-PathSafe $TargetRaftDir "BepInEx"
+        $files = @(Get-ChildItem -LiteralPath $srcBepInEx -Recurse -File)
         foreach ($file in $files) {
             $rel = $file.FullName.Substring($srcBepFull.Length).TrimStart('\', '/')
-            $dest = Join-Path (Join-Path $TargetRaftDir "BepInEx") $rel
+            $dest = Join-PathSafe $targetBepDir $rel
             $isCfg = $rel.StartsWith("config\", [System.StringComparison]::OrdinalIgnoreCase) -or
                      $rel.StartsWith("config/", [System.StringComparison]::OrdinalIgnoreCase)
 
-            if ($isCfg -and (Test-Path -LiteralPath $dest -PathType Leaf) -and (-not $OverwriteConfig)) {
+            if ($isCfg -and (Test-FileSafe $dest) -and (-not $OverwriteConfig)) {
                 $preserved++
                 continue
             }
 
             $destParent = Split-Path -Parent $dest
-            if (-not (Test-Path -LiteralPath $destParent)) {
+            if (-not (Test-DirSafe $destParent)) {
                 New-Item -ItemType Directory -Path $destParent -Force | Out-Null
             }
             Copy-Item -LiteralPath $file.FullName -Destination $dest -Force
+            Unblock-FileSafe $dest
             $copied++
         }
     }
@@ -230,14 +335,14 @@ function Install-FromGitRepo {
         [string]$RepoRoot,
         [string]$TargetRaftDir
     )
-    $hasWinhttp = Test-Path -LiteralPath (Join-Path $TargetRaftDir "winhttp.dll") -PathType Leaf
-    $hasBepDll = Test-Path -LiteralPath (Join-Path $TargetRaftDir "BepInEx\core\BepInEx.dll") -PathType Leaf
+    $hasWinhttp = Test-FileSafe (Join-PathSafe $TargetRaftDir "winhttp.dll")
+    $hasBepDll = Test-FileSafe (Join-PathSafe $TargetRaftDir "BepInEx\core\BepInEx.dll")
 
     if (-not ($hasWinhttp -and $hasBepDll)) {
-        $cacheDir = Join-Path $RepoRoot "cache\bepinex"
+        $cacheDir = Join-PathSafe $RepoRoot "cache\bepinex"
         $bepZip = $null
-        if (Test-Path -LiteralPath $cacheDir -PathType Container) {
-            $bepZip = Get-ChildItem -LiteralPath $cacheDir -Filter "BepInEx_win_x64_*.zip" | Sort-Object Name | Select-Object -Last 1
+        if (Test-DirSafe $cacheDir) {
+            $bepZip = @(Get-ChildItem -LiteralPath $cacheDir -Filter "BepInEx_win_x64_*.zip" | Sort-Object Name) | Select-Object -Last 1
         }
         if ($null -eq $bepZip) {
             Write-Host "[BİLGİ] Resmi BepInEx 5 (win_x64) GitHub üzerinden indiriliyor..." -ForegroundColor Cyan
@@ -248,14 +353,16 @@ function Install-FromGitRepo {
             foreach ($rel in $releases) {
                 if ($rel.prerelease -or $rel.draft) { continue }
                 if (-not ($rel.tag_name -like "v5.*")) { continue }
-                $asset = $rel.assets | Where-Object { $_.name -like "BepInEx_win_x64_5.*.zip" } | Select-Object -First 1
+                $asset = @($rel.assets | Where-Object { $_.name -like "BepInEx_win_x64_5.*.zip" }) | Select-Object -First 1
                 if ($null -ne $asset) { break }
             }
             if ($null -eq $asset) {
                 throw "GitHub üzerinde kararlı BepInEx 5 win_x64 arşivi bulunamadı."
             }
-            New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
-            $dlPath = Join-Path $cacheDir $asset.name
+            if (-not (Test-DirSafe $cacheDir)) {
+                New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
+            }
+            $dlPath = Join-PathSafe $cacheDir $asset.name
             Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $dlPath -Headers $headers -TimeoutSec 60
             $bepZip = Get-Item -LiteralPath $dlPath
         }
@@ -263,15 +370,19 @@ function Install-FromGitRepo {
         Expand-ZipSafely -ZipPath $bepZip.FullName -DestDir $TargetRaftDir
     }
 
-    $modsRoot = Join-Path $RepoRoot "mods"
-    $pluginDestDir = Join-Path $TargetRaftDir "BepInEx\plugins\RaftSimplified"
-    New-Item -ItemType Directory -Path $pluginDestDir -Force | Out-Null
+    $modsRoot = Join-PathSafe $RepoRoot "mods"
+    $pluginDestDir = Join-PathSafe $TargetRaftDir "BepInEx\plugins\RaftSimplified"
+    if (-not (Test-DirSafe $pluginDestDir)) {
+        New-Item -ItemType Directory -Path $pluginDestDir -Force | Out-Null
+    }
 
     $dllCount = 0
-    foreach ($modDir in (Get-ChildItem -LiteralPath $modsRoot -Directory)) {
-        $dllPath = Join-Path $modDir.FullName ("bin\Release\" + $modDir.Name + ".dll")
-        if (Test-Path -LiteralPath $dllPath -PathType Leaf) {
-            Copy-Item -LiteralPath $dllPath -Destination (Join-Path $pluginDestDir ($modDir.Name + ".dll")) -Force
+    foreach ($modDir in @(Get-ChildItem -LiteralPath $modsRoot -Directory)) {
+        $dllPath = Join-PathSafe $modDir.FullName ("bin\Release\" + $modDir.Name + ".dll")
+        if (Test-FileSafe $dllPath) {
+            $destDll = Join-PathSafe $pluginDestDir ($modDir.Name + ".dll")
+            Copy-Item -LiteralPath $dllPath -Destination $destDll -Force
+            Unblock-FileSafe $destDll
             $dllCount++
         }
     }
@@ -287,8 +398,8 @@ function Invoke-Uninstall {
         [string]$TargetRaftDir,
         [bool]$RemoveBepInEx
     )
-    $pluginsDir = Join-Path $TargetRaftDir "BepInEx\plugins\RaftSimplified"
-    if (Test-Path -LiteralPath $pluginsDir -PathType Container) {
+    $pluginsDir = Join-PathSafe $TargetRaftDir "BepInEx\plugins\RaftSimplified"
+    if (Test-DirSafe $pluginsDir) {
         Remove-Item -LiteralPath $pluginsDir -Recurse -Force
         Write-Host "[OK] Mod klasörü kaldırıldı: $pluginsDir" -ForegroundColor Green
     } else {
@@ -297,19 +408,19 @@ function Invoke-Uninstall {
 
     if ($RemoveBepInEx) {
         foreach ($f in @("winhttp.dll", "doorstop_config.ini", ".doorstop_version", "changelog.txt")) {
-            $p = Join-Path $TargetRaftDir $f
-            if (Test-Path -LiteralPath $p -PathType Leaf) {
+            $p = Join-PathSafe $TargetRaftDir $f
+            if (Test-FileSafe $p) {
                 Remove-Item -LiteralPath $p -Force
             }
         }
         foreach ($sub in @("BepInEx\core", "BepInEx\cache")) {
-            $p = Join-Path $TargetRaftDir $sub
-            if (Test-Path -LiteralPath $p -PathType Container) {
+            $p = Join-PathSafe $TargetRaftDir $sub
+            if (Test-DirSafe $p) {
                 Remove-Item -LiteralPath $p -Recurse -Force
             }
         }
-        $logFile = Join-Path $TargetRaftDir "BepInEx\LogOutput.log"
-        if (Test-Path -LiteralPath $logFile -PathType Leaf) {
+        $logFile = Join-PathSafe $TargetRaftDir "BepInEx\LogOutput.log"
+        if (Test-FileSafe $logFile) {
             Remove-Item -LiteralPath $logFile -Force
         }
         Write-Host "[OK] BepInEx altyapısı kaldırıldı (BepInEx\config ayarlarınız korundu)." -ForegroundColor Green
@@ -322,13 +433,13 @@ $exitCode = 0
 try {
     Write-Banner
 
-    $running = Get-Process -Name "Raft" -ErrorAction SilentlyContinue
-    if ($null -ne $running) {
+    $running = @(Get-Process -Name "Raft" -ErrorAction SilentlyContinue)
+    if ($running.Count -gt 0) {
         Write-Host "[UYARI] Raft şu anda çalışıyor görünüyor. Dosyaların kilitlenmemesi için oyunu kapatmanız önerilir." -ForegroundColor Yellow
         if ($NonInteractive) {
             throw "Raft çalışırken kurulum yapılamaz."
         }
-        $ans = Read-Host "Oyunu kapattıktan sonra devam etmek için Enter'a basın (iptal: Ctrl+C)"
+        $null = Read-Host "Oyunu kapattıktan sonra devam etmek için Enter'a basın (iptal: Ctrl+C)"
     }
 
     $targetRaft = Find-RaftDirectory -ExplicitDir $RaftDir
@@ -341,32 +452,34 @@ try {
             Backup-RaftSaves
         }
 
-        $scriptDirResolved = (Resolve-Path -LiteralPath $PSScriptRoot).Path.TrimEnd('\')
-        $raftDirResolved = (Resolve-Path -LiteralPath $targetRaft).Path.TrimEnd('\')
+        $scriptDirResolved = (Get-FullPathSafe $PSScriptRoot).TrimEnd('\')
+        $raftDirResolved = (Get-FullPathSafe $targetRaft).TrimEnd('\')
 
         if ([string]::Equals($scriptDirResolved, $raftDirResolved, [System.StringComparison]::OrdinalIgnoreCase)) {
-            Write-Host "[BİLGİ] Kurucu doğrudan Raft klasörünün içinde; dosya kopyalama atlanıp kurulum doğrulanıyor..." -ForegroundColor Cyan
-        } elseif (Test-Path -LiteralPath (Join-Path $PSScriptRoot "BepInEx") -PathType Container) {
+            Write-Host "[BİLGİ] Kurucu doğrudan Raft klasörünün içinde; dosya kopyalama atlanıp doğrulanıyor..." -ForegroundColor Cyan
+        } elseif (Test-DirSafe (Join-PathSafe $PSScriptRoot "BepInEx")) {
             $res = Copy-PackageTree -SourceRoot $PSScriptRoot -TargetRaftDir $targetRaft -OverwriteConfig:([bool]$ForceConfig)
             Write-Host "[OK] Paket dosyaları kopyalandı ($($res.Copied) dosya)." -ForegroundColor Green
             if ($res.Preserved -gt 0) {
                 Write-Host "[BİLGİ] Mevcut $($res.Preserved) yapılandırma (.cfg) dosyanız korundu." -ForegroundColor DarkGray
             }
-        } elseif (Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\mods") -PathType Container) {
-            $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
+        } elseif (Test-DirSafe (Join-PathSafe $PSScriptRoot "..\mods")) {
+            $repoRoot = Get-FullPathSafe (Join-PathSafe $PSScriptRoot "..")
             Install-FromGitRepo -RepoRoot $repoRoot -TargetRaftDir $targetRaft
+        } elseif ($scriptDirResolved.IndexOf("\Temp", [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            throw "Kurucuyu doğrudan ZIP penceresinin içinden çalıştırmış olabilirsiniz. Önce ZIP dosyasına sağ tıklayıp 'Tümünü Ayıkla...' ile bir klasöre çıkarın, ardından çıkarılan klasörden KUR-WINDOWS.bat dosyasını çalıştırın."
         } else {
             throw "Kurulacak mod kaynağı bulunamadı (BepInEx\ veya ..\mods\ mevcut değil)."
         }
 
         Write-Host ""
         Write-Host "--- Kurulum Doğrulaması ---" -ForegroundColor Cyan
-        $winhttpOk = Test-Path -LiteralPath (Join-Path $targetRaft "winhttp.dll") -PathType Leaf
-        $bepCoreOk = Test-Path -LiteralPath (Join-Path $targetRaft "BepInEx\core\BepInEx.dll") -PathType Leaf
-        $pluginDir = Join-Path $targetRaft "BepInEx\plugins\RaftSimplified"
-        $plugins = if (Test-Path -LiteralPath $pluginDir -PathType Container) {
+        $winhttpOk = Test-FileSafe (Join-PathSafe $targetRaft "winhttp.dll")
+        $bepCoreOk = Test-FileSafe (Join-PathSafe $targetRaft "BepInEx\core\BepInEx.dll")
+        $pluginDir = Join-PathSafe $targetRaft "BepInEx\plugins\RaftSimplified"
+        $plugins = @(if (Test-DirSafe $pluginDir) {
             Get-ChildItem -LiteralPath $pluginDir -Filter "*.dll" -File
-        } else { @() }
+        })
 
         if (-not ($winhttpOk -and $bepCoreOk)) {
             Write-Host "[HATA] BepInEx 5 çekirdek dosyaları eksik (winhttp.dll=$winhttpOk, BepInEx.dll=$bepCoreOk)!" -ForegroundColor Red
@@ -387,19 +500,32 @@ try {
             Write-Host "1. Windows'ta Steam Başlatma Seçeneği eklemenize GEREK YOKTUR."
             Write-Host "2. Steam'den Raft'ı normal şekilde başlatabilirsiniz."
             Write-Host "3. Kontrol için oyun açıldıktan sonra şu dosyaya bakabilirsiniz:"
-            Write-Host "   $targetRaft\BepInEx\LogOutput.log"
+            Write-Host "   $(Join-PathSafe $targetRaft 'BepInEx\LogOutput.log')"
             Write-Host "4. Ayarlar (ilk açılış sonrası oluşur):"
-            Write-Host "   $targetRaft\BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg"
+            Write-Host "   $(Join-PathSafe $targetRaft 'BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg')"
         }
     }
 } catch {
     Write-Host ""
     Write-Host "[HATA] $($_.Exception.Message)" -ForegroundColor Red
+    $ex = $_.Exception
+    $isAccessDenied = $false
+    $isIoLock = $false
+    while ($null -ne $ex) {
+        if ($ex -is [System.UnauthorizedAccessException]) { $isAccessDenied = $true }
+        elseif ($ex -is [System.IO.IOException]) { $isIoLock = $true }
+        $ex = $ex.InnerException
+    }
+    if ($isAccessDenied) {
+        Write-Host "[İPUCU] Hedef klasöre yazma izni yok (Program Files altında olabilir). KUR-WINDOWS.bat dosyasına sağ tıklayıp 'Yönetici olarak çalıştır' seçeneğini deneyin." -ForegroundColor Yellow
+    } elseif ($isIoLock) {
+        Write-Host "[İPUCU] Bir dosya başka bir program tarafından kilitli olabilir. Raft oyununun tamamen kapalı olduğundan ve antivirüsün dosyayı engellemediğinden emin olun." -ForegroundColor Yellow
+    }
     $exitCode = 1
 }
 
 if (-not $NonInteractive) {
     Write-Host ""
-    Read-Host "Pencereyi kapatmak için Enter tuşuna basın"
+    $null = Read-Host "Pencereyi kapatmak için Enter tuşuna basın"
 }
 exit $exitCode
