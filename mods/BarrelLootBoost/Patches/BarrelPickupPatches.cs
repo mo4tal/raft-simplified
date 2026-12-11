@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using HarmonyLib;
 using RaftSimplified.BarrelLootBoost.Core;
 using RaftSimplified.BarrelLootBoost.Runtime;
@@ -12,17 +11,20 @@ internal sealed class BarrelPickupState
     public BarrelLootContext.ScopeToken ScopeToken { get; }
     public PlayerInventory Inventory { get; }
     public BarrelLootRollResult RollResult { get; }
+    public ProgressionEvaluation? ProgressionEvaluation { get; }
     public string BarrelObjectName { get; }
 
     public BarrelPickupState(
         BarrelLootContext.ScopeToken scopeToken,
         PlayerInventory inventory,
         BarrelLootRollResult rollResult,
+        ProgressionEvaluation? progressionEvaluation,
         string barrelObjectName)
     {
         ScopeToken = scopeToken;
         Inventory = inventory;
         RollResult = rollResult;
+        ProgressionEvaluation = progressionEvaluation;
         BarrelObjectName = barrelObjectName;
     }
 }
@@ -64,21 +66,60 @@ internal static class BarrelPickupPatches
             }
 
             BarrelScopeOptions scope = Plugin.Settings.BuildScopeOptions();
-            if (!BarrelClassifier.IsTargetBarrel(item, scope))
+            ContainerKind containerKind = BarrelClassifier.Classify(item, scope);
+            if (containerKind == ContainerKind.Unknown)
             {
                 return;
             }
 
             BarrelLootSettings settings = Plugin.Settings.BuildSettings();
-            BarrelLootRollResult result = BarrelLootEngine.RollBonusLoot(settings, UnityRandomSource.Instance);
+            ProgressionOptions progOptions = Plugin.Settings.BuildProgressionOptions();
+            ProgressionEvaluation? progEvaluation = null;
+            IReadOnlyDictionary<ProgressionStage, StageLootPool>? stageCatalog = null;
+
+            if (progOptions.EnableProgressionScaling)
+            {
+                progEvaluation = RaftProgressionReader.EvaluateCurrent(progOptions, out bool upgraded);
+                if (upgraded)
+                {
+                    Plugin.Log.LogInfo($"[Progression] Yeni seviye açıldı -> {progEvaluation.StageDisplayName} ({progEvaluation.Reason})");
+                    LootFeedbackNotifier.NotifyStageUnlocked(progEvaluation);
+                }
+
+                stageCatalog = Plugin.Settings.BuildStageCatalog();
+            }
+
+            BarrelLootRollResult result = BarrelLootEngine.RollBonusLoot(
+                settings,
+                SystemRandomSource.Instance,
+                containerKind,
+                Plugin.RollTracker,
+                progEvaluation,
+                progOptions,
+                stageCatalog);
+
+            string barrelName = item.gameObject != null ? item.gameObject.name : containerKind.ToString();
+
             if (result.Tier == null)
             {
+                if (Plugin.Settings.LogEveryBarrelRoll.Value)
+                {
+                    RollStatsSnapshot stats = Plugin.RollTracker.GetSnapshot();
+                    string stageLabel = progEvaluation != null ? progEvaluation.StageDisplayName : "Klasik";
+                    string outcome = result.BlockedByCooldown
+                        ? $"cooldown (kalan={result.CooldownRemaining})"
+                        : $"normal (roll={result.RollValue:F4})";
+
+                    Plugin.Log.LogInfo(
+                        $"[Varil #{stats.TotalBarrels} | {barrelName} | {containerKind} | {stageLabel}] " +
+                        $"{outcome} | oran={stats.TriggeredCount}/{stats.TotalBarrels} ({stats.ObservedTriggerRate:P1})");
+                }
+
                 return;
             }
 
             BarrelLootContext.ScopeToken token = BarrelLootContext.Enter(inventory, result.Tier.Multiplier);
-            string barrelName = item.gameObject != null ? item.gameObject.name : "Barrel";
-            __state = new BarrelPickupState(token, inventory, result, barrelName);
+            __state = new BarrelPickupState(token, inventory, result, progEvaluation, barrelName);
         }
         catch (Exception ex)
         {
@@ -135,13 +176,21 @@ internal static class BarrelPickupPatches
                 }
             }
 
-            if (Plugin.Settings.LogBonusTriggers.Value)
+            if (Plugin.Settings.LogBonusTriggers.Value || Plugin.Settings.LogEveryBarrelRoll.Value)
             {
+                RollStatsSnapshot stats = Plugin.RollTracker.GetSnapshot();
+                string stageLabel = state.ProgressionEvaluation != null
+                    ? state.ProgressionEvaluation.StageDisplayName
+                    : "Klasik";
                 string extrasText = grantedSummary.Count > 0 ? string.Join(", ", grantedSummary) : "yok";
+
                 Plugin.Log.LogInfo(
-                    $"[{state.BarrelObjectName}] {state.RollResult.Tier.DisplayName} " +
-                    $"({state.RollResult.Tier.Multiplier}x loot) tetiklendi -> Ekstralar: {extrasText}");
+                    $"[Varil #{stats.TotalBarrels} | {state.BarrelObjectName} | {state.RollResult.ContainerKind} | {stageLabel}] " +
+                    $"{state.RollResult.Tier.DisplayName} ({state.RollResult.Tier.Multiplier}x, roll={state.RollResult.RollValue:F4}, " +
+                    $"oran={stats.TriggeredCount}/{stats.TotalBarrels}={stats.ObservedTriggerRate:P1}) -> Ekstralar: {extrasText}");
             }
+
+            LootFeedbackNotifier.NotifyBonusTrigger(state.RollResult, grantedSummary, state.ProgressionEvaluation);
         }
         catch (Exception ex)
         {

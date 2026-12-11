@@ -82,6 +82,26 @@ Bu rapor, yerel Steam Raft kurulumu (`~/.local/share/Steam/steamapps/common/Raft
   - Temel malzemeler: `MetalIngot`, `Plank`, `Plastic`
   - İstiflenebilirlik kontrolü: `Item_Base.settings_Inventory.Stackable` (`StackSize > 1`). Plan (`Blueprint_*`), tarif (`Recipe_*`) ve şapka gibi eşyalar `Stackable == false` döner.
 
+### 2.6. Doğrulanmış İlerleme, Araştırma, Hikâye ve Sohbet API'leri (`ilspycmd` Doğrulaması)
+
+- **Araştırma Masası ve Tarif Öğrenimi (`Inventory_ResearchTable`, `ResearchMenuItem`, `ItemInstance_Recipe`, `RGD_ResearchTableWorld`):**
+  - Dünya genelindeki araştırılan hammaddeler `Inventory_ResearchTable.GetResearchedItems()` (`List<Item_Base>`), öğrenilmiş tarifler ise `Inventory_ResearchTable.GetMenuItems()` (`ResearchMenuItem.Learned` + `ResearchMenuItem.GetItem()`) ve `CraftingMenu.AllRecipes` (`Item_Base.settings_recipe.Learned`, `LearnedFromBeginning`) üzerinden okunur.
+  - `Inventory_ResearchTable` örneği oyun içi sahnede `ComponentManager<Inventory_ResearchTable>.Value` üzerinden erişilebilir (`GameObject.FindWithTag("InventoryParent").GetComponentInChildren<Inventory_ResearchTable>(includeInactive: true)`).
+  - Tüm veriler `RGD_ResearchTableWorld` ile kaydedilir ve `Research()`, `LearnItem()`, `ResearchBlueprint()` çağrıları Host ↔ Client arasında ağ senkronludur.
+  - Creative / serbest mod kontrolü: `GameModeValueManager.GetCurrentGameModeValue().playerSpecificVariables.learnAllRecipiesAtStart`.
+- **Hikâye ve Not Defteri İlerlemesi (`NoteBook`, `ChunkPointType`):**
+  - `NoteBook.unlockedChunkPointType` (`static List<ChunkPointType>`) kilidi açılan frekans ve hikâye adalarını tutar (`Landmark_RadioTower`, `Landmark_Vasagatan`, `Landmark_Balboa`, `Landmark_CaravanIsland`, `Landmark_Tangaroa`, `Landmark_VarunaPoint`, `Landmark_Temperance`, `Landmark_Utopia`) ve `NoteBook.UnlockFrequency(ChunkPointType)` ile güncellenir.
+- **Oyun İçi Sohbet Bildirimi (`ChatManager`, `ChatTextFieldController`):**
+  - Yerel bildirim: `ComponentManager<ChatManager>.Value.chatFieldController.CreateLocalChatMessage(string)` (Unity rich-text `<color=...>` destekli).
+  - Parti yayını: `ChatManager.SendChatMessage(string, Network_UserId)`.
+- **Evre 0–4 Doğrulanmış `Item_Base.UniqueName` Öğeleri (`sharedassets0.assets`):**
+  - Evre 0 (Erken Sal): `Plank`, `Plastic`, `Scrap`, `Rope`, `Nail`, `Thatch`, `Stone`, `Cooked_Potato`, `Cooked_Beet`.
+  - Evre 1 (Fırın & Metal): `MetalIngot`, `MetalOre`, `Glass`, `VineGoo`, `Bolt`, `Hinge`, `Clay`, `Sand`, `Leather`, `Raw_GenericMeat`, `Cooked_GenericMeat`.
+  - Evre 2 (Navigasyon & Bakır): `CopperIngot`, `CopperOre`, `CircuitBoard`, `Battery`, `Arrow_Metal`, `Wool`, `Cooked_Salmon`, `Cooked_Catfish`.
+  - Evre 3 (Biyoyakıt & Endüstri): `BioFuel`, `HoneyComb`, `ExplosivePowder`, `ExplosiveGoo`, `TrashCube`, `Dirt`, `Claybowl_VegetableSoup`, `Claybowl_HeartyStew`, `Cooked_Shark`.
+  - Evre 4 (Titanyum & Elektrik): `TitaniumIngot`, `TitaniumOre`, `Battery_Advanced`, `Arrow_Titanium`, `ClayPlate_BBQ`, `ClayPlate_SharkDinner`.
+  - Kilometre taşı yapı/araç kimlikleri: `Placeable_CookingStand_Smelter`, `Placeable_CookingPot`, `Hook_Scrap`, `Placeable_Reciever`, `Placeable_Reciever_Antenna`, `Placeable_MotorWheel`, `Placeable_SteeringWheel`, `Placeable_Storage_Large`, `Placeable_BiofuelExtractor`, `Placeable_Recycler`, `Placeable_WaterTank`, `Placeable_Juicer`, `Placeable_ZiplineBase`, `Placeable_CookingStand_Smelter_Electric`, `Placeable_BatteryCharger`, `Placeable_Electric_Purifier`, `Placeable_CookingStand_Food_Electric`, `Placeable_WindTurbine`, `Placeable_BiofuelExtractor_Advanced`, `Hook_Titanium`, `Arrow_Titanium`.
+
 ---
 
 ## 3. Hızlı İnceleme Komutları

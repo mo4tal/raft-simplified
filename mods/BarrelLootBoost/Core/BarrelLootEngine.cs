@@ -1,10 +1,45 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace RaftSimplified.BarrelLootBoost.Core;
 
 public static class BarrelLootEngine
 {
+    public static float ParsePercentChance(string? raw, float fallbackPercent, out bool wasAdjustedOrWarned)
+    {
+        wasAdjustedOrWarned = false;
+        float safeFallback = Math.Clamp(fallbackPercent, 0f, 100f) / 100f;
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            wasAdjustedOrWarned = true;
+            return safeFallback;
+        }
+
+        string normalized = raw.Trim().Replace("%", string.Empty).Replace(" ", string.Empty);
+        if (normalized.IndexOf(',') >= 0)
+        {
+            normalized = normalized.Replace(',', '.');
+        }
+
+        if (!float.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed) ||
+            float.IsNaN(parsed) ||
+            float.IsInfinity(parsed) ||
+            parsed < 0f)
+        {
+            wasAdjustedOrWarned = true;
+            return safeFallback;
+        }
+
+        if (parsed > 100f)
+        {
+            wasAdjustedOrWarned = true;
+            return 1.0f;
+        }
+
+        return parsed / 100f;
+    }
     public static IReadOnlyList<string> ParseCsvList(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -71,18 +106,22 @@ public static class BarrelLootEngine
     /// Selects at most one loot tier from mutually exclusive probability bands.
     /// Tiers are evaluated from rarest/highest multiplier (Tier3 -> Tier2 -> Tier1).
     /// </summary>
-    public static LootTierDefinition? SelectTier(float roll01, BarrelLootSettings settings)
+    public static LootTierDefinition? SelectTier(float roll01, BarrelLootSettings settings, float chanceMultiplier = 1.0f)
     {
         if (settings == null)
         {
             throw new ArgumentNullException(nameof(settings));
         }
 
+        float mult = (float.IsNaN(chanceMultiplier) || float.IsInfinity(chanceMultiplier) || chanceMultiplier < 0f)
+            ? 0f
+            : chanceMultiplier;
+
         float r = float.IsNaN(roll01) ? 1.0f : Math.Clamp(roll01, 0f, 0.9999999f);
 
-        float c3 = Math.Clamp(settings.Tier3.Chance, 0f, 1f);
-        float c2 = Math.Clamp(settings.Tier2.Chance, 0f, 1f);
-        float c1 = Math.Clamp(settings.Tier1.Chance, 0f, 1f);
+        float c3 = Math.Clamp(settings.Tier3.Chance * mult, 0f, 1f);
+        float c2 = Math.Clamp(settings.Tier2.Chance * mult, 0f, 1f);
+        float c1 = Math.Clamp(settings.Tier1.Chance * mult, 0f, 1f);
 
         float total = c3 + c2 + c1;
         if (total <= 0f)
@@ -121,6 +160,25 @@ public static class BarrelLootEngine
 
     public static BarrelLootRollResult RollBonusLoot(BarrelLootSettings settings, IRandomSource rng)
     {
+        return RollBonusLoot(
+            settings,
+            rng,
+            ContainerKind.FloatingBarrel,
+            tracker: null,
+            progression: null,
+            progressionOptions: null,
+            stageCatalog: null);
+    }
+
+    public static BarrelLootRollResult RollBonusLoot(
+        BarrelLootSettings settings,
+        IRandomSource rng,
+        ContainerKind containerKind,
+        BarrelRollTracker? tracker,
+        ProgressionEvaluation? progression,
+        ProgressionOptions? progressionOptions,
+        IReadOnlyDictionary<ProgressionStage, StageLootPool>? stageCatalog = null)
+    {
         if (settings == null)
         {
             throw new ArgumentNullException(nameof(settings));
@@ -131,12 +189,58 @@ public static class BarrelLootEngine
             throw new ArgumentNullException(nameof(rng));
         }
 
-        LootTierDefinition? tier = SelectTier(rng.NextFloat01(), settings);
-        if (tier == null)
+        ProgressionStage? activeStage = (progression != null && progressionOptions != null && progressionOptions.EnableProgressionScaling)
+            ? progression.Stage
+            : null;
+
+        if (tracker != null && !tracker.TryBeginRoll(out int cooldownRemaining))
         {
-            return new BarrelLootRollResult(null, Array.Empty<ItemGrant>());
+            return new BarrelLootRollResult(
+                tier: null,
+                bonusGrants: Array.Empty<ItemGrant>(),
+                rollValue: 1.0f,
+                blockedByCooldown: true,
+                cooldownRemaining: cooldownRemaining,
+                progressionStage: activeStage,
+                containerKind: containerKind);
         }
 
+        float chanceMultiplier = settings.GetChanceMultiplier(containerKind);
+        float roll = rng.NextFloat01();
+        LootTierDefinition? tier = SelectTier(roll, settings, chanceMultiplier);
+        if (tier == null)
+        {
+            return new BarrelLootRollResult(
+                tier: null,
+                bonusGrants: Array.Empty<ItemGrant>(),
+                rollValue: roll,
+                blockedByCooldown: false,
+                cooldownRemaining: 0,
+                progressionStage: activeStage,
+                containerKind: containerKind);
+        }
+
+        tracker?.RecordTrigger(tier.Id, settings.MinBarrelsBetweenTriggers);
+
+        IReadOnlyList<ItemGrant> grants = (progression != null && progressionOptions != null && progressionOptions.EnableProgressionScaling)
+            ? BuildProgressionGrants(tier, settings, rng, progression, progressionOptions, stageCatalog)
+            : BuildClassicGrants(tier, settings, rng);
+
+        return new BarrelLootRollResult(
+            tier: tier,
+            bonusGrants: grants,
+            rollValue: roll,
+            blockedByCooldown: false,
+            cooldownRemaining: 0,
+            progressionStage: activeStage,
+            containerKind: containerKind);
+    }
+
+    private static IReadOnlyList<ItemGrant> BuildClassicGrants(
+        LootTierDefinition tier,
+        BarrelLootSettings settings,
+        IRandomSource rng)
+    {
         var grants = new List<ItemGrant>(6);
 
         if (tier.CookedVegetableAmount > 0 && settings.CookedVegetablePool.Count > 0)
@@ -182,7 +286,217 @@ public static class BarrelLootEngine
             grants.Add(new ItemGrant(settings.PlasticItem, Math.Min(tier.PlasticAmount, settings.MaxSingleGrantAmount)));
         }
 
-        return new BarrelLootRollResult(tier, grants);
+        return grants;
+    }
+
+    private static IReadOnlyList<ItemGrant> BuildProgressionGrants(
+        LootTierDefinition tier,
+        BarrelLootSettings settings,
+        IRandomSource rng,
+        ProgressionEvaluation progression,
+        ProgressionOptions progressionOptions,
+        IReadOnlyDictionary<ProgressionStage, StageLootPool>? stageCatalog)
+    {
+        StageLootPool pool = TieredLootCatalog.ResolveStagePool(progression.Stage, stageCatalog);
+        var grants = new List<ItemGrant>(7);
+
+        if (tier.CookedVegetableAmount > 0)
+        {
+            string? food = PickEligibleItem(pool.FoodPool, pool.FallbackFoodPool, pool.Stage, progression, progressionOptions, rng);
+            if (!string.IsNullOrEmpty(food))
+            {
+                AddOrMergeGrant(grants, food, tier.CookedVegetableAmount, settings.MaxSingleGrantAmount);
+            }
+        }
+
+        if ((tier.LeatherAmount > 0 || tier.RelatedRawMeatAmount > 0) && pool.LeatherMeatPairs.Count > 0)
+        {
+            LeatherMeatPair? pair = PickEligibleLeatherMeatPair(pool.LeatherMeatPairs, pool.Stage, progression, progressionOptions, rng);
+            if (pair != null)
+            {
+                if (tier.LeatherAmount > 0)
+                {
+                    AddOrMergeGrant(grants, pair.LeatherItem, tier.LeatherAmount, settings.MaxSingleGrantAmount);
+                }
+
+                if (tier.RelatedRawMeatAmount > 0)
+                {
+                    AddOrMergeGrant(grants, pair.RawMeatItem, tier.RelatedRawMeatAmount, settings.MaxSingleGrantAmount);
+                }
+            }
+        }
+
+        string? primaryItem = null;
+        (int minPrimary, int maxPrimary) = NormalizeRange(tier.MetalIngotMin, tier.MetalIngotMax);
+        if (maxPrimary > 0)
+        {
+            int primaryAmount = rng.NextIntInclusive(minPrimary, maxPrimary);
+            if (primaryAmount > 0)
+            {
+                primaryItem = PickEligibleItem(
+                    pool.PrimaryMaterialPool,
+                    pool.FallbackBasicPool,
+                    pool.Stage,
+                    progression,
+                    progressionOptions,
+                    rng);
+
+                if (!string.IsNullOrEmpty(primaryItem))
+                {
+                    AddOrMergeGrant(grants, primaryItem, primaryAmount, settings.MaxSingleGrantAmount);
+                }
+            }
+        }
+
+        if (pool.SecondaryMaterialPool.Count > 0 && maxPrimary > 0)
+        {
+            int secMin = Math.Max(1, minPrimary / 2);
+            int secMax = Math.Max(secMin, (maxPrimary + 1) / 2);
+            int secondaryAmount = rng.NextIntInclusive(secMin, secMax);
+            string? secondaryItem = PickEligibleItem(
+                pool.SecondaryMaterialPool,
+                pool.FallbackBasicPool,
+                pool.Stage,
+                progression,
+                progressionOptions,
+                rng,
+                excludeItem: primaryItem);
+
+            if (!string.IsNullOrEmpty(secondaryItem))
+            {
+                AddOrMergeGrant(grants, secondaryItem, secondaryAmount, settings.MaxSingleGrantAmount);
+            }
+        }
+
+        if (tier.PlankAmount > 0)
+        {
+            AddOrMergeGrant(grants, settings.PlankItem, tier.PlankAmount, settings.MaxSingleGrantAmount);
+        }
+
+        if (tier.PlasticAmount > 0)
+        {
+            AddOrMergeGrant(grants, settings.PlasticItem, tier.PlasticAmount, settings.MaxSingleGrantAmount);
+        }
+
+        return grants;
+    }
+
+    private static void AddOrMergeGrant(List<ItemGrant> grants, string itemName, int amount, int maxSingleGrantAmount)
+    {
+        int clamped = Math.Min(amount, maxSingleGrantAmount);
+        if (clamped <= 0)
+        {
+            return;
+        }
+
+        for (int i = 0; i < grants.Count; i++)
+        {
+            if (string.Equals(grants[i].ItemName, itemName, StringComparison.OrdinalIgnoreCase))
+            {
+                int merged = Math.Min(grants[i].Amount + clamped, maxSingleGrantAmount);
+                grants[i] = new ItemGrant(grants[i].ItemName, merged);
+                return;
+            }
+        }
+
+        grants.Add(new ItemGrant(itemName, clamped));
+    }
+
+    private static string? PickEligibleItem(
+        IReadOnlyList<string> candidates,
+        IReadOnlyList<string> fallbackPool,
+        ProgressionStage stage,
+        ProgressionEvaluation progression,
+        ProgressionOptions progressionOptions,
+        IRandomSource rng,
+        string? excludeItem = null)
+    {
+        var eligible = new List<string>(candidates.Count);
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            string item = candidates[i];
+            if (!string.IsNullOrEmpty(excludeItem) &&
+                string.Equals(item, excludeItem, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (ProgressionEvaluator.IsSpecialItemEligible(item, stage, progression, progressionOptions))
+            {
+                eligible.Add(item);
+            }
+        }
+
+        if (eligible.Count > 0)
+        {
+            return eligible[rng.NextIntInclusive(0, eligible.Count - 1)];
+        }
+
+        if (!string.IsNullOrEmpty(excludeItem))
+        {
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                string item = candidates[i];
+                if (ProgressionEvaluator.IsSpecialItemEligible(item, stage, progression, progressionOptions))
+                {
+                    eligible.Add(item);
+                }
+            }
+
+            if (eligible.Count > 0)
+            {
+                return eligible[rng.NextIntInclusive(0, eligible.Count - 1)];
+            }
+        }
+
+        if (fallbackPool.Count > 0)
+        {
+            if (!string.IsNullOrEmpty(excludeItem) && fallbackPool.Count > 1)
+            {
+                var fallbackFiltered = new List<string>(fallbackPool.Count);
+                for (int i = 0; i < fallbackPool.Count; i++)
+                {
+                    if (!string.Equals(fallbackPool[i], excludeItem, StringComparison.OrdinalIgnoreCase))
+                    {
+                        fallbackFiltered.Add(fallbackPool[i]);
+                    }
+                }
+
+                if (fallbackFiltered.Count > 0)
+                {
+                    return fallbackFiltered[rng.NextIntInclusive(0, fallbackFiltered.Count - 1)];
+                }
+            }
+
+            return fallbackPool[rng.NextIntInclusive(0, fallbackPool.Count - 1)];
+        }
+
+        return candidates.Count > 0 ? candidates[0] : null;
+    }
+
+    private static LeatherMeatPair? PickEligibleLeatherMeatPair(
+        IReadOnlyList<LeatherMeatPair> pairs,
+        ProgressionStage stage,
+        ProgressionEvaluation progression,
+        ProgressionOptions progressionOptions,
+        IRandomSource rng)
+    {
+        var eligible = new List<LeatherMeatPair>(pairs.Count);
+        for (int i = 0; i < pairs.Count; i++)
+        {
+            LeatherMeatPair pair = pairs[i];
+            if (ProgressionEvaluator.IsSpecialItemEligible(pair.LeatherItem, stage, progression, progressionOptions))
+            {
+                eligible.Add(pair);
+            }
+        }
+
+        if (eligible.Count > 0)
+        {
+            return eligible[rng.NextIntInclusive(0, eligible.Count - 1)];
+        }
+
+        return null;
     }
 
     public static int SafeMultiplyAmount(int baseAmount, int multiplier, int maxAmount = 999)
@@ -211,6 +525,11 @@ public static class BarrelClassifierRules
 
     public static bool IsTargetBarrel(BarrelClassificationInput input, BarrelScopeOptions options)
     {
+        return Classify(input, options) != ContainerKind.Unknown;
+    }
+
+    public static ContainerKind Classify(BarrelClassificationInput input, BarrelScopeOptions options)
+    {
         if (input == null)
         {
             throw new ArgumentNullException(nameof(input));
@@ -223,14 +542,14 @@ public static class BarrelClassifierRules
 
         if (input.IsDropped || !input.IsDefaultPickupType || input.HasValidItemInstance || !input.HasLootSource)
         {
-            return false;
+            return ContainerKind.Unknown;
         }
 
         for (int i = 0; i < HardExcludedSubstrings.Length; i++)
         {
             if (ContainsOrdinalIgnoreCase(input.ObjectName, HardExcludedSubstrings[i]))
             {
-                return false;
+                return ContainerKind.Unknown;
             }
         }
 
@@ -240,7 +559,7 @@ public static class BarrelClassifierRules
              ContainsOrdinalIgnoreCase(input.DropperAssetName, "Barrel") ||
              ContainsOrdinalIgnoreCase(input.YieldAssetName, "Barrel")))
         {
-            return true;
+            return ContainerKind.FloatingBarrel;
         }
 
         if (options.IncludeFloatingCrates &&
@@ -248,14 +567,14 @@ public static class BarrelClassifierRules
              ContainsOrdinalIgnoreCase(input.ObjectName, "Floating_Crate") ||
              ContainsOrdinalIgnoreCase(input.YieldAssetName, "Floating_Box")))
         {
-            return true;
+            return ContainerKind.FloatingCrate;
         }
 
         if (options.IncludeLandmarkCrates &&
             (ContainsOrdinalIgnoreCase(input.ObjectName, "LandmarkCrate") ||
              ContainsOrdinalIgnoreCase(input.DropperAssetName, "LandmarkCrate")))
         {
-            return true;
+            return ContainerKind.LandmarkCrate;
         }
 
         for (int i = 0; i < options.ExtraNamePatterns.Count; i++)
@@ -271,11 +590,11 @@ public static class BarrelClassifierRules
                 ContainsOrdinalIgnoreCase(input.DropperAssetName, pattern) ||
                 ContainsOrdinalIgnoreCase(input.YieldAssetName, pattern))
             {
-                return true;
+                return ContainerKind.CustomPattern;
             }
         }
 
-        return false;
+        return ContainerKind.Unknown;
     }
 
     private static bool ContainsOrdinalIgnoreCase(string source, string value)

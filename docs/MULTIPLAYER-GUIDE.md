@@ -10,7 +10,7 @@ Raft Windows x64 Unity Mono ikilisidir. Linux tarafında Steam Proton ile çalı
 
 | İşlem | Windows (Steam) | Linux / Steam Deck (Proton) |
 | :--- | :--- | :--- |
-| İndirilecek Release Paketi | `RaftSimplified-v1.0.1-Full.zip` | **Aynı ZIP** |
+| İndirilecek Release Paketi | `RaftSimplified-v1.1.0-Full.zip` | **Aynı ZIP** |
 | Otomatik Kurucu | `KUR-WINDOWS.bat` (çift tık) | `bash install-linux.sh` |
 | Mod DLL'leri | `Raft\BepInEx\plugins\RaftSimplified\*.dll` | `Raft/BepInEx/plugins/RaftSimplified/*.dll` |
 | Yapılandırma | `Raft\BepInEx\config\com.mo4tal.raft.*.cfg` | `Raft/BepInEx/config/com.mo4tal.raft.*.cfg` |
@@ -32,7 +32,7 @@ Raft Windows x64 Unity Mono ikilisidir. Linux tarafında Steam Proton ile çalı
 ### Geliştiriciler İçin (Kaynaktan Paketleme)
 - Tüm modları derleyip hem `Full` hem `ModOnly` release paketlerini tek komutla üretmek için:
   ```bash
-  make pack-release VERSION=1.0.1
+  make pack-release VERSION=1.1.0
   ```
 - Yerel test için Linux'ta `make backup-saves && make deploy`, Windows'ta `python scripts/backup-saves.py && python scripts/deploy-local.py` çalıştırabilirsiniz.
 

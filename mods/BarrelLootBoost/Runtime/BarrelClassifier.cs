@@ -10,9 +10,14 @@ internal static class BarrelClassifier
 
     public static bool IsTargetBarrel(PickupItem item, BarrelScopeOptions options)
     {
+        return Classify(item, options) != ContainerKind.Unknown;
+    }
+
+    public static ContainerKind Classify(PickupItem item, BarrelScopeOptions options)
+    {
         if (item == null)
         {
-            return false;
+            return ContainerKind.Unknown;
         }
 
         string dropperAssetName = string.Empty;
@@ -54,6 +59,6 @@ internal static class BarrelClassifier
             hasValidItemInstance: hasValidItemInstance,
             hasLootSource: hasLootSource);
 
-        return BarrelClassifierRules.IsTargetBarrel(input, options);
+        return BarrelClassifierRules.Classify(input, options);
     }
 }

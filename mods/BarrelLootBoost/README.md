@@ -1,33 +1,52 @@
 # BarrelLootBoost
 
 **GUID:** `com.mo4tal.raft.barrel-loot-boost`  
-**Sürüm:** `1.0.0`  
+**Sürüm:** `1.1.0`  
 **Hedef:** Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
-## Özellikler
+## Özellikler (`v1.1.0`)
 
-Tüm varil çeşitleri (yüzen variller `Pickup_Floating_Barrel`, varsayılan olarak açık olan yüzen kasalar `Pickup_Floating_Box` ve ada/sal kasaları `LandmarkCrate*`) toplandığında **elle toplama**, **kanca (`Hook`)** ve **toplama ağı (`ItemCollector`)** fark etmeksizin tek merkezde aşağıdaki bağımsız bonus tablosunu uygular:
+Tüm varil çeşitleri (yüzen variller `Pickup_Floating_Barrel`, yüzen kasalar `Pickup_Floating_Box` ve ada/sal kasaları `LandmarkCrate*`) toplandığında **elle toplama**, **kanca (`Hook`)** ve **toplama ağı (`ItemCollector`)** fark etmeksizin tek merkezde şans korumalı bonus ve öğrenim tabanlı seviyelendirilmiş ganimet uygular:
 
-| Kademe | Olasılık | Normal Loot Çarpanı | Pişmiş Sebze | Rastgele Deri | İlişkili Pişmemiş Et | Metal Ingot | Tahta | Plastik |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Kademe 1** | `%5` | `5x` | `+5` (`Cooked_Potato` / `Cooked_Beet`) | — | — | `+1..2` (`MetalIngot`) | `+2` (`Plank`) | `+3` (`Plastic`) |
-| **Kademe 2** | `%3` | `7x` | `+5` (`Cooked_Potato` / `Cooked_Beet`) | `+2` (`Leather`) | `+3` (`Raw_GenericMeat`) | `+2..3` (`MetalIngot`) | `+3` (`Plank`) | `+5` (`Plastic`) |
-| **Kademe 3** | `%1` | `10x` | `+8` (`Cooked_Potato` / `Cooked_Beet`) | `+5` (`Leather`) | `+5` (`Raw_GenericMeat`) | `+5..8` (`MetalIngot`) | `+5` (`Plank`) | `+8` (`Plastic`) |
+### 1. Şans Kademeleri ve Anti-Streak Koruması
+| Kademe | Varsayılan Şans (`ChancePercent`) | Normal Loot Çarpanı | Yiyecek | Deri / İlişkili Et *(Evre 1+)* | Ana İlerleme Malzemesi | Yardımcı Malzeme | Tahta / Plastik |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Kademe 1** | `%5.0` | `5x` | `+5` | — | `+1..2` | `+1` | `+2` / `+3` |
+| **Kademe 2** | `%3.0` | `7x` | `+5` | `+2` / `+3` | `+2..3` | `+1..2` | `+3` / `+5` |
+| **Kademe 3** | `%1.0` | `10x` | `+8` | `+5` / `+5` | `+5..8` | `+2..4` | `+5` / `+8` |
 
-> **Önemli Oyun Tasarımı Notu:**
-> - Raft'ın ikili (`Assembly-CSharp.dll`) veri tabanında yalnızca tek deri eşyası (`Leather`) vardır; yün ise `Wool` olarak ayrıdır. İlişkili pişmemiş et havuzu `Leather:Raw_GenericMeat` çifti olarak yapılandırılır ve istenirse `.cfg` üzerinden yeni çiftler eklenebilir.
+- **Güvenli Yüzde Ayrıştırıcı (`ChancePercent`):** Hem nokta (`5.0`) hem Türkçe virgül (`0,5`) hem `%` işareti (`3%`) güvenle ayrıştırılır; `TomlTypeConverter` kaynaklı yanlışlıkla `%100` tetiklenme hatası oluşmaz.
+- **Anti-Streak Soğuma (`MinBarrelsBetweenTriggers = 3`):** Bir bonus tetiklendikten sonraki `3` varilde tekrar tetiklenmez (arka arkaya patlama hissini önler; `0` yapılarak kapatılabilir).
+- **İzole PRNG (`SystemRandomSource`) ve Telemetri:** Oyun içi rastgelelikle çakışmaz; `LogEveryBarrelRoll = true` açıldığında her varilin `roll` değerini ve gerçekleşen oturum oranını loglar.
+- **Oyun İçi Sohbet Bildirimi ve `/barrelstats`:** Bonus tetiklendiğinde ve yeni evre açıldığında yerel sohbette renkli özet gösterir; sohbette `/barrelstats` yazarak aktif evreyi ve oturum istatistiklerini görebilirsiniz.
+
+### 2. Öğrenim & İlerleme Tabanlı 5 Evreli Seviyelendirme
+`Inventory_ResearchTable` (araştırılan öğeler + öğrenilen tarifler), `CraftingMenu` ve `NoteBook.unlockedChunkPointType` verilerinden aktif evreyi otomatik tespit eder:
+
+| Evre | Adı | Örnek Açılış Kilometre Taşları | Yiyecek Havuzu | Ana Malzeme Havuzu | Yardımcı Malzeme Havuzu |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| **Evre 0** | **Erken Sal** | Başlangıç seviyesi | `Cooked_Potato`, `Cooked_Beet` | `Scrap`, `Rope`, `Nail` | `Thatch`, `Stone` |
+| **Evre 1** | **Fırın ve Metal** | `Smelter`, `CookingPot`, `MetalIngot`, `Glass` | `Cooked_Potato`, `Cooked_Beet`, `Cooked_GenericMeat` | `MetalIngot`, `MetalOre` | `Glass`, `VineGoo`, `Bolt`, `Hinge`, `Clay`, `Sand` |
+| **Evre 2** | **Navigasyon ve Bakır** | `Reciever`, `MotorWheel`, `CopperIngot`, `Vasagatan`, `Balboa` | `Cooked_GenericMeat`, `Cooked_Salmon`, `Cooked_Catfish` | `CopperIngot`, `MetalIngot` | `CircuitBoard`, `Battery`, `Arrow_Metal`, `Wool` |
+| **Evre 3** | **Biyoyakıt ve Endüstri** | `BiofuelExtractor`, `Recycler`, `BioFuel`, `CaravanIsland`, `Tangaroa` | `Claybowl_VegetableSoup`, `Claybowl_HeartyStew`, `Cooked_Shark` | `BioFuel`, `CopperIngot`, `MetalIngot` | `HoneyComb`, `ExplosivePowder`, `TrashCube`, `CircuitBoard`, `Dirt` |
+| **Evre 4** | **Titanyum ve Elektrik** | `Smelter_Electric`, `BatteryCharger`, `TitaniumIngot`, `VarunaPoint`, `Temperance`, `Utopia` | `ClayPlate_BBQ`, `ClayPlate_SharkDinner`, `Claybowl_HeartyStew` | `TitaniumIngot`, `TitaniumOre`, `BioFuel` | `Battery_Advanced`, `Arrow_Titanium`, `CircuitBoard`, `ExplosivePowder`, `TrashCube` |
+
+> **Önemli Oyun Tasarımı Notları:**
+> - `RequireItemUnlockedForSpecialGrants = true` ile aynı evrede henüz araştırılmamış/önkoşulu açılmamış özel eşyalar erken düşmez; güvenli temel havuza düşülür.
 > - Plan (`Blueprint_*`), yemek tarifi (`Recipe_*`) ve şapka gibi istiflenemeyen (`StackSize = 1`) eşyalar varsayılan olarak `1` adet kalır (`MultiplyNonStackableItems = false`).
 > - Atılmış eşya kutuları (`Pickup_DropBox`), patlayıcı variller (`ExplosiveBarrel`), tüccar/pazar kasaları ve hikâye kasaları (`Briefcase`, `Safe`) hariç tutulur.
 
 ## Multiplayer ve Platform Eşliği
 
 - `PickupObjectManager.RemovePickupItem` toplama işlemini yalnızca toplayan oyuncunun yerel istemcisinde (`IsLocalPlayer`) `Pickup.AddItemToInventory` çağrısına yönlendirir.
-- Linux (Proton) Host ve Windows Client aynı `.dll` ve aynı `BepInEx/config/com.mo4tal.raft.barrel-loot-boost.cfg` dosyasıyla çifte tetiklenme ve desync olmadan çalışır.
+- `Inventory_ResearchTable` ve `NoteBook` ilerleme verileri Raft tarafından Host ↔ Client arasında zaten senkronlandığı için ekstra ağ paketi ve desync riski olmadan çalışır.
 
 ## Yapılandırma (`BepInEx/config/com.mo4tal.raft.barrel-loot-boost.cfg`)
 
-İlk çalıştırmada tüm ayarlar otomatik oluşur:
-- `[General]`: `Enabled`, `LogBonusTriggers`, `MultiplyNonStackableItems`, `MaxSingleGrantAmount`
-- `[Scope]`: `IncludeFloatingBarrels`, `IncludeFloatingCrates`, `IncludeLandmarkCrates`, `ExtraBarrelNamePatterns`
-- `[Pools]`: `CookedVegetablePool`, `LeatherMeatPairs`, `MetalIngotItem`, `PlankItem`, `PlasticItem`
-- `[Tier1_5x]`, `[Tier2_7x]`, `[Tier3_10x]`: Tüm olasılıklar, çarpanlar ve ekstra miktar aralıkları.
+- `[General]`: `Enabled`, `LogBonusTriggers`, `LogEveryBarrelRoll`, `MultiplyNonStackableItems`, `MaxSingleGrantAmount`, `MinBarrelsBetweenTriggers`
+- `[Feedback]`: `ShowInGameChatNotification`, `ShowStageUnlockNotification`, `BroadcastLegendaryToParty`
+- `[Scope]`: `IncludeFloatingBarrels`, `IncludeFloatingCrates`, `IncludeLandmarkCrates`, `ExtraBarrelNamePatterns`, konteyner şans çarpanları (`FloatingBarrelChanceMultiplier`, `FloatingCrateChanceMultiplier`, `LandmarkCrateChanceMultiplier`)
+- `[Progression]`: `EnableProgressionScaling`, `ProgressionMode` (`Hybrid`/`ResearchOnly`/`StoryOnly`), `ManualStageOverride` (`-1..4`), `RequireItemUnlockedForSpecialGrants`, `AllowLearnedCountFallback`, `CreativeModeStage`
+- `[Tier1_5x]`, `[Tier2_7x]`, `[Tier3_10x]`: `ChancePercent`, `Multiplier` ve miktar aralıkları
+- `[Stage0_EarlyRaft]` .. `[Stage4_TitaniumElectric]`: Her evreye özel `FoodPool`, `PrimaryMaterialPool`, `SecondaryMaterialPool`, `LeatherMeatPairs`
+- `[Pools]`: `EnableProgressionScaling = false` olduğunda klasik `v1.0.0` havuz ayarları

@@ -88,6 +88,10 @@ public sealed class BarrelLootSettings
     public string PlankItem { get; }
     public string PlasticItem { get; }
     public int MaxSingleGrantAmount { get; }
+    public int MinBarrelsBetweenTriggers { get; }
+    public float FloatingBarrelChanceMultiplier { get; }
+    public float FloatingCrateChanceMultiplier { get; }
+    public float LandmarkCrateChanceMultiplier { get; }
 
     public BarrelLootSettings(
         LootTierDefinition tier1,
@@ -98,7 +102,11 @@ public sealed class BarrelLootSettings
         string metalIngotItem = "MetalIngot",
         string plankItem = "Plank",
         string plasticItem = "Plastic",
-        int maxSingleGrantAmount = 999)
+        int maxSingleGrantAmount = 999,
+        int minBarrelsBetweenTriggers = 0,
+        float floatingBarrelChanceMultiplier = 1.0f,
+        float floatingCrateChanceMultiplier = 1.0f,
+        float landmarkCrateChanceMultiplier = 1.0f)
     {
         Tier1 = tier1 ?? throw new ArgumentNullException(nameof(tier1));
         Tier2 = tier2 ?? throw new ArgumentNullException(nameof(tier2));
@@ -109,6 +117,31 @@ public sealed class BarrelLootSettings
         PlankItem = string.IsNullOrWhiteSpace(plankItem) ? "Plank" : plankItem.Trim();
         PlasticItem = string.IsNullOrWhiteSpace(plasticItem) ? "Plastic" : plasticItem.Trim();
         MaxSingleGrantAmount = Math.Max(1, maxSingleGrantAmount);
+        MinBarrelsBetweenTriggers = Math.Max(0, minBarrelsBetweenTriggers);
+        FloatingBarrelChanceMultiplier = ClampMultiplier(floatingBarrelChanceMultiplier);
+        FloatingCrateChanceMultiplier = ClampMultiplier(floatingCrateChanceMultiplier);
+        LandmarkCrateChanceMultiplier = ClampMultiplier(landmarkCrateChanceMultiplier);
+    }
+
+    public float GetChanceMultiplier(ContainerKind kind)
+    {
+        return kind switch
+        {
+            ContainerKind.FloatingBarrel => FloatingBarrelChanceMultiplier,
+            ContainerKind.FloatingCrate => FloatingCrateChanceMultiplier,
+            ContainerKind.LandmarkCrate => LandmarkCrateChanceMultiplier,
+            _ => 1.0f,
+        };
+    }
+
+    private static float ClampMultiplier(float value)
+    {
+        if (float.IsNaN(value) || float.IsInfinity(value) || value < 0f)
+        {
+            return 1.0f;
+        }
+
+        return Math.Min(value, 10f);
     }
 
     public static BarrelLootSettings CreateDefault()
@@ -159,11 +192,28 @@ public sealed class BarrelLootRollResult
 {
     public LootTierDefinition? Tier { get; }
     public IReadOnlyList<ItemGrant> BonusGrants { get; }
+    public float RollValue { get; }
+    public bool BlockedByCooldown { get; }
+    public int CooldownRemaining { get; }
+    public ProgressionStage? ProgressionStage { get; }
+    public ContainerKind ContainerKind { get; }
 
-    public BarrelLootRollResult(LootTierDefinition? tier, IReadOnlyList<ItemGrant> bonusGrants)
+    public BarrelLootRollResult(
+        LootTierDefinition? tier,
+        IReadOnlyList<ItemGrant> bonusGrants,
+        float rollValue = 1.0f,
+        bool blockedByCooldown = false,
+        int cooldownRemaining = 0,
+        ProgressionStage? progressionStage = null,
+        ContainerKind containerKind = ContainerKind.Unknown)
     {
         Tier = tier;
         BonusGrants = bonusGrants ?? throw new ArgumentNullException(nameof(bonusGrants));
+        RollValue = rollValue;
+        BlockedByCooldown = blockedByCooldown;
+        CooldownRemaining = cooldownRemaining;
+        ProgressionStage = progressionStage;
+        ContainerKind = containerKind;
     }
 }
 
