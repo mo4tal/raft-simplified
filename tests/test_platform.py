@@ -64,6 +64,7 @@ class TestConfigAndEnvironment(unittest.TestCase):
             plugin_src = plugin_cs.read_text(encoding="utf-8")
             self.assertIn(f'PluginVersion = "{version_el.text}"', plugin_src)
 
+    @unittest.skipIf(sys.platform == "win32", "XDG ~/.local/bin/dotnet wrapper testi POSIX ortamı içindir.")
     def test_find_dotnet_prefers_local_bin_wrapper_when_not_on_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fake_home = Path(tmp)
@@ -249,11 +250,11 @@ class TestCrossPlatformDiscoveryAndInstallers(unittest.TestCase):
             )
             libs = config.parse_libraryfolders_vdf(vdf)
             self.assertEqual(
-                [str(p) for p in libs],
+                libs,
                 [
-                    "C:\\Program Files (x86)\\Steam",
-                    "D:\\SteamLibrary",
-                    "/mnt/games/SteamLibrary",
+                    Path("C:\\Program Files (x86)\\Steam"),
+                    Path("D:\\SteamLibrary"),
+                    Path("/mnt/games/SteamLibrary"),
                 ],
             )
 
