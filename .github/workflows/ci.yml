@@ -27,7 +27,9 @@ jobs:
           python-version: "3.12"
 
       - name: Run C# Unit Tests (Core Mod Logic)
-        run: dotnet test tests/BarrelLootBoost.Tests/BarrelLootBoost.Tests.csproj -c Release --verbosity normal
+        run: |
+          dotnet test tests/BarrelLootBoost.Tests/BarrelLootBoost.Tests.csproj -c Release --verbosity normal
+          dotnet test tests/StackSizeBoost.Tests/StackSizeBoost.Tests.csproj -c Release --verbosity normal
 
       - name: Run Python Platform Tests
         run: python -m unittest discover -s tests -v

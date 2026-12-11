@@ -11,6 +11,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{B2D30803
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BarrelLootBoost.Tests", "tests\BarrelLootBoost.Tests\BarrelLootBoost.Tests.csproj", "{898A2696-F859-4ABF-A9B3-41A7B9630922}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StackSizeBoost", "mods\StackSizeBoost\StackSizeBoost.csproj", "{63D965C9-44E8-4EFA-839F-81ED2513DCF6}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StackSizeBoost.Tests", "tests\StackSizeBoost.Tests\StackSizeBoost.Tests.csproj", "{AB0120B1-5A88-42B1-98AD-9B06AFAA7BF6}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -28,9 +32,19 @@ Global
 		{898A2696-F859-4ABF-A9B3-41A7B9630922}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{898A2696-F859-4ABF-A9B3-41A7B9630922}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{898A2696-F859-4ABF-A9B3-41A7B9630922}.Release|Any CPU.Build.0 = Release|Any CPU
+		{63D965C9-44E8-4EFA-839F-81ED2513DCF6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{63D965C9-44E8-4EFA-839F-81ED2513DCF6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{63D965C9-44E8-4EFA-839F-81ED2513DCF6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{63D965C9-44E8-4EFA-839F-81ED2513DCF6}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AB0120B1-5A88-42B1-98AD-9B06AFAA7BF6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AB0120B1-5A88-42B1-98AD-9B06AFAA7BF6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AB0120B1-5A88-42B1-98AD-9B06AFAA7BF6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AB0120B1-5A88-42B1-98AD-9B06AFAA7BF6}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{7FD8B379-9F15-42FE-B18D-70352FA5D5D6} = {B9A9A7D2-8284-477D-AA92-D466144BB32D}
 		{898A2696-F859-4ABF-A9B3-41A7B9630922} = {B2D30803-EE5C-4C7C-BDD7-597ED3EF602D}
+		{63D965C9-44E8-4EFA-839F-81ED2513DCF6} = {B9A9A7D2-8284-477D-AA92-D466144BB32D}
+		{AB0120B1-5A88-42B1-98AD-9B06AFAA7BF6} = {B2D30803-EE5C-4C7C-BDD7-597ED3EF602D}
 	EndGlobalSection
 EndGlobal

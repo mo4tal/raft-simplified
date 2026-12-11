@@ -50,6 +50,7 @@ class TestConfigAndEnvironment(unittest.TestCase):
         self.assertGreaterEqual(len(projects), 1)
         names = {p.stem for p in projects}
         self.assertIn("BarrelLootBoost", names)
+        self.assertIn("StackSizeBoost", names)
 
         for csproj in projects:
             mod_dir = csproj.parent

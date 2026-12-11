@@ -45,7 +45,7 @@ YÖNTEM 2 — MANUEL KURULUM (Script kullanmadan)
 DOĞRULAMA & AYARLAR
 -------------------
 - Oyun açıldıktan sonra `Raft\\BepInEx\\LogOutput.log` dosyasında
-  "BarrelLootBoost ... yüklendi" satırını görmelisiniz.
+  yüklü modların ("... yüklendi") satırlarını görmelisiniz.
 - Ayarlar ilk açılışta `Raft\\BepInEx\\config\\com.mo4tal.raft.*.cfg` içinde oluşur.
 - Multiplayer oynarken tüm oyuncular aynı mod sürümünü ve aynı .cfg oranlarını kullanmalıdır.
 

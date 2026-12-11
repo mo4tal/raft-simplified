@@ -102,6 +102,17 @@ Bu rapor, yerel Steam Raft kurulumu (`~/.local/share/Steam/steamapps/common/Raft
   - Evre 4 (Titanyum & Elektrik): `TitaniumIngot`, `TitaniumOre`, `Battery_Advanced`, `Arrow_Titanium`, `ClayPlate_BBQ`, `ClayPlate_SharkDinner`.
   - Kilometre taşı yapı/araç kimlikleri: `Placeable_CookingStand_Smelter`, `Placeable_CookingPot`, `Hook_Scrap`, `Placeable_Reciever`, `Placeable_Reciever_Antenna`, `Placeable_MotorWheel`, `Placeable_SteeringWheel`, `Placeable_Storage_Large`, `Placeable_BiofuelExtractor`, `Placeable_Recycler`, `Placeable_WaterTank`, `Placeable_Juicer`, `Placeable_ZiplineBase`, `Placeable_CookingStand_Smelter_Electric`, `Placeable_BatteryCharger`, `Placeable_Electric_Purifier`, `Placeable_CookingStand_Food_Electric`, `Placeable_WindTurbine`, `Placeable_BiofuelExtractor_Advanced`, `Hook_Titanium`, `Arrow_Titanium`.
 
+### 2.7. Doğrulanmış Stack Limiti, Katalog Yükleme ve Slot Serileştirme (`ilspycmd` Doğrulaması)
+
+- **`ItemInstance_Inventory` & `ItemManager`:**
+  - `ItemInstance_Inventory.stackSize` (`private int`, `StackSize => stackSize`, `Stackable => StackSize > 1`).
+  - `ItemInstance` kurulumda ve `Clone()` sırasında `itemBase.settings_Inventory.Clone()` kopyalar; oyun açılışında tüm eşya tanımları `ItemManager.PreloadAllItems()` (`IEnumerator`) veya `ItemManager.LoadAllItems()` (`private static void`) içinde `Resources.LoadAll<Item_Base>("IItems")` üzerinden yüklenir (`ItemManager.ItemsLoaded`).
+- **`Slot` & `RGD_Slot`:**
+  - `Slot.StackIsFull()` yuva doluluğunu `itemInstance.Amount >= itemInstance.settings_Inventory.StackSize` ile kontrol eder; `Inventory.AddItemRepetetivly()` yeni slota geçmeden önce `slot.StackIsFull()` kullanır.
+  - `RGD_Slot.itemAmount` tipi `short` (`Int16`, maks `32767`) olduğundan yığın limitleri `<= 9999` (varsayılan tavan `250`) tutulduğunda kayıt/ağ paketlerinde taşma riski yoktur.
+- **Güvenli Koruma Alanları:**
+  - `EquipSlotType` (`ItemInstance_Equipment.EquipType != EquipSlotType.None`), `ItemInstance_Recipe.IsBlueprint`, `Item_Base.MaxUses > 1` (çoklu kullanım/dayanıklılık) ve `StackSize <= 1` olan tüm eşyalar korunmalıdır.
+
 ---
 
 ## 3. Hızlı İnceleme Komutları
