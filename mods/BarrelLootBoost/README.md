@@ -1,12 +1,12 @@
 # BarrelLootBoost
 
 **GUID:** `com.mo4tal.raft.barrel-loot-boost`  
-**Sürüm:** `1.1.0`  
+**Sürüm:** `1.2.0`  
 **Hedef:** Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
-## Özellikler (`v1.1.0`)
+## Özellikler (`v1.2.0`)
 
-Tüm varil çeşitleri (yüzen variller `Pickup_Floating_Barrel`, yüzen kasalar `Pickup_Floating_Box` ve ada/sal kasaları `LandmarkCrate*`) toplandığında **elle toplama**, **kanca (`Hook`)** ve **toplama ağı (`ItemCollector`)** fark etmeksizin tek merkezde şans korumalı bonus ve öğrenim tabanlı seviyelendirilmiş ganimet uygular:
+Tüm varil çeşitleri (yüzen variller `Pickup_Floating_Barrel`, yüzen kasalar `Pickup_Floating_Box` ve ada/sal kasaları `LandmarkCrate*` / `Pickup_Landmark_*`) toplandığında **elle toplama**, **basılı tutma (`PickupChanneling`)**, **kanca (`Hook`)** ve **toplama ağı (`ItemCollector`)** fark etmeksizin tek merkezde şans korumalı bonus ve öğrenim tabanlı seviyelendirilmiş ganimet uygular:
 
 ### 1. Şans Kademeleri ve Anti-Streak Koruması
 | Kademe | Varsayılan Şans (`ChancePercent`) | Normal Loot Çarpanı | Yiyecek | Deri / İlişkili Et *(Evre 1+)* | Ana İlerleme Malzemesi | Yardımcı Malzeme | Tahta / Plastik |
@@ -17,8 +17,14 @@ Tüm varil çeşitleri (yüzen variller `Pickup_Floating_Barrel`, yüzen kasalar
 
 - **Güvenli Yüzde Ayrıştırıcı (`ChancePercent`):** Hem nokta (`5.0`) hem Türkçe virgül (`0,5`) hem `%` işareti (`3%`) güvenle ayrıştırılır; `TomlTypeConverter` kaynaklı yanlışlıkla `%100` tetiklenme hatası oluşmaz.
 - **Anti-Streak Soğuma (`MinBarrelsBetweenTriggers = 3`):** Bir bonus tetiklendikten sonraki `3` varilde tekrar tetiklenmez (arka arkaya patlama hissini önler; `0` yapılarak kapatılabilir).
+- **Tek-Slot Taşmasız Dağıtım (`SafeInventoryGranter`):** Çarpılan veya ekstra eklenen eşyalar eşyanın `StackSize` sınırına göre otomatik dilimlenerek envanter slotlarına güvenle yerleştirilir; tek bir boş slotun stack limitini aşması önlenir.
+- **Çok Tıklı Kanal (`PickupChanneling`) Oturum Koruması:** Ada kasaları gibi basılı tutularak parça parça açılan konteynerlerde ilk etkileşimde tek bir oturum zarı atılır; `E` bırakılıp tekrar basılsa bile aynı oturum sonucu korunur ve konteyner tamamen boşaltıldığında bonuslar yalnızca bir kez verilir.
 - **İzole PRNG (`SystemRandomSource`) ve Telemetri:** Oyun içi rastgelelikle çakışmaz; `LogEveryBarrelRoll = true` açıldığında her varilin `roll` değerini ve gerçekleşen oturum oranını loglar.
-- **Oyun İçi Sohbet Bildirimi ve `/barrelstats`:** Bonus tetiklendiğinde ve yeni evre açıldığında yerel sohbette renkli özet gösterir; sohbette `/barrelstats` yazarak aktif evreyi ve oturum istatistiklerini görebilirsiniz.
+- **Oyun İçi Sohbet Bildirimi ve Komutlar:** Bonus tetiklendiğinde ve yeni evre açıldığında yerel sohbette renkli özet gösterir. Sohbet komutları:
+  - `/barrelstats` — Aktif evreyi ve oturum istatistiklerini gösterir.
+  - `/barrelstats test` — Gerçek sayacı ve envanteri bozmadan bellek içi `1000` varil simülasyonu çalıştırır.
+  - `/barrelstats reset` — Oturum varil istatistiklerini sıfırlar.
+- **Sahne Geçişi Yaşam Döngüsü Koruması:** `HideFlags.HideAndDontSave` ve `GameManager.IsQuittingApplication` kontrolü ile dünya/sahne değişimlerinde Harmony yamaları aktif tutulur.
 
 ### 2. Öğrenim & İlerleme Tabanlı 5 Evreli Seviyelendirme
 `Inventory_ResearchTable` (araştırılan öğeler + öğrenilen tarifler), `CraftingMenu` ve `NoteBook.unlockedChunkPointType` verilerinden aktif evreyi otomatik tespit eder:

@@ -510,6 +510,78 @@ public static class BarrelLootEngine
         long product = (long)baseAmount * multiplier;
         return product >= ceiling ? ceiling : (int)product;
     }
+
+    public static IReadOnlyList<int> SplitIntoStackChunks(int totalAmount, int maxStackSize)
+    {
+        if (totalAmount <= 0)
+        {
+            return Array.Empty<int>();
+        }
+
+        int safeStack = Math.Max(1, maxStackSize);
+        int fullChunks = totalAmount / safeStack;
+        int remainder = totalAmount % safeStack;
+        int count = fullChunks + (remainder > 0 ? 1 : 0);
+
+        var chunks = new int[count];
+        for (int i = 0; i < fullChunks; i++)
+        {
+            chunks[i] = safeStack;
+        }
+
+        if (remainder > 0)
+        {
+            chunks[fullChunks] = remainder;
+        }
+
+        return chunks;
+    }
+
+    public static bool TryParseChatCommand(string? message, out string subCommand)
+    {
+        subCommand = string.Empty;
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return false;
+        }
+
+        string trimmed = message.Trim();
+        const string prefix = "/barrelstats";
+        if (!trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (trimmed.Length == prefix.Length)
+        {
+            return true;
+        }
+
+        if (!char.IsWhiteSpace(trimmed[prefix.Length]))
+        {
+            return false;
+        }
+
+        string arg = trimmed.Substring(prefix.Length).Trim();
+        if (arg.Length == 0)
+        {
+            return true;
+        }
+
+        if (string.Equals(arg, "test", StringComparison.OrdinalIgnoreCase))
+        {
+            subCommand = "test";
+            return true;
+        }
+
+        if (string.Equals(arg, "reset", StringComparison.OrdinalIgnoreCase))
+        {
+            subCommand = "reset";
+            return true;
+        }
+
+        return false;
+    }
 }
 
 public static class BarrelClassifierRules
@@ -547,34 +619,43 @@ public static class BarrelClassifierRules
 
         for (int i = 0; i < HardExcludedSubstrings.Length; i++)
         {
-            if (ContainsOrdinalIgnoreCase(input.ObjectName, HardExcludedSubstrings[i]))
+            if (ContainsAnySource(input, HardExcludedSubstrings[i]))
             {
                 return ContainerKind.Unknown;
             }
         }
 
-        if (options.IncludeFloatingBarrels &&
-            (string.Equals(input.PickupTerm, "Item/Barrel", StringComparison.OrdinalIgnoreCase) ||
-             ContainsOrdinalIgnoreCase(input.ObjectName, "Barrel") ||
-             ContainsOrdinalIgnoreCase(input.DropperAssetName, "Barrel") ||
-             ContainsOrdinalIgnoreCase(input.YieldAssetName, "Barrel")))
+        bool isLandmarkCrate =
+            ContainsAnySource(input, "LandmarkCrate") ||
+            (ContainsAnySource(input, "Pickup_Landmark") &&
+             (ContainsAnySource(input, "Crate") ||
+              ContainsAnySource(input, "Box") ||
+              ContainsAnySource(input, "Barrel")));
+
+        if (isLandmarkCrate)
         {
-            return ContainerKind.FloatingBarrel;
+            return options.IncludeLandmarkCrates ? ContainerKind.LandmarkCrate : ContainerKind.Unknown;
         }
 
-        if (options.IncludeFloatingCrates &&
-            (ContainsOrdinalIgnoreCase(input.ObjectName, "Floating_Box") ||
-             ContainsOrdinalIgnoreCase(input.ObjectName, "Floating_Crate") ||
-             ContainsOrdinalIgnoreCase(input.YieldAssetName, "Floating_Box")))
+        bool isFloatingBarrel =
+            string.Equals(input.PickupTerm, "Item/Barrel", StringComparison.OrdinalIgnoreCase) ||
+            ContainsAnySource(input, "Barrel");
+
+        if (isFloatingBarrel)
         {
-            return ContainerKind.FloatingCrate;
+            return options.IncludeFloatingBarrels ? ContainerKind.FloatingBarrel : ContainerKind.Unknown;
         }
 
-        if (options.IncludeLandmarkCrates &&
-            (ContainsOrdinalIgnoreCase(input.ObjectName, "LandmarkCrate") ||
-             ContainsOrdinalIgnoreCase(input.DropperAssetName, "LandmarkCrate")))
+        bool isFloatingCrate =
+            string.Equals(input.PickupTerm, "Item/Crate", StringComparison.OrdinalIgnoreCase) ||
+            ContainsAnySource(input, "Floating_Box") ||
+            ContainsAnySource(input, "Floating_Crate") ||
+            ContainsAnySource(input, "FloatingBox") ||
+            ContainsAnySource(input, "FloatingCrate");
+
+        if (isFloatingCrate)
         {
-            return ContainerKind.LandmarkCrate;
+            return options.IncludeFloatingCrates ? ContainerKind.FloatingCrate : ContainerKind.Unknown;
         }
 
         for (int i = 0; i < options.ExtraNamePatterns.Count; i++)
@@ -585,16 +666,21 @@ public static class BarrelClassifierRules
                 continue;
             }
 
-            if (ContainsOrdinalIgnoreCase(input.ObjectName, pattern) ||
-                ContainsOrdinalIgnoreCase(input.PickupTerm, pattern) ||
-                ContainsOrdinalIgnoreCase(input.DropperAssetName, pattern) ||
-                ContainsOrdinalIgnoreCase(input.YieldAssetName, pattern))
+            if (ContainsAnySource(input, pattern) ||
+                ContainsOrdinalIgnoreCase(input.PickupTerm, pattern))
             {
                 return ContainerKind.CustomPattern;
             }
         }
 
         return ContainerKind.Unknown;
+    }
+
+    private static bool ContainsAnySource(BarrelClassificationInput input, string value)
+    {
+        return ContainsOrdinalIgnoreCase(input.ObjectName, value) ||
+               ContainsOrdinalIgnoreCase(input.DropperAssetName, value) ||
+               ContainsOrdinalIgnoreCase(input.YieldAssetName, value);
     }
 
     private static bool ContainsOrdinalIgnoreCase(string source, string value)

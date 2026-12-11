@@ -16,6 +16,8 @@ internal sealed class SystemRandomSource : IRandomSource
         _random = new Random(seed);
     }
 
+    public static SystemRandomSource CreateIsolated() => new();
+
     public float NextFloat01()
     {
         lock (_sync)

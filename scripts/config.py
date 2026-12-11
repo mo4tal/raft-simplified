@@ -336,3 +336,130 @@ def list_mod_projects(mods_dir: Path | None = None) -> list[Path]:
     if not target.is_dir():
         return []
     return sorted(target.glob("*/*.csproj"))
+
+
+_INI_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*(?:[;#].*)?$")
+_HIDE_MGR_KEY_RE = re.compile(r"^(\s*HideManagerGameObject\s*=\s*)([^\r\n]*?)(\r?\n?)$")
+_LEGACY_CHANCE_RE = re.compile(r"^\s*Chance\s*=\s*")
+
+
+def is_bepinex_hide_manager_enabled(raft_dir: Path | None = None) -> bool:
+    """BepInEx.cfg [Chainloader] içinde HideManagerGameObject = true olup olmadığını döndürür."""
+    cfg_path = (raft_dir or RAFT_DIR) / "BepInEx" / "config" / "BepInEx.cfg"
+    if not _safe_is_file(cfg_path):
+        return False
+    try:
+        text = cfg_path.read_bytes().decode("utf-8", errors="replace")
+    except OSError:
+        return False
+
+    in_chainloader = False
+    for raw_line in text.splitlines():
+        section_match = _INI_SECTION_RE.match(raw_line)
+        if section_match:
+            in_chainloader = section_match.group(1).strip().lower() == "chainloader"
+            continue
+        if in_chainloader:
+            key_match = _HIDE_MGR_KEY_RE.match(raw_line)
+            if key_match:
+                return key_match.group(2).strip().lower() == "true"
+    return False
+
+
+def ensure_bepinex_core_config(raft_dir: Path) -> bool:
+    """BepInEx.cfg içinde [Chainloader] HideManagerGameObject = true ayarını garanti eder.
+
+    Dosya yoksa oluşturur ve True döner. Varsa satır sonlarını (CRLF/LF) ve diğer tüm
+    ayarları/yorumları koruyarak yalnızca ilgili değeri günceller; zaten true ise
+    dosyaya dokunmaz ve False döner.
+    """
+    cfg_path = raft_dir / "BepInEx" / "config" / "BepInEx.cfg"
+    if not cfg_path.is_file():
+        cfg_path.parent.mkdir(parents=True, exist_ok=True)
+        cfg_path.write_bytes("[Chainloader]\n\nHideManagerGameObject = true\n".encode("utf-8"))
+        return True
+
+    raw_bytes = cfg_path.read_bytes()
+    has_bom = raw_bytes.startswith(b"\xef\xbb\xbf")
+    payload = raw_bytes[3:] if has_bom else raw_bytes
+    text = payload.decode("utf-8", errors="replace")
+    default_eol = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines(keepends=True)
+
+    in_chainloader = False
+    seen_chainloader = False
+    seen_key = False
+    chainloader_end_idx = len(lines)
+    updated_lines = list(lines)
+    changed = False
+
+    for idx, line in enumerate(lines):
+        stripped_eol = line.rstrip("\r\n")
+        section_match = _INI_SECTION_RE.match(stripped_eol)
+        if section_match:
+            if in_chainloader:
+                chainloader_end_idx = idx
+                in_chainloader = False
+            if section_match.group(1).strip().lower() == "chainloader":
+                in_chainloader = True
+                seen_chainloader = True
+            continue
+
+        if in_chainloader:
+            key_match = _HIDE_MGR_KEY_RE.match(line)
+            if key_match:
+                seen_key = True
+                current_val = key_match.group(2).strip().lower()
+                if current_val == "true":
+                    return False
+                line_eol = key_match.group(3) or default_eol
+                updated_lines[idx] = f"{key_match.group(1)}true{line_eol}"
+                changed = True
+                break
+
+    if not seen_chainloader:
+        if updated_lines and not updated_lines[-1].endswith(("\n", "\r")):
+            updated_lines[-1] = updated_lines[-1] + default_eol
+        if updated_lines and updated_lines[-1].strip("\r\n") != "":
+            updated_lines.append(default_eol)
+        updated_lines.append(f"[Chainloader]{default_eol}")
+        updated_lines.append(f"HideManagerGameObject = true{default_eol}")
+        changed = True
+    elif not seen_key:
+        insert_idx = chainloader_end_idx
+        while insert_idx > 0 and updated_lines[insert_idx - 1].strip("\r\n") == "":
+            insert_idx -= 1
+        if insert_idx > 0 and not updated_lines[insert_idx - 1].endswith(("\n", "\r")):
+            updated_lines[insert_idx - 1] = updated_lines[insert_idx - 1] + default_eol
+        updated_lines.insert(insert_idx, f"HideManagerGameObject = true{default_eol}")
+        changed = True
+
+    if not changed:
+        return False
+
+    new_bytes = "".join(updated_lines).encode("utf-8")
+    if has_bom:
+        new_bytes = b"\xef\xbb\xbf" + new_bytes
+    cfg_path.write_bytes(new_bytes)
+    return True
+
+
+def clean_legacy_barrel_config(cfg_path: Path) -> bool:
+    """BarrelLootBoost v1.0.0'dan kalma yetim Chance = satırlarını siler (ChancePercent korunur)."""
+    if not cfg_path.is_file():
+        return False
+    raw_bytes = cfg_path.read_bytes()
+    has_bom = raw_bytes.startswith(b"\xef\xbb\xbf")
+    payload = raw_bytes[3:] if has_bom else raw_bytes
+    text = payload.decode("utf-8", errors="replace")
+    lines = text.splitlines(keepends=True)
+
+    kept = [line for line in lines if not _LEGACY_CHANCE_RE.match(line)]
+    if len(kept) == len(lines):
+        return False
+
+    new_bytes = "".join(kept).encode("utf-8")
+    if has_bom:
+        new_bytes = b"\xef\xbb\xbf" + new_bytes
+    cfg_path.write_bytes(new_bytes)
+    return True

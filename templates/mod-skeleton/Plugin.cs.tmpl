@@ -2,6 +2,7 @@ using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
+using UnityEngine;
 
 namespace RaftSimplified.{{MOD_NAME}};
 
@@ -19,6 +20,9 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void Awake()
     {
+        gameObject.hideFlags |= HideFlags.HideAndDontSave;
+        hideFlags |= HideFlags.HideAndDontSave;
+
         Log = Logger;
         Enabled = Config.Bind(
             "General",
@@ -40,6 +44,9 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnDestroy()
     {
-        _harmony?.UnpatchSelf();
+        if (GameManager.IsQuittingApplication)
+        {
+            _harmony?.UnpatchSelf();
+        }
     }
 }

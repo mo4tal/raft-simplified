@@ -429,6 +429,113 @@ function Invoke-Uninstall {
     }
 }
 
+function Ensure-BepInExCoreConfig {
+    param([string]$TargetRaftDir)
+
+    $cfgDir = Join-PathSafe $TargetRaftDir "BepInEx\config"
+    if (-not (Test-DirSafe $cfgDir)) {
+        New-Item -ItemType Directory -Path $cfgDir -Force | Out-Null
+    }
+
+    $bepCfg = Join-PathSafe $cfgDir "BepInEx.cfg"
+    if (-not (Test-FileSafe $bepCfg)) {
+        $freshContent = "[Chainloader]`r`n`r`nHideManagerGameObject = true`r`n"
+        [System.IO.File]::WriteAllText($bepCfg, $freshContent, [System.Text.UTF8Encoding]::new($false))
+        Write-Host "[OK] BepInEx.cfg oluşturuldu (HideManagerGameObject = true)." -ForegroundColor Green
+    } else {
+        $rawText = [System.IO.File]::ReadAllText($bepCfg, [System.Text.Encoding]::UTF8)
+        $eol = if ($rawText.Contains("`r`n")) { "`r`n" } else { "`n" }
+        $rawLines = [System.Text.RegularExpressions.Regex]::Split($rawText, "(?<=\r?\n)")
+        $lines = New-Object System.Collections.Generic.List[string]
+        foreach ($ln in $rawLines) {
+            if ($ln.Length -gt 0) {
+                $lines.Add($ln)
+            }
+        }
+
+        $inChainloader = $false
+        $seenChainloader = $false
+        $seenKey = $false
+        $chainloaderEndIdx = $lines.Count
+        $changed = $false
+
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            $line = $lines[$i]
+            $noEol = $line -replace "[\r\n]+$", ""
+            if ($noEol -match "^\s*\[([^\]]+)\]\s*(?:[;#].*)?$") {
+                if ($inChainloader) {
+                    $chainloaderEndIdx = $i
+                    $inChainloader = $false
+                }
+                if ($Matches[1].Trim().Equals("Chainloader", [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $inChainloader = $true
+                    $seenChainloader = $true
+                }
+                continue
+            }
+
+            if ($inChainloader -and $line -match "^(\s*HideManagerGameObject\s*=\s*)([^\r\n]*?)(\r?\n?)$") {
+                $seenKey = $true
+                $curVal = $Matches[2].Trim()
+                if (-not $curVal.Equals("true", [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $lineEol = if ([string]::IsNullOrEmpty($Matches[3])) { $eol } else { $Matches[3] }
+                    $lines[$i] = $Matches[1] + "true" + $lineEol
+                    $changed = $true
+                }
+                break
+            }
+        }
+
+        if (-not $seenChainloader) {
+            if ($lines.Count -gt 0 -and -not ($lines[$lines.Count - 1] -match "[\r\n]$")) {
+                $lines[$lines.Count - 1] = $lines[$lines.Count - 1] + $eol
+            }
+            if ($lines.Count -gt 0 -and ($lines[$lines.Count - 1] -replace "[\r\n]+$", "") -ne "") {
+                $lines.Add($eol)
+            }
+            $lines.Add("[Chainloader]" + $eol)
+            $lines.Add("HideManagerGameObject = true" + $eol)
+            $changed = $true
+        } elseif (-not $seenKey) {
+            $insertIdx = $chainloaderEndIdx
+            while ($insertIdx -gt 0 -and (($lines[$insertIdx - 1] -replace "[\r\n]+$", "") -eq "")) {
+                $insertIdx--
+            }
+            if ($insertIdx -gt 0 -and -not ($lines[$insertIdx - 1] -match "[\r\n]$")) {
+                $lines[$insertIdx - 1] = $lines[$insertIdx - 1] + $eol
+            }
+            $lines.Insert($insertIdx, "HideManagerGameObject = true" + $eol)
+            $changed = $true
+        }
+
+        if ($changed) {
+            $updatedText = [string]::Join("", $lines)
+            [System.IO.File]::WriteAllText($bepCfg, $updatedText, [System.Text.UTF8Encoding]::new($false))
+            Write-Host "[OK] BepInEx.cfg güncellendi (HideManagerGameObject = true)." -ForegroundColor Green
+        }
+    }
+
+    $barrelCfg = Join-PathSafe $cfgDir "com.mo4tal.raft.barrel-loot-boost.cfg"
+    if (Test-FileSafe $barrelCfg) {
+        $barrelText = [System.IO.File]::ReadAllText($barrelCfg, [System.Text.Encoding]::UTF8)
+        $barrelLines = [System.Text.RegularExpressions.Regex]::Split($barrelText, "(?<=\r?\n)")
+        $kept = New-Object System.Collections.Generic.List[string]
+        $removedCount = 0
+        foreach ($bl in $barrelLines) {
+            if ($bl.Length -eq 0) { continue }
+            if ($bl -match "^\s*Chance\s*=\s*") {
+                $removedCount++
+                continue
+            }
+            $kept.Add($bl)
+        }
+        if ($removedCount -gt 0) {
+            [System.IO.File]::WriteAllText($barrelCfg, [string]::Join("", $kept), [System.Text.UTF8Encoding]::new($false))
+            Write-Host "[OK] Eski BarrelLootBoost v1.0.0 Chance satırları temizlendi ($removedCount satır)." -ForegroundColor Green
+        }
+    }
+}
+
 $exitCode = 0
 try {
     Write-Banner
@@ -472,6 +579,8 @@ try {
             throw "Kurulacak mod kaynağı bulunamadı (BepInEx\ veya ..\mods\ mevcut değil)."
         }
 
+        Ensure-BepInExCoreConfig -TargetRaftDir $targetRaft
+
         Write-Host ""
         Write-Host "--- Kurulum Doğrulaması ---" -ForegroundColor Cyan
         $winhttpOk = Test-FileSafe (Join-PathSafe $targetRaft "winhttp.dll")
@@ -490,6 +599,7 @@ try {
             $exitCode = 1
         } else {
             Write-Host "[OK] BepInEx 5 çekirdeği hazır (winhttp.dll + BepInEx.dll)" -ForegroundColor Green
+            Write-Host "[OK] BepInEx yasam dongusu zirhi aktif (HideManagerGameObject = true)" -ForegroundColor Green
             foreach ($p in $plugins) {
                 Write-Host "[OK] Yüklü mod: $($p.Name)" -ForegroundColor Green
             }

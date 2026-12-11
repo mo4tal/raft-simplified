@@ -10,7 +10,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from config import BEPINEX_CACHE_DIR, IS_WINDOWS, RAFT_DIR, STEAM_LAUNCH_OPTIONS
+from config import BEPINEX_CACHE_DIR, IS_WINDOWS, RAFT_DIR, STEAM_LAUNCH_OPTIONS, ensure_bepinex_core_config
 
 
 def find_cached_zip(cache_dir: Path) -> Path | None:
@@ -70,7 +70,11 @@ def install(
     }
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
+    bep_cfg_updated = ensure_bepinex_core_config(raft_dir)
+
     print(f"BepInEx 5 kuruldu ({len(installed_files)} dosya) -> {raft_dir}")
+    if bep_cfg_updated:
+        print("BepInEx yaşam döngüsü zırhı yapılandırıldı (HideManagerGameObject = true).")
     if preserved_configs:
         print(f"Mevcut {len(preserved_configs)} yapılandırma dosyası korundu (--force-config ile üzerine yazılabilir).")
     if IS_WINDOWS:

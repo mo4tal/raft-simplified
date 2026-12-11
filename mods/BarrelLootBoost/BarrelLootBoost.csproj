@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>BarrelLootBoost</AssemblyName>
     <RootNamespace>RaftSimplified.BarrelLootBoost</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Description>Tüm varil ve yüzen/ada kasa çeşitleri için şans korumalı kademeli çarpan (5x/7x/10x) ve öğrenim tabanlı seviyelendirilmiş ek ganimet iyileştirmesi.</Description>
   </PropertyGroup>
 </Project>

@@ -39,7 +39,10 @@ internal static class BarrelClassifier
                 yieldAssetName = item.yieldHandler.yieldAsset.name;
             }
 
-            hasYield = item.yieldHandler.Yield != null && item.yieldHandler.Yield.Count > 0;
+            hasYield = (item.yieldHandler.Yield != null && item.yieldHandler.Yield.Count > 0) ||
+                       (item.yieldHandler.yieldAsset != null &&
+                        item.yieldHandler.yieldAsset.yieldAssets != null &&
+                        item.yieldHandler.yieldAsset.yieldAssets.Count > 0);
         }
 
         bool hasLootSource =

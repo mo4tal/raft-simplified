@@ -1,9 +1,11 @@
 using BepInEx;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using RaftSimplified.StackSizeBoost.Configuration;
 using RaftSimplified.StackSizeBoost.Core;
 using RaftSimplified.StackSizeBoost.Runtime;
+using UnityEngine;
 
 namespace RaftSimplified.StackSizeBoost;
 
@@ -12,16 +14,22 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.stack-size-boost";
     public const string PluginName = "StackSizeBoost";
-    public const string PluginVersion = "1.0.1";
+    public const string PluginVersion = "1.1.0";
 
     internal static ManualLogSource Log { get; private set; } = null!;
+    internal static ConfigFile? InstanceConfig { get; private set; }
     internal static StackSizeConfig Settings { get; private set; } = null!;
 
     private Harmony? _harmony;
+    private bool _isPatched;
 
     private void Awake()
     {
+        gameObject.hideFlags |= HideFlags.HideAndDontSave;
+        hideFlags |= HideFlags.HideAndDontSave;
+
         Log = Logger;
+        InstanceConfig = Config;
         Settings = new StackSizeConfig(Config);
         Settings.ValidateAndLogWarnings(Log);
 
@@ -36,6 +44,7 @@ public sealed class Plugin : BaseUnityPlugin
 
         _harmony = new Harmony(PluginGuid);
         _harmony.PatchAll();
+        _isPatched = true;
 
         StackBoostSettings built = Settings.BuildSettings();
         Log.LogInfo(
@@ -50,6 +59,13 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnConfigUpdated()
     {
+        if (Settings.Enabled.Value && (_harmony == null || !_isPatched))
+        {
+            _harmony ??= new Harmony(PluginGuid);
+            _harmony.PatchAll();
+            _isPatched = true;
+        }
+
         Settings.InvalidateCache();
         StackSizeApplier.InvalidateAppliedState();
         if (ItemManager.ItemsLoaded)
@@ -60,7 +76,17 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnDestroy()
     {
+        if (!GameManager.IsQuittingApplication)
+        {
+            Log?.LogDebug("Plugin GameObject OnDestroy tetiklendi (uygulama kapanmıyor); stack yamaları aktif tutuluyor.");
+            return;
+        }
+
         StackSizeApplier.RestoreOriginalStackSizes();
-        _harmony?.UnpatchSelf();
+        if (_isPatched)
+        {
+            _harmony?.UnpatchSelf();
+            _isPatched = false;
+        }
     }
 }

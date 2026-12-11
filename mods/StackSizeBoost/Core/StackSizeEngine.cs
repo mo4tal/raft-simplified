@@ -174,4 +174,38 @@ public static class StackSizeEngine
         // +2.5 + Floor(/5)*5 tam buçuklarda (7.5 -> 10, 12.5 -> 15, 37.5 -> 40) yukarı yuvarlar.
         return (int)Math.Floor((value + 2.5) / 5.0) * 5;
     }
+
+    public static bool TryParseChatCommand(string? raw, out string subCommand)
+    {
+        subCommand = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        string trimmed = raw.Trim();
+        const string command = "/stackstats";
+        if (!trimmed.StartsWith(command, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (trimmed.Length == command.Length)
+        {
+            return true;
+        }
+
+        if (!char.IsWhiteSpace(trimmed[command.Length]))
+        {
+            return false;
+        }
+
+        subCommand = trimmed.Substring(command.Length).Trim().ToLowerInvariant();
+        return true;
+    }
+
+    public static int ResolveSynchronizedStackSize(int currentInstanceStackSize, int baseItemStackSize)
+    {
+        return baseItemStackSize > 0 ? baseItemStackSize : currentInstanceStackSize;
+    }
 }

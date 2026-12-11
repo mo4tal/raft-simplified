@@ -426,6 +426,10 @@ class TestDoctor(unittest.TestCase):
         for section in ("project", "raft", "bepinex", "toolchain"):
             self.assertIn(section, report)
         self.assertTrue(report["raft"]["installed"])
+        self.assertIn("hide_manager_go_enabled", report["bepinex"])
+        self.assertIsInstance(report["bepinex"]["hide_manager_go_enabled"], bool)
+        self.assertIn("deployed_plugins", report["bepinex"])
+        self.assertIsInstance(report["bepinex"]["deployed_plugins"], dict)
         self.assertNotIn("antigravity", report)
 
 
@@ -450,6 +454,326 @@ class TestGitHygiene(unittest.TestCase):
             or "antigravity" in path.lower()
         ]
         self.assertEqual(violations, [], f"Git tarafından izlenmemesi gereken AI/ajan dosyaları bulundu: {violations}")
+
+
+class TestBepInExLifecycleHardening(unittest.TestCase):
+    def test_ensure_bepinex_core_config_creates_fresh_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            raft_dir = Path(tmp) / "Raft"
+            raft_dir.mkdir()
+
+            changed = config.ensure_bepinex_core_config(raft_dir)
+            self.assertTrue(changed)
+            cfg_path = raft_dir / "BepInEx" / "config" / "BepInEx.cfg"
+            self.assertTrue(cfg_path.is_file())
+            self.assertEqual(
+                cfg_path.read_text(encoding="utf-8"),
+                "[Chainloader]\n\nHideManagerGameObject = true\n",
+            )
+            self.assertTrue(config.is_bepinex_hide_manager_enabled(raft_dir))
+            self.assertFalse(config.ensure_bepinex_core_config(raft_dir))
+
+    def test_ensure_bepinex_core_config_surgical_crlf_and_lf(self) -> None:
+        for eol in ("\r\n", "\n"):
+            with self.subTest(eol=repr(eol)):
+                with tempfile.TemporaryDirectory() as tmp:
+                    raft_dir = Path(tmp) / "Raft"
+                    cfg_path = raft_dir / "BepInEx" / "config" / "BepInEx.cfg"
+                    cfg_path.parent.mkdir(parents=True)
+
+                    before_lines = [
+                        f"[Caching]{eol}",
+                        f"EnableAssemblyCache = true{eol}",
+                        f"{eol}",
+                        f"[Chainloader]{eol}",
+                        f"## Hides BepInEx Manager GameObject{eol}",
+                        f"# Default value: false{eol}",
+                        f"HideManagerGameObject = false{eol}",
+                        f"{eol}",
+                        f"[Logging]{eol}",
+                        f"UnityLogListening = true{eol}",
+                    ]
+                    expected_lines = list(before_lines)
+                    expected_lines[6] = f"HideManagerGameObject = true{eol}"
+
+                    cfg_path.write_bytes("".join(before_lines).encode("utf-8"))
+                    self.assertFalse(config.is_bepinex_hide_manager_enabled(raft_dir))
+
+                    self.assertTrue(config.ensure_bepinex_core_config(raft_dir))
+                    self.assertEqual(cfg_path.read_bytes(), "".join(expected_lines).encode("utf-8"))
+                    self.assertTrue(config.is_bepinex_hide_manager_enabled(raft_dir))
+
+                    # Zaten true iken dosyaya tekrar dokunmaz
+                    self.assertFalse(config.ensure_bepinex_core_config(raft_dir))
+
+    def test_ensure_bepinex_core_config_adds_missing_section_or_key(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            raft_dir = Path(tmp) / "Raft"
+            cfg_path = raft_dir / "BepInEx" / "config" / "BepInEx.cfg"
+            cfg_path.parent.mkdir(parents=True)
+
+            # Bölüm hiç yoksa sona ekler
+            cfg_path.write_bytes(b"[Logging]\nUnityLogListening = true\n")
+            self.assertTrue(config.ensure_bepinex_core_config(raft_dir))
+            text = cfg_path.read_text(encoding="utf-8")
+            self.assertIn("[Logging]\nUnityLogListening = true\n", text)
+            self.assertIn("[Chainloader]\nHideManagerGameObject = true\n", text)
+            self.assertTrue(config.is_bepinex_hide_manager_enabled(raft_dir))
+
+            # Bölüm var ama anahtar yoksa bölümün içine ekler
+            cfg_path.write_bytes(b"[Chainloader]\n# Comment\n\n[Logging]\nUnityLogListening = true\n")
+            self.assertTrue(config.ensure_bepinex_core_config(raft_dir))
+            self.assertEqual(
+                cfg_path.read_text(encoding="utf-8"),
+                "[Chainloader]\n# Comment\nHideManagerGameObject = true\n\n[Logging]\nUnityLogListening = true\n",
+            )
+
+    def test_clean_legacy_barrel_config_preserves_chance_percent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = Path(tmp) / "com.mo4tal.raft.barrel-loot-boost.cfg"
+            original = (
+                "[Tier1_5x]\r\n"
+                "Chance = 0.05\r\n"
+                "ChancePercent = 5.0\r\n"
+                "\r\n"
+                "[Tier2_7x]\r\n"
+                "  Chance = 0,03\r\n"
+                "ChancePercent = 3.0\r\n"
+            )
+            cfg_path.write_bytes(original.encode("utf-8"))
+
+            self.assertTrue(config.clean_legacy_barrel_config(cfg_path))
+            cleaned = cfg_path.read_bytes().decode("utf-8")
+            self.assertNotRegex(cleaned, r"(?m)^\s*Chance\s*=")
+            self.assertIn("ChancePercent = 5.0\r\n", cleaned)
+            self.assertIn("ChancePercent = 3.0\r\n", cleaned)
+            self.assertFalse(config.clean_legacy_barrel_config(cfg_path))
+
+    def test_deploy_local_hardens_bepinex_and_cleans_legacy_cfg(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            mod_bin = tmp_path / "mods" / "SampleMod" / "bin" / "Release"
+            mod_bin.mkdir(parents=True)
+            (tmp_path / "mods" / "SampleMod" / "SampleMod.csproj").write_text("<Project />\n", encoding="utf-8")
+            (mod_bin / "SampleMod.dll").write_bytes(b"MZ-sample")
+
+            raft_dir = tmp_path / "Raft"
+            plugins_dir = raft_dir / "BepInEx" / "plugins" / "RaftSimplified"
+            cfg_dir = raft_dir / "BepInEx" / "config"
+            cfg_dir.mkdir(parents=True)
+            (cfg_dir / "BepInEx.cfg").write_text("[Chainloader]\nHideManagerGameObject = false\n", encoding="utf-8")
+            barrel_cfg = cfg_dir / "com.mo4tal.raft.barrel-loot-boost.cfg"
+            barrel_cfg.write_text("[Tier1_5x]\nChance = 0.05\nChancePercent = 5.0\n", encoding="utf-8")
+
+            proc = run_script(
+                "deploy-local.py",
+                "--mods-dir",
+                str(tmp_path / "mods"),
+                "--plugins-dir",
+                str(plugins_dir),
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertTrue((plugins_dir / "SampleMod.dll").is_file())
+            self.assertTrue(config.is_bepinex_hide_manager_enabled(raft_dir))
+            self.assertEqual(
+                barrel_cfg.read_text(encoding="utf-8"),
+                "[Tier1_5x]\nChancePercent = 5.0\n",
+            )
+
+
+class TestCrossPlatformInstallersMatrix(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "Linux shell kurucu testi POSIX ortamında çalışır.")
+    def test_install_linux_sh_fresh_upgrade_and_full_uninstall(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            pkg_dir = tmp_path / "pkg"
+            (pkg_dir / "BepInEx" / "core").mkdir(parents=True)
+            (pkg_dir / "BepInEx" / "plugins" / "RaftSimplified").mkdir(parents=True)
+            (pkg_dir / "winhttp.dll").write_bytes(b"winhttp")
+            (pkg_dir / "doorstop_config.ini").write_bytes(b"[UnityDoorstop]\nenabled=true\n")
+            (pkg_dir / "BepInEx" / "core" / "BepInEx.dll").write_bytes(b"bep")
+            (pkg_dir / "BepInEx" / "plugins" / "RaftSimplified" / "BarrelLootBoost.dll").write_bytes(b"mod")
+            sh_copy = pkg_dir / "install-linux.sh"
+            sh_copy.write_text((SCRIPTS_DIR / "install-linux.sh").read_text(encoding="utf-8"), encoding="utf-8")
+
+            # 1) Taze kurulumda BepInEx.cfg oluşturma
+            fresh_raft = tmp_path / "RaftFresh"
+            fresh_raft.mkdir()
+            (fresh_raft / "Raft.exe").write_bytes(b"MZ")
+            fresh_inst = subprocess.run(
+                ["bash", str(sh_copy), "--raft-dir", str(fresh_raft), "--skip-backup", "--non-interactive"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(fresh_inst.returncode, 0, fresh_inst.stdout + fresh_inst.stderr)
+            self.assertIn("[OK] BepInEx yasam dongusu zirhi aktif (HideManagerGameObject = true)", fresh_inst.stdout)
+            self.assertTrue(config.is_bepinex_hide_manager_enabled(fresh_raft))
+
+            # 2) Mevcut kurulum yükseltmesi (HideManagerGameObject = false -> true, custom cfg + Chance temizliği)
+            upg_raft = tmp_path / "RaftUpgrade"
+            (upg_raft / "BepInEx" / "config").mkdir(parents=True)
+            (upg_raft / "BepInEx" / "cache").mkdir(parents=True)
+            (upg_raft / "Raft.exe").write_bytes(b"MZ")
+            bep_cfg = upg_raft / "BepInEx" / "config" / "BepInEx.cfg"
+            bep_cfg.write_bytes(
+                b"[Caching]\r\nEnableAssemblyCache = true\r\n\r\n"
+                b"[Chainloader]\r\nHideManagerGameObject = false\r\n\r\n"
+                b"[Logging]\r\nUnityLogListening = true\r\n"
+            )
+            barrel_cfg = upg_raft / "BepInEx" / "config" / "com.mo4tal.raft.barrel-loot-boost.cfg"
+            barrel_cfg.write_text("[Tier1_5x]\nChance = 0.05\nChancePercent = 8.5\n", encoding="utf-8")
+
+            upg_inst = subprocess.run(
+                ["bash", str(sh_copy), "--raft-dir", str(upg_raft), "--skip-backup", "--non-interactive"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(upg_inst.returncode, 0, upg_inst.stdout + upg_inst.stderr)
+            self.assertEqual(
+                bep_cfg.read_bytes(),
+                b"[Caching]\r\nEnableAssemblyCache = true\r\n\r\n"
+                b"[Chainloader]\r\nHideManagerGameObject = true\r\n\r\n"
+                b"[Logging]\r\nUnityLogListening = true\r\n",
+            )
+            self.assertEqual(barrel_cfg.read_text(encoding="utf-8"), "[Tier1_5x]\nChancePercent = 8.5\n")
+
+            # 3) --uninstall ve --full-uninstall
+            uninst = subprocess.run(
+                ["bash", str(sh_copy), "--raft-dir", str(upg_raft), "--uninstall", "--non-interactive"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(uninst.returncode, 0, uninst.stdout + uninst.stderr)
+            self.assertFalse((upg_raft / "BepInEx" / "plugins" / "RaftSimplified").exists())
+            self.assertTrue(barrel_cfg.is_file())
+
+            full_uninst = subprocess.run(
+                ["bash", str(sh_copy), "--raft-dir", str(upg_raft), "--full-uninstall", "--non-interactive"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(full_uninst.returncode, 0, full_uninst.stdout + full_uninst.stderr)
+            self.assertFalse((upg_raft / "winhttp.dll").exists())
+            self.assertFalse((upg_raft / "doorstop_config.ini").exists())
+            self.assertFalse((upg_raft / "BepInEx" / "core").exists())
+            self.assertTrue(bep_cfg.is_file())
+            self.assertTrue(barrel_cfg.is_file())
+
+    def test_install_windows_ps1_lifecycle_hardening_contract(self) -> None:
+        ps1_bytes = (SCRIPTS_DIR / "install-windows.ps1").read_bytes()
+        self.assertTrue(ps1_bytes.startswith(b"\xef\xbb\xbf"))
+        self.assertIn(b"\r\n", ps1_bytes)
+        ps1_text = ps1_bytes.decode("utf-8-sig")
+        self.assertIsNone(re.search(r"(?<![A-Za-z0-9_-])Join-Path(?![A-Za-z0-9_-])", ps1_text))
+        self.assertIn("function Ensure-BepInExCoreConfig", ps1_text)
+        self.assertIn("Ensure-BepInExCoreConfig -TargetRaftDir $targetRaft", ps1_text)
+        self.assertIn("HideManagerGameObject = true", ps1_text)
+        self.assertIn("com.mo4tal.raft.barrel-loot-boost.cfg", ps1_text)
+        self.assertIn("[OK] BepInEx yasam dongusu zirhi aktif (HideManagerGameObject = true)", ps1_text)
+
+    def test_pack_windows_full_and_modonly_core_cfg_and_all_sha256_match(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            mod_bin = tmp_path / "mods" / "SampleMod" / "bin" / "Release"
+            mod_bin.mkdir(parents=True)
+            (mod_bin / "SampleMod.dll").write_bytes(b"MZ-sample-mod")
+
+            bep_zip = tmp_path / "BepInEx_win_x64_test.zip"
+            with zipfile.ZipFile(bep_zip, "w") as bz:
+                bz.writestr("winhttp.dll", b"winhttp-bin")
+                bz.writestr("doorstop_config.ini", b"[UnityDoorstop]\r\nenabled=true\r\n")
+                bz.writestr("BepInEx/core/BepInEx.dll", b"bepinex-core")
+
+            full_zip = tmp_path / "Full.zip"
+            mod_only_zip = tmp_path / "ModOnly.zip"
+
+            for args, out_zip in [
+                (["--bepinex-zip", str(bep_zip)], full_zip),
+                ([], mod_only_zip),
+            ]:
+                proc = run_script(
+                    "pack-windows.py",
+                    "--source-dir",
+                    str(tmp_path / "mods"),
+                    "--version",
+                    "1.3.0",
+                    *args,
+                    "--out",
+                    str(out_zip),
+                )
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                with zipfile.ZipFile(out_zip, "r") as zf:
+                    names = set(zf.namelist())
+                    self.assertIn("BepInEx/config/BepInEx.cfg", names)
+                    bep_cfg_text = zf.read("BepInEx/config/BepInEx.cfg").decode("utf-8")
+                    self.assertIn("[Chainloader]", bep_cfg_text)
+                    self.assertIn("HideManagerGameObject = true", bep_cfg_text)
+
+                    sums_raw = zf.read("SHA256SUMS.txt").decode("utf-8")
+                    sum_entries: dict[str, str] = {}
+                    for line in sums_raw.splitlines():
+                        if not line.strip():
+                            continue
+                        digest, rel_name = line.split("  ", 1)
+                        sum_entries[rel_name] = digest
+
+                    expected_files = names - {"SHA256SUMS.txt"}
+                    self.assertEqual(set(sum_entries.keys()), expected_files)
+                    for rel_name, expected_digest in sum_entries.items():
+                        actual_digest = hashlib.sha256(zf.read(rel_name)).hexdigest()
+                        self.assertEqual(actual_digest, expected_digest, f"SHA-256 uyuşmazlığı: {rel_name}")
+
+
+class TestModLifecycleAndBinaryContract(unittest.TestCase):
+    def test_mods_and_template_have_lifecycle_armor(self) -> None:
+        plugin_files = sorted((PROJECT_ROOT / "mods").glob("*/Plugin.cs"))
+        template_file = PROJECT_ROOT / "templates" / "mod-skeleton" / "Plugin.cs.tmpl"
+        self.assertTrue(plugin_files, "mods/*/Plugin.cs bulunamadı")
+        self.assertTrue(template_file.is_file(), "templates/mod-skeleton/Plugin.cs.tmpl bulunamadı")
+
+        for path in [*plugin_files, template_file]:
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("HideFlags.HideAndDontSave", text, f"HideFlags.HideAndDontSave eksik: {path}")
+            self.assertIn("IsQuittingApplication", text, f"IsQuittingApplication koruması eksik: {path}")
+
+    @unittest.skipUnless(HAS_RAFT_INSTALL, "Yerel Steam Raft kurulumu bulunamadı (CI ortamı).")
+    def test_raft_binary_contract_for_all_mod_targets(self) -> None:
+        expected_targets = [
+            ("Pickup", "AddItemToInventory"),
+            ("PickupChanneling", "RemoveYield"),
+            ("PickupChanneling", "collectLastYieldFromPickupScript"),
+            ("PlayerInventory", "AddItem"),
+            ("ItemManager", "allAvailableItems"),
+            ("ItemManager", "LoadAllItems"),
+            ("ItemManager", "Initialize"),
+            ("ItemManager", "PreloadAllItems"),
+            ("ItemInstance_Inventory", "stackSize"),
+            ("Slot", "SetItem"),
+            ("GameManager", "Awake"),
+            ("GameManager", "IsQuittingApplication"),
+            ("ChatTextFieldController", "CreateLocalChatMessage"),
+            ("ChatManager", "SendChatMessage"),
+            ("Inventory_ResearchTable", "Research"),
+            ("NoteBook", "UnlockFrequency"),
+            ("RGD_ResearchTableWorld", "RestoreResearchTableWorld"),
+        ]
+        members_cache: dict[str, set[str]] = {}
+        for type_name, member_name in expected_targets:
+            if type_name not in members_cache:
+                proc = run_script("inspect-raft.py", "show", type_name, "--json")
+                self.assertEqual(proc.returncode, 0, f"{type_name}: {proc.stderr}")
+                entries = json.loads(proc.stdout)
+                exact = [e for e in entries if e["full_name"] == type_name or e["name"] == type_name]
+                self.assertTrue(exact, f"{type_name} tam eşleşmesi bulunamadı")
+                names: set[str] = set()
+                for entry in exact:
+                    names |= {f["name"] for f in entry["fields"]} | {m["name"] for m in entry["methods"]}
+                members_cache[type_name] = names
+            self.assertIn(member_name, members_cache[type_name], f"{type_name}.{member_name} Assembly-CSharp.dll içinde yok")
 
 
 if __name__ == "__main__":

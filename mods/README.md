@@ -3,8 +3,8 @@
 Bu klasör bağımsız BepInEx 5 + HarmonyX Raft modlarını içerir.
 
 ## Mevcut Modlar
-- **[BarrelLootBoost](BarrelLootBoost/README.md)** (`com.mo4tal.raft.barrel-loot-boost`, v`1.1.0`): Tüm varil ve kasa çeşitleri için şans korumalı 5x/7x/10x kademeli loot çarpanı ve öğrenim tabanlı 5 evreli ekstra ganimet.
-- **[StackSizeBoost](StackSizeBoost/README.md)** (`com.mo4tal.raft.stack-size-boost`, v`1.0.1`): Envanter ve sandık istif limitlerini güvenli şekilde artırır (`20 -> 50` vb.); alet, ekipman ve planları korur.
+- **[BarrelLootBoost](BarrelLootBoost/README.md)** (`com.mo4tal.raft.barrel-loot-boost`, v`1.2.0`): Tüm varil ve kasa çeşitleri (çok tıklı `PickupChanneling` ada kasaları dahil) için şans korumalı 5x/7x/10x kademeli loot çarpanı, taşmasız yığın dağıtımı ve öğrenim tabanlı 5 evreli ekstra ganimet.
+- **[StackSizeBoost](StackSizeBoost/README.md)** (`com.mo4tal.raft.stack-size-boost`, v`1.1.0`): Envanter ve sandık istif limitlerini güvenli şekilde artırır (`20 -> 50` vb.), canlı slot senkronizasyonu ve `/stackstats reload` sunar; alet, ekipman ve planları korur.
 
 ## Yeni Mod Oluşturma
 

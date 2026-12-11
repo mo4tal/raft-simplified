@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using HarmonyLib;
+using RaftSimplified.StackSizeBoost.Core;
 using RaftSimplified.StackSizeBoost.Runtime;
 
 namespace RaftSimplified.StackSizeBoost.Patches;
@@ -88,25 +89,61 @@ internal static class ItemManagerStackPatches
         }
     }
 
-    [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.SendChatMessage), new[] { typeof(string), typeof(Network_UserId) })]
-    [HarmonyPrefix]
-    private static bool SendChatMessagePrefix(string p_message, Network_UserId p_steamID)
+    [HarmonyPatch(typeof(GameManager), "Awake")]
+    [HarmonyPostfix]
+    private static void GameManagerAwakePostfix()
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(p_message) ||
-                !string.Equals(p_message.Trim(), "/stackstats", StringComparison.OrdinalIgnoreCase))
+            if (ItemManager.ItemsLoaded)
+            {
+                StackSizeApplier.EnsureApplied();
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogError($"GameManager.Awake sonrası stack limiti uygulanırken hata: {ex}");
+        }
+    }
+
+    [HarmonyPatch(typeof(Slot), nameof(Slot.SetItem), new[] { typeof(ItemInstance) })]
+    [HarmonyPostfix]
+    private static void SlotSetItemPostfix(Slot __instance)
+    {
+        try
+        {
+            StackSizeApplier.SyncSlotInstance(__instance);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogDebug($"Slot.SetItem sonrası stack limiti senkronize edilirken hata: {ex.Message}");
+        }
+    }
+
+    [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.SendChatMessage), new[] { typeof(string), typeof(Network_UserId) })]
+    [HarmonyPrefix]
+    private static bool SendChatMessagePrefix(ChatManager __instance, string p_message, Network_UserId p_steamID)
+    {
+        try
+        {
+            if (!StackSizeEngine.TryParseChatCommand(p_message, out string subCommand))
             {
                 return true;
             }
 
-            Network_Player? localPlayer = ComponentManager<Network_Player>.Value;
+            Network_Player? localPlayer = ComponentManager<Network_Player>.Value ?? __instance.network?.GetLocalPlayer();
             if (localPlayer == null || p_steamID != localPlayer.steamID)
             {
                 return true;
             }
 
-            StackSizeApplier.SendLocalStatsMessage();
+            if (string.Equals(subCommand, "reload", StringComparison.OrdinalIgnoreCase))
+            {
+                StackSizeApplier.ReloadConfigAndNotify(__instance);
+                return false;
+            }
+
+            StackSizeApplier.SendLocalStatsMessage(__instance);
             return false;
         }
         catch (Exception ex)

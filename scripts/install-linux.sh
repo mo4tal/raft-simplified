@@ -252,22 +252,134 @@ install_from_repo() {
   echo "[OK] $count mod DLL kopyalandı -> $plugin_dir"
 }
 
+ensure_bepinex_core_config() {
+  local raft_dir="$1"
+  local cfg_dir="$raft_dir/BepInEx/config"
+  local cfg_file="$cfg_dir/BepInEx.cfg"
+  mkdir -p "$cfg_dir"
+
+  if [[ ! -f "$cfg_file" ]]; then
+    printf '[Chainloader]\n\nHideManagerGameObject = true\n' > "$cfg_file"
+    echo "[OK] BepInEx.cfg oluşturuldu (HideManagerGameObject = true)."
+  else
+    local tmp_cfg
+    tmp_cfg="$(mktemp)"
+    local awk_rc=0
+    awk '
+      BEGIN {
+        in_chain = 0
+        seen_chain = 0
+        seen_key = 0
+        has_cr = 0
+        last_blank = 0
+        changed = 0
+      }
+      {
+        raw = $0
+        cr = (substr(raw, length(raw), 1) == "\r") ? "\r" : ""
+        if (cr == "\r") { has_cr = 1 }
+        clean = raw
+        sub(/\r$/, "", clean)
+        last_blank = (clean ~ /^[[:space:]]*$/)
+
+        if (clean ~ /^[[:space:]]*\[[^]]+\][[:space:]]*([;#].*)?$/) {
+          if (in_chain && !seen_key) {
+            eol_cr = has_cr ? "\r" : ""
+            print "HideManagerGameObject = true" eol_cr
+            seen_key = 1
+            changed = 1
+          }
+          sec = clean
+          sub(/^[[:space:]]*\[/, "", sec)
+          sub(/\][[:space:]]*([;#].*)?$/, "", sec)
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "", sec)
+          in_chain = (tolower(sec) == "chainloader")
+          if (in_chain) { seen_chain = 1 }
+          print raw
+          next
+        }
+
+        if (in_chain && clean ~ /^[[:space:]]*HideManagerGameObject[[:space:]]*=/) {
+          seen_key = 1
+          val = clean
+          sub(/^[[:space:]]*HideManagerGameObject[[:space:]]*=[[:space:]]*/, "", val)
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "", val)
+          if (tolower(val) == "true") {
+            print raw
+          } else {
+            match(clean, /^[[:space:]]*HideManagerGameObject[[:space:]]*=[[:space:]]*/)
+            prefix = substr(clean, 1, RLENGTH)
+            print prefix "true" cr
+            changed = 1
+          }
+          next
+        }
+
+        print raw
+      }
+      END {
+        eol_cr = has_cr ? "\r" : ""
+        if (in_chain && !seen_key) {
+          print "HideManagerGameObject = true" eol_cr
+          changed = 1
+        } else if (!seen_chain) {
+          if (NR > 0 && !last_blank) {
+            print eol_cr
+          }
+          print "[Chainloader]" eol_cr
+          print "HideManagerGameObject = true" eol_cr
+          changed = 1
+        }
+        exit (changed ? 10 : 0)
+      }
+    ' "$cfg_file" > "$tmp_cfg" || awk_rc=$?
+
+    if [[ "$awk_rc" -eq 10 ]]; then
+      mv "$tmp_cfg" "$cfg_file"
+      echo "[OK] BepInEx.cfg güncellendi (HideManagerGameObject = true)."
+    elif [[ "$awk_rc" -eq 0 ]]; then
+      rm -f "$tmp_cfg"
+    else
+      rm -f "$tmp_cfg"
+      return "$awk_rc"
+    fi
+  fi
+
+  local barrel_cfg="$cfg_dir/com.mo4tal.raft.barrel-loot-boost.cfg"
+  if [[ -f "$barrel_cfg" ]] && grep -qE '^[[:space:]]*Chance[[:space:]]*=' "$barrel_cfg"; then
+    local tmp_barrel
+    tmp_barrel="$(mktemp)"
+    awk '
+      {
+        clean = $0
+        sub(/\r$/, "", clean)
+        if (clean ~ /^[[:space:]]*Chance[[:space:]]*=/) {
+          next
+        }
+        print $0
+      }
+    ' "$barrel_cfg" > "$tmp_barrel"
+    mv "$tmp_barrel" "$barrel_cfg"
+    echo "[OK] Eski BarrelLootBoost v1.0.0 Chance satırları temizlendi."
+  fi
+}
+
 echo "=========================================================="
 echo "  Raft Simplified — Linux / Steam Proton Kurulum Yardimcisi"
 echo "=========================================================="
 echo ""
 
-if pgrep -f "Raft.exe" >/dev/null 2>&1; then
-  echo "[UYARI] Raft şu anda çalışıyor görünüyor."
+TARGET_RAFT="$(find_raft_dir)"
+echo "[OK] Raft klasörü bulundu: $TARGET_RAFT"
+
+if [[ "$UNINSTALL" -eq 0 ]] && pgrep -af "Raft\.exe" 2>/dev/null | grep -Fq "$TARGET_RAFT"; then
+  echo "[UYARI] Raft şu anda çalışıyor görünüyor ($TARGET_RAFT)."
   if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
     echo "[HATA] Raft çalışırken kurulum yapılamaz." >&2
     exit 1
   fi
   read -r -p "Oyunu kapattıktan sonra devam etmek için Enter'a basın..."
 fi
-
-TARGET_RAFT="$(find_raft_dir)"
-echo "[OK] Raft klasörü bulundu: $TARGET_RAFT"
 
 if [[ "$UNINSTALL" -eq 1 ]]; then
   if [[ -d "$TARGET_RAFT/BepInEx/plugins/RaftSimplified" ]]; then
@@ -300,6 +412,8 @@ else
   exit 1
 fi
 
+ensure_bepinex_core_config "$TARGET_RAFT"
+
 echo ""
 echo "--- Kurulum Doğrulaması ---"
 if [[ ! -f "$TARGET_RAFT/winhttp.dll" || ! -f "$TARGET_RAFT/BepInEx/core/BepInEx.dll" ]]; then
@@ -316,6 +430,7 @@ if [[ ${#PLUGINS[@]} -eq 0 ]]; then
 fi
 
 echo "[OK] BepInEx 5 çekirdeği hazır (winhttp.dll + BepInEx.dll)"
+echo "[OK] BepInEx yasam dongusu zirhi aktif (HideManagerGameObject = true)"
 for p in "${PLUGINS[@]}"; do
   echo "[OK] Yüklü mod: $(basename "$p")"
 done

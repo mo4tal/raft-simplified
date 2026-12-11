@@ -1,8 +1,10 @@
 using BepInEx;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using RaftSimplified.BarrelLootBoost.Configuration;
 using RaftSimplified.BarrelLootBoost.Core;
+using UnityEngine;
 
 namespace RaftSimplified.BarrelLootBoost;
 
@@ -11,19 +13,27 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.barrel-loot-boost";
     public const string PluginName = "BarrelLootBoost";
-    public const string PluginVersion = "1.1.0";
+    public const string PluginVersion = "1.2.0";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static BarrelLootConfig Settings { get; private set; } = null!;
     internal static BarrelRollTracker RollTracker { get; } = new();
+    internal static ChannelLootSessionTracker ChannelSessionTracker { get; } = new();
 
-    private Harmony? _harmony;
+    private static Harmony? _harmony;
+    private static bool _isPatched;
 
     private void Awake()
     {
+        gameObject.hideFlags |= HideFlags.HideAndDontSave;
+        hideFlags |= HideFlags.HideAndDontSave;
+
         Log = Logger;
         Settings = new BarrelLootConfig(Config);
         Settings.ValidateAndLogWarnings(Log);
+
+        Config.SettingChanged += OnConfigUpdated;
+        Config.ConfigReloaded += OnConfigReloaded;
 
         if (!Settings.Enabled.Value)
         {
@@ -31,9 +41,45 @@ public sealed class Plugin : BaseUnityPlugin
             return;
         }
 
-        _harmony = new Harmony(PluginGuid);
-        _harmony.PatchAll();
+        EnsurePatched();
+        LogLoadedSummary();
+    }
 
+    private void OnConfigUpdated(object sender, SettingChangedEventArgs e)
+    {
+        HandleConfigActivation();
+    }
+
+    private void OnConfigReloaded(object sender, System.EventArgs e)
+    {
+        HandleConfigActivation();
+    }
+
+    private static void HandleConfigActivation()
+    {
+        if (Settings == null || !Settings.Enabled.Value || _isPatched)
+        {
+            return;
+        }
+
+        EnsurePatched();
+        LogLoadedSummary();
+    }
+
+    private static void EnsurePatched()
+    {
+        if (_isPatched)
+        {
+            return;
+        }
+
+        _harmony ??= new Harmony(PluginGuid);
+        _harmony.PatchAll();
+        _isPatched = true;
+    }
+
+    private static void LogLoadedSummary()
+    {
         BarrelLootSettings built = Settings.BuildSettings();
         ProgressionOptions prog = Settings.BuildProgressionOptions();
 
@@ -47,6 +93,16 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnDestroy()
     {
-        _harmony?.UnpatchSelf();
+        if (!GameManager.IsQuittingApplication)
+        {
+            Log.LogDebug("Plugin GameObject OnDestroy tetiklendi (uygulama kapanmıyor); Harmony yamaları aktif tutuluyor.");
+            return;
+        }
+
+        if (_isPatched)
+        {
+            _harmony?.UnpatchSelf();
+            _isPatched = false;
+        }
     }
 }

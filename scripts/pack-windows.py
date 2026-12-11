@@ -231,6 +231,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+            written_arcnames: set[str] = set()
+
             if args.bepinex_zip is not None:
                 if not args.bepinex_zip.is_file():
                     print(f"BepInEx zip bulunamadı: {args.bepinex_zip}", file=sys.stderr)
@@ -242,18 +244,34 @@ def main(argv: list[str] | None = None) -> int:
                         raw = zin.read(info.filename)
                         zout.writestr(info.filename, raw)
                         hashes.append((hashlib.sha256(raw).hexdigest(), info.filename))
+                        written_arcnames.add(info.filename.replace("\\", "/"))
 
             for dll in dlls:
                 arcname = f"BepInEx/plugins/RaftSimplified/{dll.name}"
                 raw = dll.read_bytes()
                 zout.writestr(arcname, raw)
                 hashes.append((hashlib.sha256(raw).hexdigest(), arcname))
+                written_arcnames.add(arcname)
 
-            for cfg in configs:
+            config_entries = list(configs)
+            if args.config_dir is not None:
+                explicit_bep_cfg = args.config_dir / "BepInEx.cfg"
+                if explicit_bep_cfg.is_file() and all(c.name != "BepInEx.cfg" for c in config_entries):
+                    config_entries.append(explicit_bep_cfg)
+
+            for cfg in config_entries:
                 arcname = f"BepInEx/config/{cfg.name}"
                 raw = cfg.read_bytes()
                 zout.writestr(arcname, raw)
                 hashes.append((hashlib.sha256(raw).hexdigest(), arcname))
+                written_arcnames.add(arcname)
+
+            if "BepInEx/config/BepInEx.cfg" not in written_arcnames:
+                core_cfg_arcname = "BepInEx/config/BepInEx.cfg"
+                core_cfg_raw = b"[Chainloader]\r\nHideManagerGameObject = true\r\n"
+                zout.writestr(core_cfg_arcname, core_cfg_raw)
+                hashes.append((hashlib.sha256(core_cfg_raw).hexdigest(), core_cfg_arcname))
+                written_arcnames.add(core_cfg_arcname)
 
             for script_name, is_exec in BUNDLED_INSTALLERS:
                 src_script = SCRIPTS_DIR / script_name

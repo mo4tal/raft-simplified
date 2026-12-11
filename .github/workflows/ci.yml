@@ -75,9 +75,10 @@ jobs:
           [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\plugins\RaftSimplified\BarrelLootBoost.dll"), "stub")
           [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg"), "NEW_CFG")
           [System.IO.File]::WriteAllText((Join-Path $raftDir "Raft.exe"), "stub")
+          [System.IO.File]::WriteAllText((Join-Path $raftDir "BepInEx\config\BepInEx.cfg"), "[Chainloader]`r`nHideManagerGameObject = false`r`n")
           [System.IO.File]::WriteAllText((Join-Path $raftDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg"), "USER_CFG")
           [System.IO.File]::WriteAllText((Join-Path $explicitRaftDir "Raft.exe"), "stub")
-          [System.IO.File]::WriteAllText((Join-Path $explicitRaftDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg"), "USER_CFG")
+          [System.IO.File]::WriteAllText((Join-Path $explicitRaftDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg"), "USER_CFG`r`nChancePercent = 5.0`r`nChance = 0.05`r`n")
 
           $escapedFakeLib = $fakeLib.Replace('\', '\\')
           $vdfLines = @(
@@ -115,6 +116,10 @@ jobs:
               if ($cfg.Trim() -ne "USER_CFG") {
                 throw "Existing user config was overwritten during auto-discovery install: $cfg"
               }
+              $bepCfgAuto = Get-Content (Join-Path $raftDir "BepInEx\config\BepInEx.cfg") -Raw
+              if ($bepCfgAuto -notmatch "HideManagerGameObject\s*=\s*true") {
+                throw "BepInEx.cfg HideManagerGameObject was not hardened to true during auto-discovery install: $bepCfgAuto"
+              }
 
               & cmd.exe /c "KALDIR-WINDOWS.bat -NonInteractive"
               if ($LASTEXITCODE -ne 0) { throw "KALDIR-WINDOWS.bat auto-discovery uninstall failed with code $LASTEXITCODE" }
@@ -131,9 +136,20 @@ jobs:
             if (-not (Test-Path (Join-Path $explicitRaftDir "BepInEx\plugins\RaftSimplified\BarrelLootBoost.dll"))) {
               throw "Installed mod DLL missing after explicit -RaftDir install."
             }
+            $bepCfgExplicitPath = Join-Path $explicitRaftDir "BepInEx\config\BepInEx.cfg"
+            if (-not (Test-Path $bepCfgExplicitPath)) {
+              throw "BepInEx.cfg was not created during explicit -RaftDir install."
+            }
+            $bepCfgExplicit = Get-Content $bepCfgExplicitPath -Raw
+            if ($bepCfgExplicit -notmatch "HideManagerGameObject\s*=\s*true") {
+              throw "BepInEx.cfg HideManagerGameObject=true missing after explicit -RaftDir install: $bepCfgExplicit"
+            }
             $cfgExplicit = Get-Content (Join-Path $explicitRaftDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg") -Raw
-            if ($cfgExplicit.Trim() -ne "USER_CFG") {
-              throw "Existing user config was overwritten: $cfgExplicit"
+            if ($cfgExplicit -notmatch "USER_CFG" -or $cfgExplicit -notmatch "ChancePercent = 5\.0") {
+              throw "Existing user config or ChancePercent was overwritten: $cfgExplicit"
+            }
+            if ($cfgExplicit -match "(?m)^\s*Chance\s*=") {
+              throw "Legacy Chance= line was not cleaned during explicit -RaftDir install: $cfgExplicit"
             }
 
             powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkgDir "install-windows.ps1") -RaftDir $explicitRaftDir -Uninstall -NonInteractive

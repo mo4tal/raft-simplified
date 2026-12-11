@@ -71,32 +71,43 @@ internal static class ProgressionCachePatches
         {
             RaftProgressionReader.ResetSession();
             Plugin.RollTracker.Reset();
+            Plugin.ChannelSessionTracker.Clear();
         }
     }
 
     [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.SendChatMessage), new[] { typeof(string), typeof(Network_UserId) })]
     [HarmonyPrefix]
-    private static bool SendChatMessagePrefix(string p_message, Network_UserId p_steamID)
+    private static bool SendChatMessagePrefix(ChatManager __instance, string p_message, Network_UserId p_steamID)
     {
         try
         {
-            if (!Plugin.Settings.Enabled.Value || string.IsNullOrWhiteSpace(p_message))
+            if (!Plugin.Settings.Enabled.Value ||
+                !BarrelLootEngine.TryParseChatCommand(p_message, out string subCommand))
             {
                 return true;
             }
 
-            if (!string.Equals(p_message.Trim(), "/barrelstats", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            Network_Player? localPlayer = ComponentManager<Network_Player>.Value;
+            Network_Player? localPlayer = ComponentManager<Network_Player>.Value ?? __instance?.network?.GetLocalPlayer();
             if (localPlayer == null || p_steamID != localPlayer.steamID)
             {
                 return true;
             }
 
-            LootFeedbackNotifier.SendLocalStatsReport();
+            switch (subCommand)
+            {
+                case "test":
+                    LootFeedbackNotifier.RunInMemorySimulationReport(1000);
+                    break;
+                case "reset":
+                    Plugin.RollTracker.Reset();
+                    LootFeedbackNotifier.SendLocalSystemMessage(
+                        "<color=#6BE3FF>[BarrelLoot]</color> Oturum varil istatistikleri sıfırlandı.");
+                    break;
+                default:
+                    LootFeedbackNotifier.SendLocalStatsReport();
+                    break;
+            }
+
             return false;
         }
         catch (Exception ex)

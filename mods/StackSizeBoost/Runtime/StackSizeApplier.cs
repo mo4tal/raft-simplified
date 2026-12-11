@@ -11,6 +11,9 @@ internal static class StackSizeApplier
     private static readonly AccessTools.FieldRef<ItemInstance_Inventory, int> StackSizeRef =
         AccessTools.FieldRefAccess<ItemInstance_Inventory, int>("stackSize");
 
+    private static readonly AccessTools.FieldRef<ChatTextFieldController, Network_Player?> ChatLocalPlayerRef =
+        AccessTools.FieldRefAccess<ChatTextFieldController, Network_Player?>("localPlayer");
+
     private static readonly FieldInfo? AllAvailableItemsField =
         AccessTools.Field(typeof(ItemManager), "allAvailableItems");
 
@@ -170,6 +173,8 @@ internal static class StackSizeApplier
                     $"korunan={skippedNonStackable + skippedProtected}) | Örnek: {sampleText}");
             }
         }
+
+        SyncExistingSceneSlots();
     }
 
     public static void RestoreOriginalStackSizes()
@@ -218,15 +223,61 @@ internal static class StackSizeApplier
                 _isApplying = false;
             }
         }
+
+        SyncExistingSceneSlots();
     }
 
-    public static void SendLocalStatsMessage()
+    public static void SyncSlotInstance(Slot? slot)
+    {
+        if (slot == null ||
+            slot.itemInstance == null ||
+            slot.itemInstance.baseItem == null ||
+            slot.itemInstance.settings_Inventory == null ||
+            slot.itemInstance.baseItem.settings_Inventory == null)
+        {
+            return;
+        }
+
+        int current = slot.itemInstance.settings_Inventory.StackSize;
+        int target = StackSizeEngine.ResolveSynchronizedStackSize(
+            current,
+            slot.itemInstance.baseItem.settings_Inventory.StackSize);
+
+        if (current != target)
+        {
+            StackSizeRef(slot.itemInstance.settings_Inventory) = target;
+            slot.RefreshComponents();
+        }
+    }
+
+    public static void SyncExistingSceneSlots()
+    {
+        try
+        {
+            Slot[] slots = UnityEngine.Object.FindObjectsOfType<Slot>(true);
+            if (slots == null || slots.Length == 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < slots.Length; i++)
+            {
+                SyncSlotInstance(slots[i]);
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"Sahne slotları senkronize edilirken hata: {ex.Message}");
+        }
+    }
+
+    public static void SendLocalStatsMessage(ChatManager? chat = null)
     {
         try
         {
             EnsureApplied();
 
-            ChatManager? chat = ComponentManager<ChatManager>.Value;
+            chat ??= ComponentManager<ChatManager>.Value;
             if (chat == null || chat.chatFieldController == null)
             {
                 return;
@@ -241,15 +292,112 @@ internal static class StackSizeApplier
                 sampleText = _lastSampleText;
             }
 
+            string activeHotbarInfo = DescribeSelectedHotbarItem(chat);
             string msg =
-                $"<color=#7CE8FF>[StackSizeBoost]</color> Çarpan: {settings.GlobalMultiplier:0.##}x (tavan={settings.MaxStackSize}) | " +
-                $"Güncellenen: {summary.ModifiedCount}/{summary.TotalItemsScanned} | Örnek: {sampleText}";
+                $"<color=#7CE8FF>[StackSizeBoost v{Plugin.PluginVersion}]</color> Çarpan: {settings.GlobalMultiplier:0.##}x (tavan={settings.MaxStackSize}) | " +
+                $"Güncellenen: {summary.ModifiedCount}/{summary.TotalItemsScanned} | Örnek: {sampleText} | {activeHotbarInfo}";
 
-            chat.chatFieldController.CreateLocalChatMessage(msg);
+            SendLocalChatMessage(chat, msg);
         }
         catch (Exception ex)
         {
             Plugin.Log.LogDebug($"/stackstats mesajı gönderilemedi: {ex.Message}");
+        }
+    }
+
+    public static void ReloadConfigAndNotify(ChatManager? chat = null)
+    {
+        try
+        {
+            if (Plugin.InstanceConfig != null)
+            {
+                Plugin.InstanceConfig.Reload();
+                Plugin.Settings.ValidateAndLogWarnings(Plugin.Log);
+            }
+
+            EnsureApplied();
+
+            chat ??= ComponentManager<ChatManager>.Value;
+            StackBoostSettings settings = Plugin.Settings.BuildSettings();
+            StackApplySummary summary = LastSummary;
+            string activeHotbarInfo = DescribeSelectedHotbarItem(chat);
+
+            string msg =
+                $"<color=#7CE8FF>[StackSizeBoost v{Plugin.PluginVersion}]</color> Ayarlar yeniden yüklendi | " +
+                $"Durum: {(Plugin.Settings.Enabled.Value ? "Açık" : "Kapalı")} | " +
+                $"Çarpan: {settings.GlobalMultiplier:0.##}x (tavan={settings.MaxStackSize}) | " +
+                $"Güncellenen: {summary.ModifiedCount}/{summary.TotalItemsScanned} | {activeHotbarInfo}";
+
+            SendLocalChatMessage(chat, msg);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogDebug($"/stackstats reload sırasında hata: {ex.Message}");
+        }
+    }
+
+    private static void SendLocalChatMessage(ChatManager? chat, string message)
+    {
+        if (chat == null || chat.chatFieldController == null)
+        {
+            return;
+        }
+
+        ChatTextFieldController controller = chat.chatFieldController;
+        Network_Player? localPlayer = ChatLocalPlayerRef(controller);
+        if (localPlayer == null)
+        {
+            localPlayer = ComponentManager<Network_Player>.Value ?? chat.network?.GetLocalPlayer();
+            if (localPlayer != null)
+            {
+                ChatLocalPlayerRef(controller) = localPlayer;
+            }
+        }
+
+        if (localPlayer == null)
+        {
+            Plugin.Log.LogInfo(message);
+            return;
+        }
+
+        controller.CreateLocalChatMessage(message);
+    }
+
+    private static string DescribeSelectedHotbarItem(ChatManager? chat)
+    {
+        try
+        {
+            Network_Player? localPlayer = ComponentManager<Network_Player>.Value ?? chat?.network?.GetLocalPlayer();
+            PlayerInventory? inventory = localPlayer?.Inventory;
+            if (inventory == null || inventory.hotbar == null)
+            {
+                return "Elindeki: (erişilemiyor)";
+            }
+
+            ItemInstance? held = inventory.GetSelectedHotbarItem();
+            if (held == null || !held.Valid)
+            {
+                return "Elindeki: (boş)";
+            }
+
+            int instanceStack = held.settings_Inventory != null ? held.settings_Inventory.StackSize : 0;
+            int baseStack = held.baseItem != null && held.baseItem.settings_Inventory != null
+                ? held.baseItem.settings_Inventory.StackSize
+                : instanceStack;
+            string itemName = !string.IsNullOrEmpty(held.UniqueName)
+                ? held.UniqueName
+                : held.baseItem?.UniqueName ?? "?";
+
+            if (instanceStack != baseStack && baseStack > 0)
+            {
+                return $"Elindeki: {itemName} {held.Amount}/{instanceStack} (katalog={baseStack})";
+            }
+
+            return $"Elindeki: {itemName} {held.Amount}/{instanceStack}";
+        }
+        catch
+        {
+            return "Elindeki: (bilinmiyor)";
         }
     }
 

@@ -9,7 +9,23 @@ import sys
 import time
 from pathlib import Path
 
-from config import BEPINEX_LOG, BEPINEX_PLUGINS_DIR, MODS_DIR, PLAYER_LOG, list_mod_projects
+from config import (
+    BEPINEX_LOG,
+    BEPINEX_PLUGINS_DIR,
+    MODS_DIR,
+    PLAYER_LOG,
+    clean_legacy_barrel_config,
+    ensure_bepinex_core_config,
+    list_mod_projects,
+)
+
+
+def _resolve_bepinex_root(plugins_dir: Path) -> Path | None:
+    resolved = plugins_dir.resolve()
+    for candidate in (resolved, *resolved.parents):
+        if candidate.name == "plugins" and candidate.parent.name == "BepInEx":
+            return candidate.parent
+    return None
 
 
 def find_built_dlls(mods_dir: Path, configuration: str) -> list[Path]:
@@ -73,6 +89,18 @@ def main(argv: list[str] | None = None) -> int:
         else:
             atomic_copy(dll, dst)
             print(f"Kopyalandı: {dst}")
+
+    if not args.dry_run:
+        bepinex_root = _resolve_bepinex_root(args.plugins_dir)
+        if bepinex_root is not None:
+            if ensure_bepinex_core_config(bepinex_root.parent):
+                print(
+                    "BepInEx yaşam döngüsü zırhı etkinleştirildi (HideManagerGameObject = true): "
+                    f"{bepinex_root / 'config' / 'BepInEx.cfg'}"
+                )
+            barrel_cfg = bepinex_root / "config" / "com.mo4tal.raft.barrel-loot-boost.cfg"
+            if clean_legacy_barrel_config(barrel_cfg):
+                print(f"Eski BarrelLootBoost Chance satırları temizlendi: {barrel_cfg}")
 
     if args.watch_log and not args.dry_run:
         return watch_logs()

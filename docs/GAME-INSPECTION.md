@@ -113,6 +113,19 @@ Bu rapor, yerel Steam Raft kurulumu (`~/.local/share/Steam/steamapps/common/Raft
 - **Güvenli Koruma Alanları:**
   - `EquipSlotType` (`ItemInstance_Equipment.EquipType != EquipSlotType.None`), `ItemInstance_Recipe.IsBlueprint`, `Item_Base.MaxUses > 1` (çoklu kullanım/dayanıklılık) ve `StackSize <= 1` olan tüm eşyalar korunmalıdır.
 
+### 2.8. `PickupChanneling`, Boş Slot Taşması ve `BepInEx` Yaşam Döngüsü (`ilspycmd` Doğrulaması)
+
+- **Çok Tıklı Toplama (`PickupChanneling`):**
+  - Alanlar: `itemsTakenPerTick` (`private int`, varsayılan `1`), `collectLastYieldFromPickupScript` (`private bool`), `forcePickupLastYield` (`private bool`), `pickupItem` (`public PickupItem`).
+  - `RemoveYield(Network_Player player)` yerel oyuncuda (`player.IsLocalPlayer`) `ItemsRemaining > 1` veya `!collectLastYieldFromPickupScript` durumunda doğrudan `YieldHandler.CollectYield(player)` çağırır; yalnızca son tikte ve `collectLastYieldFromPickupScript == true` iken `RemoveLastObject(player, forcePickupLastYield)` üzerinden `player.PickupScript.PickupItemByType(pickupItem, forcePickup)` yoluna geçer.
+  - Ağ senkronizasyonu `Message_PickupChannel` ve `HandleNetworkMessageDeserialze` ile yürütülür; ada kasaları birden fazla `E` basılı tutma veya yarıda bırakma döngüsü yaşayabildiğinden `pickupItem.GetInstanceID()` tabanlı oturum takibi gerektirir.
+- **`Inventory.AddItem(string uniqueItemName, int amount)` Boş Slot Davranışı:**
+  - `FindSuitableSlot(itemByName)` boş bir yuva (`slot.IsEmpty`) bulduğunda `Inventory.AddItem` doğrudan `slot.SetItem(itemByName, amount)` çağırır ve `amount` değerini `StackSize` dilimlerine bölmez (`AddItemRepetetivly` yalnızca dolu slot üzerine ekleme dalında çalışır).
+  - Bu nedenle tek çağrıda `StackSize` üstü miktar verildiğinde (örneğin `60` adet, `StackSize = 50`) tek slotta taşma oluşmaması için miktarın `StackSize` sınırına göre parçalı gönderilmesi gerekir.
+- **`BepInEx` `Application..cctor` & `HideManagerGameObject`:**
+  - Unity `2021.3.45f2` sahne geçişlerinde (`MainMenu` ↔ `Game`) `BepInEx` yönetici `GameObject`inin sahne temizliğiyle yok edilip `OnDestroy` tetiklemesini önlemek için `BepInEx/config/BepInEx.cfg` içinde `[Chainloader] HideManagerGameObject = true` ayarlanmalıdır.
+  - Ek savunma katmanı olarak eklenti `Plugin.Awake()` içinde `HideFlags.HideAndDontSave` uygulanmalı ve `OnDestroy()` içinde `GameManager.IsQuittingApplication` kontrolü yapılmadan Harmony yamaları kaldırılmamalıdır.
+
 ---
 
 ## 3. Hızlı İnceleme Komutları

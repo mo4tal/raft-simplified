@@ -105,4 +105,43 @@ public class StackSizeEngineTests
         Assert.Equal(15, StackSizeEngine.ComputeTargetStackSize(new StackItemDescriptor(3, "Placeable_Torch", 10, category: ItemStackCategory.Placeable), settings));
         Assert.Equal(120, StackSizeEngine.ComputeTargetStackSize(new StackItemDescriptor(4, "Arrow_Metal", 30, category: ItemStackCategory.Ammunition), settings));
     }
+
+    [Theory]
+    [InlineData("/stackstats", true, "")]
+    [InlineData("  /StackStats  ", true, "")]
+    [InlineData("/stackstats reload", true, "reload")]
+    [InlineData("/STACKSTATS   ReLoAd ", true, "reload")]
+    [InlineData("/stackstats info", true, "info")]
+    [InlineData("/stackstatsfoo", false, "")]
+    [InlineData("/barrelstats", false, "")]
+    [InlineData("", false, "")]
+    [InlineData("   ", false, "")]
+    [InlineData(null, false, "")]
+    public void TryParseChatCommand_ParsesStatsAndReloadCaseInsensitively(
+        string? raw,
+        bool expectedMatched,
+        string expectedSubCommand)
+    {
+        bool matched = StackSizeEngine.TryParseChatCommand(raw, out string subCommand);
+
+        Assert.Equal(expectedMatched, matched);
+        Assert.Equal(expectedSubCommand, subCommand);
+    }
+
+    [Theory]
+    [InlineData(20, 50, 50)]
+    [InlineData(50, 50, 50)]
+    [InlineData(50, 20, 20)]
+    [InlineData(20, 0, 20)]
+    [InlineData(20, -1, 20)]
+    [InlineData(1, 1, 1)]
+    public void ResolveSynchronizedStackSize_UsesPositiveBaseStackOrFallsBackToInstance(
+        int currentInstanceStackSize,
+        int baseItemStackSize,
+        int expected)
+    {
+        int actual = StackSizeEngine.ResolveSynchronizedStackSize(currentInstanceStackSize, baseItemStackSize);
+
+        Assert.Equal(expected, actual);
+    }
 }

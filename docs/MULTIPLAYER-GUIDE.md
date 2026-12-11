@@ -10,10 +10,10 @@ Raft Windows x64 Unity Mono ikilisidir. Linux tarafında Steam Proton ile çalı
 
 | İşlem | Windows (Steam) | Linux / Steam Deck (Proton) |
 | :--- | :--- | :--- |
-| İndirilecek Release Paketi | `RaftSimplified-v1.2.1-Full.zip` | **Aynı ZIP** |
+| İndirilecek Release Paketi | `RaftSimplified-v1.3.0-Full.zip` | **Aynı ZIP** |
 | Otomatik Kurucu | `KUR-WINDOWS.bat` (çift tık) | `bash install-linux.sh` |
 | Mod DLL'leri | `Raft\BepInEx\plugins\RaftSimplified\*.dll` | `Raft/BepInEx/plugins/RaftSimplified/*.dll` |
-| Yapılandırma | `Raft\BepInEx\config\com.mo4tal.raft.*.cfg` | `Raft/BepInEx/config/com.mo4tal.raft.*.cfg` |
+| Yapılandırma | `Raft\BepInEx\config\BepInEx.cfg` & `com.mo4tal.raft.*.cfg` | `Raft/BepInEx/config/BepInEx.cfg` & `com.mo4tal.raft.*.cfg` |
 | Steam Launch Options | **Gerekmez** (boş bırakılır) | **Zorunlu:** `WINEDLLOVERRIDES="winhttp=n,b" %command%` |
 | Otomatik Kayıt Yedeği | `Belgeler\RaftSimplified-Backups\` | `~/.local/share/raft-simplified/backups/` |
 | Oyun Kayıt Klasörü | `%USERPROFILE%\AppData\LocalLow\Redbeet Interactive\Raft\User` | `<SteamLibrary>/steamapps/compatdata/648800/pfx/drive_c/users/steamuser/AppData/LocalLow/Redbeet Interactive/Raft/User` |
@@ -32,7 +32,7 @@ Raft Windows x64 Unity Mono ikilisidir. Linux tarafında Steam Proton ile çalı
 ### Geliştiriciler İçin (Kaynaktan Paketleme)
 - Tüm modları derleyip hem `Full` hem `ModOnly` release paketlerini tek komutla üretmek için:
   ```bash
-  make pack-release VERSION=1.2.1
+  make pack-release VERSION=1.3.0
   ```
 - Yerel test için Linux'ta `make backup-saves && make deploy`, Windows'ta `python scripts/backup-saves.py && python scripts/deploy-local.py` çalıştırabilirsiniz.
 

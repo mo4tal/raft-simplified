@@ -22,6 +22,7 @@
     <Compile Include="..\..\mods\BarrelLootBoost\Core\ProgressionEvaluator.cs" Link="Core\ProgressionEvaluator.cs" />
     <Compile Include="..\..\mods\BarrelLootBoost\Core\TieredLootCatalog.cs" Link="Core\TieredLootCatalog.cs" />
     <Compile Include="..\..\mods\BarrelLootBoost\Core\RollTracker.cs" Link="Core\RollTracker.cs" />
+    <Compile Include="..\..\mods\BarrelLootBoost\Core\ChannelLootSessionTracker.cs" Link="Core\ChannelLootSessionTracker.cs" />
     <Compile Include="..\..\mods\BarrelLootBoost\Core\BarrelLootEngine.cs" Link="Core\BarrelLootEngine.cs" />
   </ItemGroup>
 </Project>
