@@ -1,0 +1,3 @@
+<Project>
+  <!-- tests/ altındaki saf .NET birim testlerinin kökteki BepInEx/Raft DLL bağımlılıklarını devralmasını engeller. -->
+</Project>

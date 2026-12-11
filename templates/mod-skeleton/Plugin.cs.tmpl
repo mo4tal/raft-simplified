@@ -1,0 +1,45 @@
+using BepInEx;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using HarmonyLib;
+
+namespace RaftSimplified.{{MOD_NAME}};
+
+[BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+public sealed class Plugin : BaseUnityPlugin
+{
+    public const string PluginGuid = "{{MOD_ID}}";
+    public const string PluginName = "{{MOD_NAME}}";
+    public const string PluginVersion = "{{MOD_VERSION}}";
+
+    internal static ManualLogSource Log { get; private set; } = null!;
+    internal static ConfigEntry<bool> Enabled { get; private set; } = null!;
+
+    private Harmony? _harmony;
+
+    private void Awake()
+    {
+        Log = Logger;
+        Enabled = Config.Bind(
+            "General",
+            "Enabled",
+            true,
+            "Modu etkinleştirir veya devre dışı bırakır."
+        );
+
+        if (!Enabled.Value)
+        {
+            Log.LogInfo($"{PluginName} yapılandırma ile devre dışı bırakıldı.");
+            return;
+        }
+
+        _harmony = new Harmony(PluginGuid);
+        _harmony.PatchAll();
+        Log.LogInfo($"{PluginName} v{PluginVersion} yüklendi.");
+    }
+
+    private void OnDestroy()
+    {
+        _harmony?.UnpatchSelf();
+    }
+}

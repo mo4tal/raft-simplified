@@ -1,0 +1,23 @@
+# {{MOD_NAME}}
+
+- **GUID:** `{{MOD_ID}}`
+- **Sürüm:** `{{MOD_VERSION}}`
+- **Açıklama:** {{MOD_DESCRIPTION}}
+
+## Yapılandırma (`BepInEx/config/{{MOD_ID}}.cfg`)
+
+| Anahtar | Varsayılan | Açıklama |
+| :--- | :--- | :--- |
+| `General.Enabled` | `true` | Modu açar / kapatır. |
+
+## Multiplayer Davranışı
+
+- **Host/Client gereksinimi:** _(Uygulama sırasında doldurulacak)_
+- **Senkronizasyon notları:** _(Desync kontrolü ve config eşliği notları)_
+
+## Derleme ve Yerel Dağıtım
+
+```bash
+dotnet build mods/{{MOD_NAME}}/{{MOD_NAME}}.csproj -c Release
+python3 scripts/deploy-local.py
+```

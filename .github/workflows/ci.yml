@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8.0
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run C# Unit Tests (Core Mod Logic)
+        run: dotnet test tests/BarrelLootBoost.Tests/BarrelLootBoost.Tests.csproj -c Release --verbosity normal
+
+      - name: Run Python Platform Tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Syntax Check Shell Scripts (Linux)
+        if: runner.os == 'Linux'
+        run: bash -n scripts/setup-toolchain.sh

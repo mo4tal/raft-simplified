@@ -1,0 +1,64 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <Deterministic>true</Deterministic>
+    <DebugType>portable</DebugType>
+    <RestoreAdditionalProjectSources>
+      https://nuget.bepinex.dev/v3/index.json;
+      https://api.nuget.org/v3/index.json
+    </RestoreAdditionalProjectSources>
+
+    <!-- Raft kurulum yolu: önce RAFT_DIR ortam değişkeni, yoksa işletim sistemine göre varsayılan Steam yolu -->
+    <RaftDir Condition="'$(RaftDir)' == '' and '$(RAFT_DIR)' != ''">$(RAFT_DIR)</RaftDir>
+    <RaftDir Condition="'$(RaftDir)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">C:/Program Files (x86)/Steam/steamapps/common/Raft</RaftDir>
+    <RaftDir Condition="'$(RaftDir)' == ''">$(HOME)/.local/share/Steam/steamapps/common/Raft</RaftDir>
+    <RaftManagedDir>$(RaftDir)/Raft_Data/Managed</RaftManagedDir>
+  </PropertyGroup>
+
+  <Target Name="CheckRaftDir" BeforeTargets="BeforeBuild;ResolveAssemblyReferences">
+    <Error
+      Condition="!Exists('$(RaftManagedDir)/Assembly-CSharp.dll')"
+      Text="Raft kurulumu bulunamadı: '$(RaftManagedDir)/Assembly-CSharp.dll' mevcut değil. RAFT_DIR ortam değişkenini veya -p:RaftDir=/yol/Raft parametresini verin." />
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Analyzers" Version="1.0.8" PrivateAssets="all" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(RaftManagedDir)/Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(RaftManagedDir)/UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(RaftManagedDir)/UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.PhysicsModule">
+      <HintPath>$(RaftManagedDir)/UnityEngine.PhysicsModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(RaftManagedDir)/UnityEngine.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>$(RaftManagedDir)/UnityEngine.IMGUIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="com.rlabrecque.steamworks.net">
+      <HintPath>$(RaftManagedDir)/com.rlabrecque.steamworks.net.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

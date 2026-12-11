@@ -1,0 +1,38 @@
+# C# / .NET derleme çıktıları
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.pdb
+
+# Dağıtım, önbellek, yedek ve decompile çıktıları
+dist/
+cache/
+backups/
+decompiled/
+*.zip
+*.tar.gz
+*.tar.zst
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Editör ve sistem
+.DS_Store
+*.swp
+*~
+
+# Yerel AI / ajan dosyaları (GitHub'a yüklenmez)
+AGENTS.md
+GEMINI.md
+CLAUDE.md
+.agents/
+.claude/
+.cursor/
+.gemini/
+.codex/
+.aider*
