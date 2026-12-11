@@ -1,7 +1,7 @@
 # StackSizeBoost
 
 **GUID:** `com.mo4tal.raft.stack-size-boost`  
-**Sürüm:** `1.0.0`  
+**Sürüm:** `1.0.1`  
 **Hedef:** Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
 ## Özellikler

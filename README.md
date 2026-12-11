@@ -33,7 +33,7 @@ Denizdeki tüm varil/kasa çeşitleri (`Pickup_Floating_Barrel`, `Pickup_Floatin
 > - Plan (`Blueprint_*`), yemek tarifi (`Recipe_*`) ve şapka gibi istiflenemeyen eşyalar varsayılan olarak `1` adet kalır.
 > - Oyuncu atık kutuları (`Pickup_DropBox`), patlayıcı variller, tüccar kasaları ve hikâye kasaları (`Briefcase`, `Safe`) hariç tutulur.
 
-### 📦 `StackSizeBoost` (`v1.0.0`) — [Detaylı Mod Dokümantasyonu](mods/StackSizeBoost/README.md)
+### 📦 `StackSizeBoost` (`v1.0.1`) — [Detaylı Mod Dokümantasyonu](mods/StackSizeBoost/README.md)
 
 Envanter, hotbar, sırt çantası ve tüm sandıklardaki istiflenebilir (`StackSize > 1`) eşyaların yığın limitlerini güvenli şekilde artırır (`2.5x`, temiz 5'in katına yuvarlama, tavan `250`):
 
@@ -63,8 +63,8 @@ Raft, Windows ve Linux (Steam Proton) üzerinde aynı x64 Unity Mono ikilisini �
 ```mermaid
 flowchart TD
     A["1. Releases sayfasını aç<br/>github.com/mo4tal/raft-simplified/releases/latest"] --> B{"Bilgisayarında BepInEx 5<br/>zaten kurulu mu?"}
-    B -- "Hayır / İlk kurulum<br/>(Emin değilsen bunu seç)" --> C["⬇️ İndir: RaftSimplified-v1.2.0-Full.zip<br/>(BepInEx 5 + Modlar + Otomatik Kurucu)"]
-    B -- "Evet, zaten BepInEx var<br/>(Sadece güncelleme)" --> D["⬇️ İndir: RaftSimplified-v1.2.0-ModOnly.zip<br/>(Yalnızca Mod DLL'leri + Kurucu)"]
+    B -- "Hayır / İlk kurulum<br/>(Emin değilsen bunu seç)" --> C["⬇️ İndir: RaftSimplified-v1.2.1-Full.zip<br/>(BepInEx 5 + Modlar + Otomatik Kurucu)"]
+    B -- "Evet, zaten BepInEx var<br/>(Sadece güncelleme)" --> D["⬇️ İndir: RaftSimplified-v1.2.1-ModOnly.zip<br/>(Yalnızca Mod DLL'leri + Kurucu)"]
     C --> E{"İşletim Sistemin?"}
     D --> E
     E -- "🪟 Windows" --> F["ZIP'i çıkar -> KUR-WINDOWS.bat çift tıkla<br/>(Steam Başlatma Seçeneği GEREKMEZ)"]
@@ -75,8 +75,8 @@ flowchart TD
 
 | Paket Adı | Kimler İndirmeli? | İçerik |
 | :--- | :--- | :--- |
-| **`RaftSimplified-v1.2.0-Full.zip`** *(Önerilen)* | **İlk kez kuranlar** (hem Windows hem Linux) | BepInEx 5 (`winhttp.dll` + çekirdek) + `BarrelLootBoost.dll` & `StackSizeBoost.dll` + Tek tık kurucular |
-| **`RaftSimplified-v1.2.0-ModOnly.zip`** | Bilgisayarında zaten `BepInEx 5` kurulu olanlar | Yalnızca mod DLL'leri (`BarrelLootBoost.dll`, `StackSizeBoost.dll`) + Tek tık kurucular *(mevcut `.cfg` ayarlarınıza dokunmaz)* |
+| **`RaftSimplified-v1.2.1-Full.zip`** *(Önerilen)* | **İlk kez kuranlar** (hem Windows hem Linux) | BepInEx 5 (`winhttp.dll` + çekirdek) + `BarrelLootBoost.dll` & `StackSizeBoost.dll` + Tek tık kurucular |
+| **`RaftSimplified-v1.2.1-ModOnly.zip`** | Bilgisayarında zaten `BepInEx 5` kurulu olanlar | Yalnızca mod DLL'leri (`BarrelLootBoost.dll`, `StackSizeBoost.dll`) + Tek tık kurucular *(mevcut `.cfg` ayarlarınıza dokunmaz)* |
 
 ---
 
@@ -84,7 +84,7 @@ flowchart TD
 
 ### Yöntem 1 — Tek Tık Otomatik Kurulum *(Önerilen)*
 
-1. **[Son Sürüm (Releases)](https://github.com/mo4tal/raft-simplified/releases/latest)** sayfasından **`RaftSimplified-v1.2.0-Full.zip`** dosyasını indirin.
+1. **[Son Sürüm (Releases)](https://github.com/mo4tal/raft-simplified/releases/latest)** sayfasından **`RaftSimplified-v1.2.1-Full.zip`** dosyasını indirin.
 2. İndirilen `.zip` dosyasına **sağ tıklayın → "Tümünü Ayıkla..."** diyerek bir klasöre çıkarın *(örneğin Masaüstü)*.
    - *Önemli: ZIP içindeki dosyaları çıkarmadan doğrudan ZIP içinden `.bat` çalıştırmayın.*
 3. Çıkan klasördeki **`KUR-WINDOWS.bat`** dosyasına **çift tıklayın**.
@@ -117,7 +117,7 @@ flowchart TD
 
 ### Yöntem 1 — Tek Komut Otomatik Kurulum *(Önerilen)*
 
-1. **[Son Sürüm (Releases)](https://github.com/mo4tal/raft-simplified/releases/latest)** sayfasından **`RaftSimplified-v1.2.0-Full.zip`** dosyasını indirin ve bir klasöre çıkarın.
+1. **[Son Sürüm (Releases)](https://github.com/mo4tal/raft-simplified/releases/latest)** sayfasından **`RaftSimplified-v1.2.1-Full.zip`** dosyasını indirin ve bir klasöre çıkarın.
 2. Çıkan klasörde terminal açın *(Steam Deck'te Masaüstü Modu → Konsole)* ve çalıştırın:
    ```bash
    bash install-linux.sh
@@ -170,7 +170,7 @@ Raft/                                          ◀── Raft.exe'nin bulunduğu
 > [!WARNING]
 > **En Sık Yapılan Hata — İç İçe Klasör:**
 > ZIP içeriğini manuel kopyalarken dosyaları bir alt klasörün içinde bırakmayın!
-> - ❌ **YANLIŞ:** `Raft/RaftSimplified-v1.2.0-Full/winhttp.dll`
+> - ❌ **YANLIŞ:** `Raft/RaftSimplified-v1.2.1-Full/winhttp.dll`
 > - ✅ **DOĞRU:** `Raft/winhttp.dll`
 
 ---
@@ -185,8 +185,9 @@ Raft/                                          ◀── Raft.exe'nin bulunduğu
 [Message:   BepInEx] BepInEx 5.4.23.x - Raft
 [Info   :   BepInEx] Loading [BarrelLootBoost 1.1.0]
 [Info   :BarrelLootBoost] BarrelLootBoost v1.1.0 yüklendi. Oranlar -> 5x: 5,0%, 7x: 3,0%, 10x: 1,0% | Soğuma=3 | İlerleme=Açık (Hybrid) | Kapsam -> Varil=True, Kasa=True, AdaKasası=True
-[Info   :   BepInEx] Loading [StackSizeBoost 1.0.0]
-[Info   :StackSizeBoost] StackSizeBoost v1.0.0 yüklendi. Çarpan=2.5x (5'e yuvarlama=True, tavan=250)
+[Info   :   BepInEx] Loading [StackSizeBoost 1.0.1]
+[Info   :StackSizeBoost] StackSizeBoost v1.0.1 yüklendi. Çarpan=2.5x (5'e yuvarlama=True, tavan=250)
+[Info   :StackSizeBoost] StackSizeBoost uygulandı: 248/584 eşya güncellendi (2.5x, tavan=250, korunan=336) | Örnek: Plank 20->50, Plastic 20->50, MetalIngot 20->50, Cooked_Potato 20->50, Arrow_Metal 30->75
 ```
 
 4. Ayrıca `BepInEx/config/` altında `com.mo4tal.raft.barrel-loot-boost.cfg` ve `com.mo4tal.raft.stack-size-boost.cfg` dosyaları otomatik oluşturulmuş olacaktır.
@@ -199,7 +200,7 @@ Windows ve Linux (Proton) oyuncuları aynı odada sorunsuz oynayabilir. Tek kura
 
 | Özellik | 🪟 Windows (Steam) | 🐧 Linux / Steam Deck (Proton) |
 | :--- | :--- | :--- |
-| Kullanılan ZIP | `RaftSimplified-v1.2.0-Full.zip` | **Aynı ZIP** |
+| Kullanılan ZIP | `RaftSimplified-v1.2.1-Full.zip` | **Aynı ZIP** |
 | Otomatik Kurucu | `KUR-WINDOWS.bat` (çift tık) | `bash install-linux.sh` |
 | Steam Başlatma Seçeneği | **Gerekmez** (boş) | **Zorunlu:** `WINEDLLOVERRIDES="winhttp=n,b" %command%` |
 | Kayıt Klasörü | `%USERPROFILE%\AppData\LocalLow\Redbeet Interactive\Raft\User` | `~/.local/share/Steam/steamapps/compatdata/648800/pfx/drive_c/users/steamuser/AppData/LocalLow/Redbeet Interactive/Raft/User` |
@@ -251,7 +252,7 @@ Oyun bir kez açıldıktan sonra `Raft/BepInEx/config/` altındaki `.cfg` dosyal
 | **Linux'ta oyun açılıyor ama `BepInEx/LogOutput.log` oluşmuyor** | Proton `winhttp.dll`'i yüklemiyor | Steam → Raft → Özellikler → Başlatma Seçenekleri'ne `WINEDLLOVERRIDES="winhttp=n,b" %command%` ekleyin. |
 | **Windows'ta `KUR-WINDOWS.bat` açınca SmartScreen uyarısı çıkıyor** | İmzalanmamış yerel `.bat`/`.ps1` betiği | Pencerede **`Ek bilgi`** → **`Yine de çalıştır`** seçin. İsterseniz manuel kurulum da yapabilirsiniz. |
 | **Raft C: dışında başka bir diskte (D:, E:, SD Kart)** | Özel Steam kütüphanesi | Otomatik kurucular Steam `libraryfolders.vdf` dosyasını okur ve tüm diskleri otomatik bulur. Bulamazsa klasör yolunu sorar. |
-| **`BepInEx.dll` eksik / ModOnly hatası** | İlk kurulumda `ModOnly` paketi indirilmiş | İlk kez kuruyorsanız mutlaka `RaftSimplified-v1.2.0-Full.zip` indirin. |
+| **`BepInEx.dll` eksik / ModOnly hatası** | İlk kurulumda `ModOnly` paketi indirilmiş | İlk kez kuruyorsanız mutlaka `RaftSimplified-v1.2.1-Full.zip` indirin. |
 | **Oyun açılmıyor veya eski kayda dönmek istiyorum** | Mod çakışması veya eski kayıt ihtiyacı | `KALDIR-WINDOWS.bat` / `--uninstall` çalıştırın; otomatik alınan kayıt yedeğinizi `Belgeler\RaftSimplified-Backups` (Windows) veya `~/.local/share/raft-simplified/backups` (Linux) altından geri yükleyin. |
 
 </details>
@@ -280,7 +281,7 @@ python scripts/install-bepinex.py
 python scripts/deploy-local.py
 
 # 4. Dağıtım paketi (.zip) üret
-python scripts/pack-windows.py --bepinex-zip cache/bepinex/BepInEx_win_x64_*.zip --version 1.2.0
+python scripts/pack-windows.py --bepinex-zip cache/bepinex/BepInEx_win_x64_*.zip --version 1.2.1
 ```
 
 </details>
@@ -309,7 +310,7 @@ make backup-saves
 make fetch-bepinex
 python3 scripts/install-bepinex.py
 make deploy
-make pack-release VERSION=1.2.0
+make pack-release VERSION=1.2.1
 ```
 
 </details>

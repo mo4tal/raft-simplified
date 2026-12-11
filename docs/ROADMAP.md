@@ -21,7 +21,7 @@ Bu belge, **Raft Simplified** platformu üzerinde uygulanan ve ileride geliştir
 - **Mimari Doğrulama:**
   - Elle toplama (`Pickup`), kanca (`Hook`) ve toplama ağı (`ItemCollector`) akışlarının tamamı `PickupObjectManager.RemovePickupItem` → `Pickup.AddItemToInventory` noktasında birleştiği için tek patch ile çifte tetiklenme ve multiplayer desync riski olmadan çalışır.
 
-### 2. Envanter ve Sandık Stack Limiti Artışı — `StackSizeBoost` (`v1.0.0`) _(Uygulandı)_
+### 2. Envanter ve Sandık Stack Limiti Artışı — `StackSizeBoost` (`v1.0.1`) _(Uygulandı)_
 - **Durum:** Uygulandı ve C# + Python birim testleriyle doğrulandı ([mods/StackSizeBoost](../mods/StackSizeBoost/README.md))
 - **Gerçekleştirilen Davranış:**
   - İstiflenebilir (`StackSize > 1`) eşyalar varsayılan olarak `2.5x` çarpılıp 5'in katına yuvarlanır (`20 -> 50`, `10 -> 25`, `5 -> 15`, `30 -> 75`, tavan `250`).

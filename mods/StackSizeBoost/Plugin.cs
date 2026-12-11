@@ -12,7 +12,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.stack-size-boost";
     public const string PluginName = "StackSizeBoost";
-    public const string PluginVersion = "1.0.0";
+    public const string PluginVersion = "1.0.1";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static StackSizeConfig Settings { get; private set; } = null!;
@@ -51,6 +51,7 @@ public sealed class Plugin : BaseUnityPlugin
     private void OnConfigUpdated()
     {
         Settings.InvalidateCache();
+        StackSizeApplier.InvalidateAppliedState();
         if (ItemManager.ItemsLoaded)
         {
             StackSizeApplier.ApplyToLoadedItems(forceLog: true);

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>StackSizeBoost</AssemblyName>
     <RootNamespace>RaftSimplified.StackSizeBoost</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Description>Envanter ve sandık istif (stack) limitlerini güvenli şekilde artırır (örn. 20 -> 50) ve alet/ekipman/planları korur.</Description>
   </PropertyGroup>
 </Project>

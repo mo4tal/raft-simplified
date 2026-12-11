@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using RaftSimplified.StackSizeBoost.Core;
 
@@ -9,6 +10,9 @@ internal static class StackSizeApplier
 {
     private static readonly AccessTools.FieldRef<ItemInstance_Inventory, int> StackSizeRef =
         AccessTools.FieldRefAccess<ItemInstance_Inventory, int>("stackSize");
+
+    private static readonly FieldInfo? AllAvailableItemsField =
+        AccessTools.Field(typeof(ItemManager), "allAvailableItems");
 
     private static readonly string[] SampleItemNames =
     {
@@ -23,10 +27,32 @@ internal static class StackSizeApplier
     private static readonly Dictionary<int, int> OriginalStackSizes = new();
     private static StackApplySummary _lastSummary;
     private static string _lastSampleText = string.Empty;
+    private static volatile bool _isApplied;
+    private static bool _isApplying;
+
+    public static bool IsApplied => _isApplied;
 
     public static StackApplySummary LastSummary
     {
         get { lock (Sync) return _lastSummary; }
+    }
+
+    public static void InvalidateAppliedState()
+    {
+        lock (Sync)
+        {
+            _isApplied = false;
+        }
+    }
+
+    public static void EnsureApplied()
+    {
+        if (_isApplied || !ItemManager.ItemsLoaded)
+        {
+            return;
+        }
+
+        ApplyToLoadedItems();
     }
 
     public static void ApplyToLoadedItems(bool forceLog = false)
@@ -36,7 +62,7 @@ internal static class StackSizeApplier
             return;
         }
 
-        List<Item_Base>? allItems = ItemManager.GetAllItems();
+        List<Item_Base>? allItems = ReadLoadedItemsDirectly();
         if (allItems == null || allItems.Count == 0)
         {
             return;
@@ -54,60 +80,74 @@ internal static class StackSizeApplier
 
         lock (Sync)
         {
-            for (int i = 0; i < allItems.Count; i++)
+            if (_isApplying)
             {
-                Item_Base item = allItems[i];
-                if (item == null || item.settings_Inventory == null)
-                {
-                    continue;
-                }
+                return;
+            }
 
-                scanned++;
-
-                if (!OriginalStackSizes.TryGetValue(item.UniqueIndex, out int vanillaStackSize))
+            _isApplying = true;
+            try
+            {
+                for (int i = 0; i < allItems.Count; i++)
                 {
-                    vanillaStackSize = item.settings_Inventory.StackSize;
-                    OriginalStackSizes[item.UniqueIndex] = vanillaStackSize;
-                }
-
-                StackItemDescriptor descriptor = BuildDescriptor(item, vanillaStackSize);
-                int target = enabled
-                    ? StackSizeEngine.ComputeTargetStackSize(descriptor, settings)
-                    : vanillaStackSize;
-
-                StackSizeRef(item.settings_Inventory) = target;
-
-                if (vanillaStackSize <= 1)
-                {
-                    skippedNonStackable++;
-                }
-                else if (StackSizeEngine.IsProtectedFromStackBoost(descriptor, settings) ||
-                         settings.IsExcluded(descriptor.UniqueName))
-                {
-                    skippedProtected++;
-                }
-                else if (target != vanillaStackSize)
-                {
-                    modified++;
-                    if (settings.ItemOverrides.ContainsKey(descriptor.UniqueName))
+                    Item_Base item = allItems[i];
+                    if (item == null || item.settings_Inventory == null)
                     {
-                        overrideApplied++;
+                        continue;
+                    }
+
+                    scanned++;
+
+                    if (!OriginalStackSizes.TryGetValue(item.UniqueIndex, out int vanillaStackSize))
+                    {
+                        vanillaStackSize = item.settings_Inventory.StackSize;
+                        OriginalStackSizes[item.UniqueIndex] = vanillaStackSize;
+                    }
+
+                    StackItemDescriptor descriptor = BuildDescriptor(item, vanillaStackSize);
+                    int target = enabled
+                        ? StackSizeEngine.ComputeTargetStackSize(descriptor, settings)
+                        : vanillaStackSize;
+
+                    StackSizeRef(item.settings_Inventory) = target;
+
+                    if (vanillaStackSize <= 1)
+                    {
+                        skippedNonStackable++;
+                    }
+                    else if (StackSizeEngine.IsProtectedFromStackBoost(descriptor, settings) ||
+                             settings.IsExcluded(descriptor.UniqueName))
+                    {
+                        skippedProtected++;
+                    }
+                    else if (target != vanillaStackSize)
+                    {
+                        modified++;
+                        if (settings.ItemOverrides.ContainsKey(descriptor.UniqueName))
+                        {
+                            overrideApplied++;
+                        }
+                    }
+
+                    if (IsSampleItem(descriptor.UniqueName))
+                    {
+                        sampleParts.Add($"{descriptor.UniqueName} {vanillaStackSize}->{target}");
                     }
                 }
 
-                if (IsSampleItem(descriptor.UniqueName))
-                {
-                    sampleParts.Add($"{descriptor.UniqueName} {vanillaStackSize}->{target}");
-                }
+                _lastSummary = new StackApplySummary(
+                    scanned,
+                    modified,
+                    skippedNonStackable,
+                    skippedProtected,
+                    overrideApplied);
+                _lastSampleText = sampleParts.Count > 0 ? string.Join(", ", sampleParts) : "örnek yok";
+                _isApplied = true;
             }
-
-            _lastSummary = new StackApplySummary(
-                scanned,
-                modified,
-                skippedNonStackable,
-                skippedProtected,
-                overrideApplied);
-            _lastSampleText = sampleParts.Count > 0 ? string.Join(", ", sampleParts) : "örnek yok";
+            finally
+            {
+                _isApplying = false;
+            }
         }
 
         if (Plugin.Settings.LogModifiedSummary.Value || forceLog)
@@ -136,29 +176,46 @@ internal static class StackSizeApplier
     {
         if (!ItemManager.ItemsLoaded)
         {
+            InvalidateAppliedState();
             return;
         }
 
-        List<Item_Base>? allItems = ItemManager.GetAllItems();
+        List<Item_Base>? allItems = ReadLoadedItemsDirectly();
         if (allItems == null)
         {
+            InvalidateAppliedState();
             return;
         }
 
         lock (Sync)
         {
-            for (int i = 0; i < allItems.Count; i++)
+            if (_isApplying)
             {
-                Item_Base item = allItems[i];
-                if (item == null || item.settings_Inventory == null)
+                return;
+            }
+
+            _isApplying = true;
+            try
+            {
+                for (int i = 0; i < allItems.Count; i++)
                 {
-                    continue;
+                    Item_Base item = allItems[i];
+                    if (item == null || item.settings_Inventory == null)
+                    {
+                        continue;
+                    }
+
+                    if (OriginalStackSizes.TryGetValue(item.UniqueIndex, out int vanillaStackSize))
+                    {
+                        StackSizeRef(item.settings_Inventory) = vanillaStackSize;
+                    }
                 }
 
-                if (OriginalStackSizes.TryGetValue(item.UniqueIndex, out int vanillaStackSize))
-                {
-                    StackSizeRef(item.settings_Inventory) = vanillaStackSize;
-                }
+                _isApplied = false;
+            }
+            finally
+            {
+                _isApplying = false;
             }
         }
     }
@@ -167,6 +224,8 @@ internal static class StackSizeApplier
     {
         try
         {
+            EnsureApplied();
+
             ChatManager? chat = ComponentManager<ChatManager>.Value;
             if (chat == null || chat.chatFieldController == null)
             {
@@ -192,6 +251,17 @@ internal static class StackSizeApplier
         {
             Plugin.Log.LogDebug($"/stackstats mesajı gönderilemedi: {ex.Message}");
         }
+    }
+
+    private static List<Item_Base>? ReadLoadedItemsDirectly()
+    {
+        if (AllAvailableItemsField == null)
+        {
+            Plugin.Log.LogWarning("ItemManager.allAvailableItems alanı bulunamadı.");
+            return null;
+        }
+
+        return AllAvailableItemsField.GetValue(null) as List<Item_Base>;
     }
 
     private static StackItemDescriptor BuildDescriptor(Item_Base item, int vanillaStackSize)

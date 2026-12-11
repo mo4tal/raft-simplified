@@ -14,11 +14,31 @@ internal static class ItemManagerStackPatches
     {
         try
         {
-            StackSizeApplier.ApplyToLoadedItems();
+            if (ItemManager.ItemsLoaded)
+            {
+                StackSizeApplier.EnsureApplied();
+            }
         }
         catch (Exception ex)
         {
             Plugin.Log.LogError($"LoadAllItems sonrası stack limiti uygulanırken hata: {ex}");
+        }
+    }
+
+    [HarmonyPatch(typeof(ItemManager), nameof(ItemManager.Initialize))]
+    [HarmonyPostfix]
+    private static void InitializePostfix()
+    {
+        try
+        {
+            if (ItemManager.ItemsLoaded)
+            {
+                StackSizeApplier.EnsureApplied();
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogError($"ItemManager.Initialize sonrası stack limiti uygulanırken hata: {ex}");
         }
     }
 
@@ -43,11 +63,28 @@ internal static class ItemManagerStackPatches
 
         try
         {
-            StackSizeApplier.ApplyToLoadedItems();
+            StackSizeApplier.EnsureApplied();
         }
         catch (Exception ex)
         {
             Plugin.Log.LogError($"PreloadAllItems sonrası stack limiti uygulanırken hata: {ex}");
+        }
+    }
+
+    [HarmonyPatch(typeof(ItemInstance), MethodType.Constructor, new[] { typeof(Item_Base), typeof(int), typeof(int), typeof(string) })]
+    [HarmonyPrefix]
+    private static void ItemInstanceCtorPrefix()
+    {
+        if (!StackSizeApplier.IsApplied && ItemManager.ItemsLoaded)
+        {
+            try
+            {
+                StackSizeApplier.EnsureApplied();
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError($"ItemInstance öncesi stack limiti uygulanırken hata: {ex}");
+            }
         }
     }
 
