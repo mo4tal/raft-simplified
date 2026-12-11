@@ -1,8 +1,9 @@
 SHELL := /usr/bin/env bash
 PYTHON := python3
+VERSION ?= 1.0.0
 DOTNET ?= $(shell ([ -x "$(HOME)/.local/bin/dotnet" ] && echo "$(HOME)/.local/bin/dotnet") || command -v dotnet 2>/dev/null || ([ -x "$(HOME)/.local/share/dotnet/dotnet" ] && echo "$(HOME)/.local/share/dotnet/dotnet"))
 
-.PHONY: help doctor inspect new-mod build deploy pack-win pack-win-full backup-saves logs setup-toolchain fetch-bepinex test test-py test-cs clean
+.PHONY: help doctor inspect new-mod build deploy pack-win pack-win-full pack-release backup-saves logs setup-toolchain fetch-bepinex test test-py test-cs clean
 
 help:
 	@echo "Raft Simplified — Geliştirme Komutları"
@@ -11,8 +12,9 @@ help:
 	@echo "  make new-mod NAME=OrnekMod    Yeni BepInEx 5 mod iskeleti oluştur"
 	@echo "  make build                    mods/ altındaki tüm modları Release derle"
 	@echo "  make deploy                   Derlenmiş DLL'leri yerel BepInEx'e kopyala"
-	@echo "  make pack-win                 Windows mod güncelleme paketi (.zip) üret"
-	@echo "  make pack-win-full            BepInEx 5 dahil tam Windows paketi (.zip) üret"
+	@echo "  make pack-win                 Windows/Linux mod güncelleme paketi (.zip) üret"
+	@echo "  make pack-win-full            BepInEx 5 dahil tam kurulum paketi (.zip) üret"
+	@echo "  make pack-release             GitHub Release için v$(VERSION) Full + ModOnly ZIP üret"
 	@echo "  make backup-saves             Yerel Raft kayıtlarını yedekle"
 	@echo "  make logs                     BepInEx/Player logunu canlı izle"
 	@echo "  make setup-toolchain          Rootsuz XDG .NET SDK + ilspycmd kurulumu"
@@ -66,6 +68,17 @@ pack-win-full:
 	fi; \
 	stamp=$$(date +%Y%m%d-%H%M%S); \
 	$(PYTHON) scripts/pack-windows.py --bepinex-zip "$${zips[-1]}" --out "dist/RaftSimplified-Windows-Full-$$stamp.zip"
+
+pack-release: build
+	@shopt -s nullglob; \
+	zips=(cache/bepinex/BepInEx_win_x64_*.zip); \
+	if [ $${#zips[@]} -eq 0 ]; then \
+		echo "Önbellekte BepInEx 5 arşivi yok. Önce 'make fetch-bepinex' çalıştırın." >&2; exit 1; \
+	fi; \
+	$(PYTHON) scripts/pack-windows.py --version "$(VERSION)" --bepinex-zip "$${zips[-1]}" --out "dist/RaftSimplified-v$(VERSION)-Full.zip"; \
+	$(PYTHON) scripts/pack-windows.py --version "$(VERSION)" --out "dist/RaftSimplified-v$(VERSION)-ModOnly.zip"; \
+	(cd dist && sha256sum "RaftSimplified-v$(VERSION)-Full.zip" "RaftSimplified-v$(VERSION)-ModOnly.zip" > "SHA256SUMS-v$(VERSION).txt"); \
+	echo "Release doğrulama özetleri: dist/SHA256SUMS-v$(VERSION).txt"
 
 backup-saves:
 	@$(PYTHON) scripts/backup-saves.py

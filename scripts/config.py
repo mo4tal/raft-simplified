@@ -23,23 +23,190 @@ def _configure_utf8_stdio() -> None:
 
 _configure_utf8_stdio()
 
+IS_WINDOWS = sys.platform == "win32"
+IS_LINUX = sys.platform.startswith("linux")
+
 STEAM_APP_ID = "648800"
 PROJECT_NAME = "Raft Simplified"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 HOME = Path.home()
-STEAM_ROOT = Path(os.environ.get("STEAM_ROOT", str(HOME / ".local/share/Steam")))
-RAFT_DIR = Path(os.environ.get("RAFT_DIR", str(STEAM_ROOT / "steamapps/common/Raft")))
+
+
+def parse_libraryfolders_vdf(vdf_path: Path) -> list[Path]:
+    """Steam libraryfolders.vdf içindeki tüm kütüphane kök yollarını ayrıştırır."""
+    if not vdf_path.is_file():
+        return []
+    try:
+        text = vdf_path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return []
+
+    results: list[Path] = []
+    seen: set[str] = set()
+    for match in re.finditer(r'"path"\s+"([^"]+)"', text):
+        raw = match.group(1).replace("\\\\", "\\").strip()
+        if not raw:
+            continue
+        key = raw.lower() if IS_WINDOWS else raw
+        if key in seen:
+            continue
+        seen.add(key)
+        results.append(Path(raw))
+    return results
+
+
+def _read_windows_steam_registry_paths() -> list[Path]:
+    if not IS_WINDOWS:
+        return []
+    try:
+        import winreg  # type: ignore[import-not-found]
+    except ImportError:
+        return []
+
+    candidates: list[Path] = []
+    queries = [
+        (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Valve\Steam", "InstallPath"),
+    ]
+    for root_key, subkey, value_name in queries:
+        try:
+            with winreg.OpenKey(root_key, subkey) as key:
+                val, _ = winreg.QueryValueEx(key, value_name)
+                if isinstance(val, str) and val.strip():
+                    candidates.append(Path(val.strip()))
+        except OSError:
+            continue
+    return candidates
+
+
+def detect_steam_roots() -> list[Path]:
+    """İşletim sistemine göre olası Steam kurulum köklerini sırayla döndürür."""
+    raw_candidates: list[Path] = []
+    env_root = os.environ.get("STEAM_ROOT", "").strip()
+    if env_root:
+        raw_candidates.append(Path(env_root))
+
+    if IS_WINDOWS:
+        raw_candidates.extend(_read_windows_steam_registry_paths())
+        raw_candidates.extend(
+            [
+                Path("C:/Program Files (x86)/Steam"),
+                Path("C:/Program Files/Steam"),
+                Path("D:/Steam"),
+                Path("D:/SteamLibrary"),
+                Path("E:/Steam"),
+                Path("E:/SteamLibrary"),
+            ]
+        )
+    else:
+        raw_candidates.extend(
+            [
+                HOME / ".local/share/Steam",
+                HOME / ".steam/steam",
+                HOME / ".steam/root",
+                HOME / ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+            ]
+        )
+
+    roots: list[Path] = []
+    seen: set[str] = set()
+    for path in raw_candidates:
+        key = str(path).lower() if IS_WINDOWS else str(path)
+        if key not in seen:
+            seen.add(key)
+            roots.append(path)
+    return roots
+
+
+def _iter_steam_libraries(steam_roots: list[Path] | None = None) -> list[Path]:
+    roots = steam_roots if steam_roots is not None else detect_steam_roots()
+    libraries: list[Path] = []
+    seen: set[str] = set()
+
+    def _add(candidate: Path) -> None:
+        key = str(candidate).lower() if IS_WINDOWS else str(candidate)
+        if key not in seen:
+            seen.add(key)
+            libraries.append(candidate)
+
+    for root in roots:
+        _add(root)
+        for vdf_lib in parse_libraryfolders_vdf(root / "steamapps" / "libraryfolders.vdf"):
+            _add(vdf_lib)
+    return libraries
+
+
+def _detect_primary_steam_root(steam_roots: list[Path] | None = None) -> Path:
+    roots = steam_roots if steam_roots is not None else detect_steam_roots()
+    env_root = os.environ.get("STEAM_ROOT", "").strip()
+    if env_root:
+        return Path(env_root)
+    for root in roots:
+        if root.is_dir():
+            return root
+    return roots[0] if roots else (Path("C:/Program Files (x86)/Steam") if IS_WINDOWS else HOME / ".local/share/Steam")
+
+
+def detect_raft_dir(steam_roots: list[Path] | None = None) -> Path:
+    """Raft kurulum dizinini ortam değişkeni veya Steam kütüphanelerinden bulur."""
+    env_raft = os.environ.get("RAFT_DIR", "").strip()
+    if env_raft:
+        return Path(env_raft)
+
+    for lib in _iter_steam_libraries(steam_roots):
+        candidate = lib / "steamapps/common/Raft"
+        if (candidate / "Raft.exe").is_file() or (candidate / "Raft_Data/Managed/Assembly-CSharp.dll").is_file():
+            return candidate
+
+    if IS_WINDOWS:
+        return Path("C:/Program Files (x86)/Steam/steamapps/common/Raft")
+    return _detect_primary_steam_root(steam_roots) / "steamapps/common/Raft"
+
+
+def detect_raft_local_low_dir(steam_roots: list[Path] | None = None) -> Path:
+    """Raft kayıt ve Player.log dizinini (Windows AppData veya Linux Proton pfx) döndürür."""
+    if IS_WINDOWS:
+        userprofile = Path(os.environ.get("USERPROFILE", str(HOME)))
+        return userprofile / "AppData/LocalLow/Redbeet Interactive/Raft"
+
+    for lib in _iter_steam_libraries(steam_roots):
+        candidate = (
+            lib
+            / "steamapps/compatdata"
+            / STEAM_APP_ID
+            / "pfx/drive_c/users/steamuser/AppData/LocalLow/Redbeet Interactive/Raft"
+        )
+        if candidate.is_dir():
+            return candidate
+
+    return (
+        _detect_primary_steam_root(steam_roots)
+        / "steamapps/compatdata"
+        / STEAM_APP_ID
+        / "pfx/drive_c/users/steamuser/AppData/LocalLow/Redbeet Interactive/Raft"
+    )
+
+
+def detect_steam_appmanifest(steam_roots: list[Path] | None = None) -> Path:
+    """appmanifest_648800.acf dosyasını Steam kütüphanelerinde arar."""
+    for lib in _iter_steam_libraries(steam_roots):
+        candidate = lib / "steamapps" / f"appmanifest_{STEAM_APP_ID}.acf"
+        if candidate.is_file():
+            return candidate
+    return _detect_primary_steam_root(steam_roots) / "steamapps" / f"appmanifest_{STEAM_APP_ID}.acf"
+
+
+STEAM_ROOT = _detect_primary_steam_root()
+RAFT_DIR = detect_raft_dir()
 RAFT_DATA_DIR = RAFT_DIR / "Raft_Data"
 RAFT_MANAGED_DIR = RAFT_DATA_DIR / "Managed"
 RAFT_ASSEMBLY_CSHARP = RAFT_MANAGED_DIR / "Assembly-CSharp.dll"
 
-STEAM_APPMANIFEST = STEAM_ROOT / "steamapps" / f"appmanifest_{STEAM_APP_ID}.acf"
+STEAM_APPMANIFEST = detect_steam_appmanifest()
 STEAM_COMPAT_DIR = STEAM_ROOT / "steamapps/compatdata" / STEAM_APP_ID
-RAFT_LOCAL_LOW_DIR = (
-    STEAM_COMPAT_DIR
-    / "pfx/drive_c/users/steamuser/AppData/LocalLow/Redbeet Interactive/Raft"
-)
+RAFT_LOCAL_LOW_DIR = detect_raft_local_low_dir()
 PLAYER_LOG = RAFT_LOCAL_LOW_DIR / "Player.log"
 SAVE_USER_DIR = RAFT_LOCAL_LOW_DIR / "User"
 
@@ -66,10 +233,22 @@ STEAM_LAUNCH_OPTIONS = 'WINEDLLOVERRIDES="winhttp=n,b" %command%'
 
 
 def find_dotnet() -> Path | None:
-    """PATH veya XDG kurulumunda dotnet ikilisini bulur."""
+    """PATH, XDG veya Windows standart konumlarında dotnet ikilisini bulur."""
     found = shutil.which("dotnet")
     if found:
         return Path(found)
+    if IS_WINDOWS:
+        found_exe = shutil.which("dotnet.exe")
+        if found_exe:
+            return Path(found_exe)
+        local_app_data = Path(os.environ.get("LOCALAPPDATA", str(HOME / "AppData/Local")))
+        for candidate in (
+            Path("C:/Program Files/dotnet/dotnet.exe"),
+            local_app_data / "Microsoft/dotnet/dotnet.exe",
+        ):
+            if candidate.is_file():
+                return candidate
+        return None
     local_bin = HOME / ".local/bin/dotnet"
     if local_bin.is_file() and os.access(local_bin, os.X_OK):
         return local_bin
@@ -80,10 +259,18 @@ def find_dotnet() -> Path | None:
 
 
 def find_ilspycmd() -> Path | None:
-    """PATH veya XDG dotnet-tools altında ilspycmd ikilisini bulur."""
+    """PATH, XDG veya Windows dotnet tools altında ilspycmd ikilisini bulur."""
     found = shutil.which("ilspycmd")
     if found:
         return Path(found)
+    if IS_WINDOWS:
+        found_exe = shutil.which("ilspycmd.exe")
+        if found_exe:
+            return Path(found_exe)
+        user_tool = Path(os.environ.get("USERPROFILE", str(HOME))) / ".dotnet/tools/ilspycmd.exe"
+        if user_tool.is_file():
+            return user_tool
+        return None
     local_bin = HOME / ".local/bin/ilspycmd"
     if local_bin.is_file() and os.access(local_bin, os.X_OK):
         return local_bin

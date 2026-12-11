@@ -10,7 +10,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from config import BEPINEX_CACHE_DIR, RAFT_DIR, STEAM_LAUNCH_OPTIONS
+from config import BEPINEX_CACHE_DIR, IS_WINDOWS, RAFT_DIR, STEAM_LAUNCH_OPTIONS
 
 
 def find_cached_zip(cache_dir: Path) -> Path | None:
@@ -20,7 +20,18 @@ def find_cached_zip(cache_dir: Path) -> Path | None:
     return zips[-1] if zips else None
 
 
-def install(zip_path: Path, raft_dir: Path, manifest_path: Path, dry_run: bool) -> int:
+def _is_config_member(member: str) -> bool:
+    norm = member.replace("\\", "/").lstrip("/")
+    return norm.startswith("BepInEx/config/")
+
+
+def install(
+    zip_path: Path,
+    raft_dir: Path,
+    manifest_path: Path,
+    dry_run: bool,
+    force_config: bool = False,
+) -> int:
     if not (raft_dir / "Raft.exe").is_file():
         print(f"Geçerli Raft dizini değil (Raft.exe yok): {raft_dir}", file=sys.stderr)
         return 1
@@ -36,11 +47,15 @@ def install(zip_path: Path, raft_dir: Path, manifest_path: Path, dry_run: bool) 
             return 0
 
         installed_files: list[str] = []
+        preserved_configs: list[str] = []
         raft_root = raft_dir.resolve()
         for member in members:
             dest = (raft_dir / member).resolve()
             if not dest.is_relative_to(raft_root):
                 raise RuntimeError(f"Güvenli olmayan zip yolu engellendi: {member}")
+            if _is_config_member(member) and dest.exists() and not force_config:
+                preserved_configs.append(member)
+                continue
             dest.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(member, "r") as src, dest.open("wb") as out:
                 out.write(src.read())
@@ -56,8 +71,13 @@ def install(zip_path: Path, raft_dir: Path, manifest_path: Path, dry_run: bool) 
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print(f"BepInEx 5 kuruldu ({len(installed_files)} dosya) -> {raft_dir}")
-    print("\nLinux / Steam Proton için gerekli Başlatma Seçeneği:")
-    print(f"  {STEAM_LAUNCH_OPTIONS}")
+    if preserved_configs:
+        print(f"Mevcut {len(preserved_configs)} yapılandırma dosyası korundu (--force-config ile üzerine yazılabilir).")
+    if IS_WINDOWS:
+        print("\nWindows'ta Steam Başlatma Seçeneği eklemenize gerek yoktur; Steam'den Raft'ı doğrudan başlatabilirsiniz.")
+    else:
+        print("\nLinux / Steam Proton için gerekli Başlatma Seçeneği:")
+        print(f"  {STEAM_LAUNCH_OPTIONS}")
     return 0
 
 
@@ -87,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--zip", dest="zip_path", type=Path, default=None, help="Kullanılacak BepInEx zip dosyası.")
     parser.add_argument("--raft-dir", type=Path, default=RAFT_DIR, help="Hedef Raft oyun dizini.")
     parser.add_argument("--uninstall", action="store_true", help="Manifest kaydına göre BepInEx dosyalarını kaldır.")
+    parser.add_argument("--force-config", action="store_true", help="Mevcut BepInEx/config dosyalarının üzerine yaz.")
     parser.add_argument("--dry-run", action="store_true", help="Değişiklik yapmadan önizle.")
     args = parser.parse_args(argv)
 
@@ -103,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    return install(zip_path, args.raft_dir, manifest_path, args.dry_run)
+    return install(zip_path, args.raft_dir, manifest_path, args.dry_run, force_config=args.force_config)
 
 
 if __name__ == "__main__":

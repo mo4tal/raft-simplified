@@ -15,6 +15,11 @@
 
     <!-- Raft kurulum yolu: önce RAFT_DIR ortam değişkeni, yoksa işletim sistemine göre varsayılan Steam yolu -->
     <RaftDir Condition="'$(RaftDir)' == '' and '$(RAFT_DIR)' != ''">$(RAFT_DIR)</RaftDir>
+    <RaftDir Condition="'$(RaftDir)' == '' and $([MSBuild]::IsOSPlatform('Windows')) and Exists('C:/Program Files (x86)/Steam/steamapps/common/Raft/Raft_Data/Managed/Assembly-CSharp.dll')">C:/Program Files (x86)/Steam/steamapps/common/Raft</RaftDir>
+    <RaftDir Condition="'$(RaftDir)' == '' and $([MSBuild]::IsOSPlatform('Windows')) and Exists('C:/Program Files/Steam/steamapps/common/Raft/Raft_Data/Managed/Assembly-CSharp.dll')">C:/Program Files/Steam/steamapps/common/Raft</RaftDir>
+    <RaftDir Condition="'$(RaftDir)' == '' and $([MSBuild]::IsOSPlatform('Windows')) and Exists('D:/SteamLibrary/steamapps/common/Raft/Raft_Data/Managed/Assembly-CSharp.dll')">D:/SteamLibrary/steamapps/common/Raft</RaftDir>
+    <RaftDir Condition="'$(RaftDir)' == '' and $([MSBuild]::IsOSPlatform('Windows')) and Exists('D:/Steam/steamapps/common/Raft/Raft_Data/Managed/Assembly-CSharp.dll')">D:/Steam/steamapps/common/Raft</RaftDir>
+    <RaftDir Condition="'$(RaftDir)' == '' and $([MSBuild]::IsOSPlatform('Windows')) and Exists('E:/SteamLibrary/steamapps/common/Raft/Raft_Data/Managed/Assembly-CSharp.dll')">E:/SteamLibrary/steamapps/common/Raft</RaftDir>
     <RaftDir Condition="'$(RaftDir)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">C:/Program Files (x86)/Steam/steamapps/common/Raft</RaftDir>
     <RaftDir Condition="'$(RaftDir)' == ''">$(HOME)/.local/share/Steam/steamapps/common/Raft</RaftDir>
     <RaftManagedDir>$(RaftDir)/Raft_Data/Managed</RaftManagedDir>

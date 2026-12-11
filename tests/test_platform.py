@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -195,6 +197,157 @@ class TestPackWindows(unittest.TestCase):
                 self.assertIn(hashlib.sha256(dummy_payload).hexdigest(), sums)
                 self.assertIn(hashlib.sha256(cfg_payload).hexdigest(), sums)
 
+    def test_pack_windows_bundles_cross_platform_installers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            fake_mod_bin = tmp_path / "mods" / "SampleMod" / "bin" / "Release"
+            fake_mod_bin.mkdir(parents=True)
+            (fake_mod_bin / "SampleMod.dll").write_bytes(b"MZ-sample")
+
+            out_zip = tmp_path / "dist" / "universal.zip"
+            proc = run_script(
+                "pack-windows.py",
+                "--source-dir",
+                str(tmp_path / "mods"),
+                "--version",
+                "1.0.0",
+                "--out",
+                str(out_zip),
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            with zipfile.ZipFile(out_zip, "r") as zf:
+                names = set(zf.namelist())
+                for expected in (
+                    "KUR-WINDOWS.bat",
+                    "KALDIR-WINDOWS.bat",
+                    "install-windows.ps1",
+                    "install-linux.sh",
+                    "KURULUM-WINDOWS.txt",
+                    "KURULUM-LINUX.txt",
+                    "SHA256SUMS.txt",
+                ):
+                    self.assertIn(expected, names)
+
+                sh_info = zf.getinfo("install-linux.sh")
+                unix_mode = (sh_info.external_attr >> 16) & 0o777
+                self.assertEqual(unix_mode, 0o755)
+                self.assertIn("v1.0.0", zf.read("KURULUM-WINDOWS.txt").decode("utf-8"))
+                self.assertIn("WINEDLLOVERRIDES", zf.read("KURULUM-LINUX.txt").decode("utf-8"))
+
+
+class TestCrossPlatformDiscoveryAndInstallers(unittest.TestCase):
+    def test_parse_libraryfolders_vdf_windows_and_linux(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            vdf = Path(tmp) / "libraryfolders.vdf"
+            vdf.write_text(
+                '"libraryfolders"\n{\n'
+                '  "0"\n  {\n    "path"\t\t"C:\\\\Program Files (x86)\\\\Steam"\n  }\n'
+                '  "1"\n  {\n    "path"\t\t"D:\\\\SteamLibrary"\n  }\n'
+                '  "2"\n  {\n    "path"\t\t"/mnt/games/SteamLibrary"\n  }\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            libs = config.parse_libraryfolders_vdf(vdf)
+            self.assertEqual(
+                [str(p) for p in libs],
+                [
+                    "C:\\Program Files (x86)\\Steam",
+                    "D:\\SteamLibrary",
+                    "/mnt/games/SteamLibrary",
+                ],
+            )
+
+    def test_detect_raft_dir_from_vdf_library(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            steam_root = tmp_path / "SteamMain"
+            (steam_root / "steamapps").mkdir(parents=True)
+            extra_lib = tmp_path / "SecondDisk"
+            raft_dir = extra_lib / "steamapps" / "common" / "Raft"
+            raft_dir.mkdir(parents=True)
+            (raft_dir / "Raft.exe").write_bytes(b"MZ")
+
+            vdf_path_str = str(extra_lib).replace("\\", "\\\\")
+            (steam_root / "steamapps" / "libraryfolders.vdf").write_text(
+                f'"libraryfolders"\n{{\n  "0"\n  {{\n    "path" "{vdf_path_str}"\n  }}\n}}\n',
+                encoding="utf-8",
+            )
+
+            orig_env = os.environ.pop("RAFT_DIR", None)
+            try:
+                detected = config.detect_raft_dir(steam_roots=[steam_root])
+                self.assertEqual(detected, raft_dir)
+            finally:
+                if orig_env is not None:
+                    os.environ["RAFT_DIR"] = orig_env
+
+    def test_install_windows_ps1_has_utf8_bom_and_crlf(self) -> None:
+        ps1 = (SCRIPTS_DIR / "install-windows.ps1").read_bytes()
+        self.assertTrue(ps1.startswith(b"\xef\xbb\xbf"), "install-windows.ps1 UTF-8 BOM ile başlamalı")
+        self.assertIn(b"\r\n", ps1, "install-windows.ps1 CRLF satır sonu kullanmalı")
+        for bat_name in ("KUR-WINDOWS.bat", "KALDIR-WINDOWS.bat"):
+            bat_bytes = (SCRIPTS_DIR / bat_name).read_bytes()
+            self.assertIn(b"\r\n", bat_bytes, f"{bat_name} CRLF satır sonu kullanmalı")
+
+    def test_backup_saves_zip_and_targz(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            user_dir = tmp_path / "User"
+            (user_dir / "12345" / "World").mkdir(parents=True)
+            (user_dir / "12345" / "World" / "save.rgd").write_bytes(b"RAFT-SAVE")
+
+            zip_out = tmp_path / "backup.zip"
+            proc_zip = run_script("backup-saves.py", "--source", str(user_dir), "--out", str(zip_out))
+            self.assertEqual(proc_zip.returncode, 0, proc_zip.stderr)
+            with zipfile.ZipFile(zip_out, "r") as zf:
+                self.assertTrue(any(n.replace("\\", "/") == "User/12345/World/save.rgd" for n in zf.namelist()))
+
+            tgz_out = tmp_path / "backup.tar.gz"
+            proc_tgz = run_script("backup-saves.py", "--source", str(user_dir), "--out", str(tgz_out))
+            self.assertEqual(proc_tgz.returncode, 0, proc_tgz.stderr)
+            with tarfile.open(tgz_out, "r:gz") as tf:
+                self.assertIn("User/12345/World/save.rgd", tf.getnames())
+
+    @unittest.skipIf(sys.platform == "win32", "Linux shell kurucu testi POSIX ortamında çalışır.")
+    def test_install_linux_sh_end_to_end_isolated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            pkg_dir = tmp_path / "pkg"
+            (pkg_dir / "BepInEx" / "core").mkdir(parents=True)
+            (pkg_dir / "BepInEx" / "plugins" / "RaftSimplified").mkdir(parents=True)
+            (pkg_dir / "BepInEx" / "config").mkdir(parents=True)
+            (pkg_dir / "winhttp.dll").write_bytes(b"winhttp")
+            (pkg_dir / "BepInEx" / "core" / "BepInEx.dll").write_bytes(b"bep")
+            (pkg_dir / "BepInEx" / "plugins" / "RaftSimplified" / "BarrelLootBoost.dll").write_bytes(b"mod")
+            (pkg_dir / "BepInEx" / "config" / "com.mo4tal.raft.barrel-loot-boost.cfg").write_text("NEW", encoding="utf-8")
+            sh_copy = pkg_dir / "install-linux.sh"
+            sh_copy.write_text((SCRIPTS_DIR / "install-linux.sh").read_text(encoding="utf-8"), encoding="utf-8")
+
+            raft_dir = tmp_path / "Raft"
+            (raft_dir / "BepInEx" / "config").mkdir(parents=True)
+            (raft_dir / "Raft.exe").write_bytes(b"MZ")
+            cfg_target = raft_dir / "BepInEx" / "config" / "com.mo4tal.raft.barrel-loot-boost.cfg"
+            cfg_target.write_text("USER_CUSTOM", encoding="utf-8")
+
+            inst = subprocess.run(
+                ["bash", str(sh_copy), "--raft-dir", str(raft_dir), "--skip-backup", "--non-interactive"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(inst.returncode, 0, inst.stdout + inst.stderr)
+            self.assertTrue((raft_dir / "BepInEx" / "plugins" / "RaftSimplified" / "BarrelLootBoost.dll").is_file())
+            self.assertEqual(cfg_target.read_text(encoding="utf-8"), "USER_CUSTOM")
+
+            uninst = subprocess.run(
+                ["bash", str(sh_copy), "--raft-dir", str(raft_dir), "--uninstall", "--non-interactive"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(uninst.returncode, 0, uninst.stdout + uninst.stderr)
+            self.assertFalse((raft_dir / "BepInEx" / "plugins" / "RaftSimplified").exists())
+
 
 class TestInstallBepInExSecurity(unittest.TestCase):
     def test_zip_slip_prefix_and_sibling_path_rejected(self) -> None:
@@ -219,6 +372,32 @@ class TestInstallBepInExSecurity(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 mod.install(bad_zip, raft_dir, manifest, dry_run=False)
             self.assertFalse((tmp_path / "RaftEvil" / "pwn.dll").exists())
+
+    def test_install_bepinex_preserves_existing_config(self) -> None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("install_bepinex", SCRIPTS_DIR / "install-bepinex.py")
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            raft_dir = tmp_path / "Raft"
+            (raft_dir / "BepInEx" / "config").mkdir(parents=True)
+            (raft_dir / "Raft.exe").write_bytes(b"MZ")
+            user_cfg = raft_dir / "BepInEx" / "config" / "com.mo4tal.raft.barrel-loot-boost.cfg"
+            user_cfg.write_text("KEEP_ME", encoding="utf-8")
+
+            pkg_zip = tmp_path / "pkg.zip"
+            with zipfile.ZipFile(pkg_zip, "w") as zf:
+                zf.writestr("winhttp.dll", b"winhttp")
+                zf.writestr("BepInEx/config/com.mo4tal.raft.barrel-loot-boost.cfg", b"OVERWRITE")
+
+            rc = mod.install(pkg_zip, raft_dir, tmp_path / "manifest.json", dry_run=False)
+            self.assertEqual(rc, 0)
+            self.assertEqual(user_cfg.read_text(encoding="utf-8"), "KEEP_ME")
+            self.assertTrue((raft_dir / "winhttp.dll").is_file())
 
 
 class TestDoctor(unittest.TestCase):

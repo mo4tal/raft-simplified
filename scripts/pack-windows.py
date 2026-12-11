@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Windows kullanan arkadaş için tek tıkla kurulabilir Raft Simplified ZIP paketi üretir."""
+"""Windows ve Linux (Steam Proton) için kuruluma hazır Raft Simplified ZIP paketi üretir."""
 
 from __future__ import annotations
 
@@ -10,39 +10,96 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from config import DIST_DIR, MODS_DIR
+from config import DIST_DIR, MODS_DIR, PROJECT_ROOT, STEAM_LAUNCH_OPTIONS
+
+SCRIPTS_DIR = PROJECT_ROOT / "scripts"
 
 WINDOWS_README_TEMPLATE = """Raft Simplified — Windows Kurulum Rehberi
 =========================================
 Paket Türü:     {package_kind}
+Sürüm:          {version_label}
 Üretim Zamanı:  {generated_at}
 Mod DLL'leri:   {mod_list}
 Yapılandırma:   {config_note}
 
-1. ÖNCE KAYIT YEDEĞİ ALIN (Önerilir)
-   Win + R tuşlarına basın, şunu yazıp Enter'a basın:
+YÖNTEM 1 — TEK TIK OTOMATİK KURULUM (ÖNERİLEN)
+----------------------------------------------
+1. Bu ZIP dosyasını bir klasöre çıkarın (örneğin Masaüstü\\RaftSimplified).
+   (Windows'ta sağ tık -> "Tümünü Ayıkla...")
+2. Çıkan klasördeki `KUR-WINDOWS.bat` dosyasına çift tıklayın.
+   - Windows Defender SmartScreen uyarı verirse: "Ek bilgi" -> "Yine de çalıştır".
+   - Kurucu Steam/Raft klasörünü (C:, D:, E: dahil) otomatik bulur, kayıt yedeğinizi
+     Belgeler\\RaftSimplified-Backups altına alır ve kurulumu doğrular.
+3. Windows'ta Steam Başlatma Seçeneği (Launch Options) eklemenize GEREK YOKTUR.
+4. Steam'den Raft'ı normal şekilde başlatın.
+
+YÖNTEM 2 — MANUEL KURULUM (Script kullanmadan)
+----------------------------------------------
+1. Kayıt yedeği alın (Win + R):
    %USERPROFILE%\\AppData\\LocalLow\\Redbeet Interactive\\Raft\\User
-   Bu klasörün bir kopyasını güvenli bir yere alın.
+2. Steam -> Raft (Sağ Tık) -> Yönet -> Yerel dosyalara göz at.
+3. Bu ZIP içindeki `winhttp.dll` (Full paketse), `doorstop_config.ini` ve `BepInEx`
+   klasörünü doğrudan Raft.exe'nin bulunduğu klasöre kopyalayın.
+   (Klasör içinde iç içe alt klasör oluşmamasına dikkat edin!)
 
-2. KURULUM
-   - Steam kütüphanesinde Raft'a sağ tıklayın -> Yönet -> Yerel dosyalara göz at.
-   - Açılan Raft klasörüne (Raft.exe dosyasının bulunduğu klasör) bu ZIP içindeki
-     tüm dosya ve klasörleri doğrudan çıkarın.
-   - Windows'ta Steam başlatma seçeneği (Launch Options) eklemenize GEREK YOKTUR.
+DOĞRULAMA & AYARLAR
+-------------------
+- Oyun açıldıktan sonra `Raft\\BepInEx\\LogOutput.log` dosyasında
+  "BarrelLootBoost ... yüklendi" satırını görmelisiniz.
+- Ayarlar ilk açılışta `Raft\\BepInEx\\config\\com.mo4tal.raft.*.cfg` içinde oluşur.
+- Multiplayer oynarken tüm oyuncular aynı mod sürümünü ve aynı .cfg oranlarını kullanmalıdır.
 
-3. KONTROL
-   - Oyunu normal şekilde Steam'den başlatın.
-   - İlk çalıştırmada Raft klasöründe `BepInEx\\LogOutput.log` ve
-     `BepInEx\\config\\com.mo4tal.raft.*.cfg` dosyaları otomatik oluşacaktır.
-   - Multiplayer oynarken tüm oyuncuların aynı mod sürümüne ve aynı yapılandırmaya
-     sahip olması önerilir.
-
-4. KALDIRMA / VANILLA'YA DÖNME
-   - Modları geçici kapatmak için `BepInEx\\plugins\\RaftSimplified` klasörünü taşıyın
-     veya silin.
-   - BepInEx'i tamamen kaldırmak için Raft klasöründen `winhttp.dll`,
-     `doorstop_config.ini` ve `BepInEx` klasörünü silin.
+KALDIRMA / VANILLA'YA DÖNME
+---------------------------
+- Hızlı kaldırma: `KALDIR-WINDOWS.bat` dosyasına çift tıklayın (oyun vanilla'ya döner).
+- Manuel kaldırma: `BepInEx\\plugins\\RaftSimplified` klasörünü silin.
+- Tam kaldırma: `winhttp.dll`, `doorstop_config.ini` ve `BepInEx` klasörünü silin.
 """
+
+LINUX_README_TEMPLATE = """Raft Simplified — Linux / Steam Proton / Steam Deck Kurulum Rehberi
+====================================================================
+Paket Türü:     {package_kind}
+Sürüm:          {version_label}
+Üretim Zamanı:  {generated_at}
+Mod DLL'leri:   {mod_list}
+Yapılandırma:   {config_note}
+
+YÖNTEM 1 — OTOMATİK KURULUM (ÖNERİLEN)
+--------------------------------------
+1. Bu ZIP'i bir klasöre çıkarın ve o klasörde terminal açın.
+2. Şu komutu çalıştırın:
+     bash install-linux.sh
+   (Native Steam, Flatpak Steam, ikinci diskler ve Steam Deck SD kartı otomatik bulunur;
+    Proton kayıt yedeğiniz ~/.local/share/raft-simplified/backups/ altına alınır.)
+
+YÖNTEM 2 — MANUEL KURULUM
+-------------------------
+1. Steam -> Raft (Sağ Tık) -> Yönet -> Yerel dosyalara göz at.
+2. ZIP içindeki `winhttp.dll`, `doorstop_config.ini` ve `BepInEx` klasörünü
+   doğrudan `Raft.exe` dosyasının yanına kopyalayın.
+
+ZORUNLU SON ADIM (STEAM PROTON BAŞLATMA SEÇENEĞİ)
+------------------------------------------------
+Steam -> Raft (Sağ Tık) -> Özellikler -> Genel -> Başlatma Seçenekleri alanına
+şu satırı BİREBİR yapıştırın:
+
+  {launch_options}
+
+(Bu satır olmadan Proton, winhttp.dll dosyasını yüklemez ve modlar çalışmaz.)
+
+DOĞRULAMA & KALDIRMA
+--------------------
+- Doğrulama: Oyun açıldıktan sonra `Raft/BepInEx/LogOutput.log` dosyasını kontrol edin.
+- Kaldırma (Vanilla): `bash install-linux.sh --uninstall`
+- Tam kaldırma:       `bash install-linux.sh --full-uninstall`
+"""
+
+BUNDLED_INSTALLERS: tuple[tuple[str, bool], ...] = (
+    ("KUR-WINDOWS.bat", False),
+    ("KALDIR-WINDOWS.bat", False),
+    ("install-windows.ps1", False),
+    ("install-linux.sh", True),
+)
 
 
 def render_windows_readme(
@@ -50,6 +107,7 @@ def render_windows_readme(
     configs: list[Path],
     bepinex_zip: Path | None,
     generated_at: str,
+    version_label: str,
 ) -> str:
     package_kind = (
         f"Tam Kurulum (BepInEx 5 [{bepinex_zip.name}] + Modlar)"
@@ -64,9 +122,38 @@ def render_windows_readme(
     )
     return WINDOWS_README_TEMPLATE.format(
         package_kind=package_kind,
+        version_label=version_label,
         generated_at=generated_at,
         mod_list=mod_list,
         config_note=config_note,
+    )
+
+
+def render_linux_readme(
+    dlls: list[Path],
+    configs: list[Path],
+    bepinex_zip: Path | None,
+    generated_at: str,
+    version_label: str,
+) -> str:
+    package_kind = (
+        f"Tam Kurulum (BepInEx 5 [{bepinex_zip.name}] + Modlar)"
+        if bepinex_zip is not None
+        else "Mod Güncellemesi (Mevcut BepInEx 5 üzerine)"
+    )
+    mod_list = ", ".join(dll.name for dll in dlls)
+    config_note = (
+        f"{len(configs)} hazır .cfg dahil (BepInEx/config/)"
+        if configs
+        else "İlk açılışta BepInEx/config/com.mo4tal.raft.*.cfg otomatik oluşur"
+    )
+    return LINUX_README_TEMPLATE.format(
+        package_kind=package_kind,
+        version_label=version_label,
+        generated_at=generated_at,
+        mod_list=mod_list,
+        config_note=config_note,
+        launch_options=STEAM_LAUNCH_OPTIONS,
     )
 
 
@@ -86,8 +173,22 @@ def collect_configs(config_dir: Path | None) -> list[Path]:
     return prefixed if prefixed else sorted(config_dir.glob("*.cfg"))
 
 
+def _write_zip_entry(zout: zipfile.ZipFile, arcname: str, src_path: Path, executable: bool = False) -> None:
+    data = src_path.read_bytes()
+    if executable:
+        info = zipfile.ZipInfo.from_file(src_path, arcname)
+        info.create_system = 3  # Unix permissions preserved when unzipping on Linux
+        info.external_attr = 0o100755 << 16
+        info.compress_type = zipfile.ZIP_DEFLATED
+        zout.writestr(info, data)
+    else:
+        zout.writestr(arcname, data)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Windows için kuruluma hazır Raft Simplified ZIP paketi üretir.")
+    parser = argparse.ArgumentParser(
+        description="Windows ve Linux için kuruluma hazır Raft Simplified ZIP paketi üretir."
+    )
     parser.add_argument("--source-dir", type=Path, default=MODS_DIR, help="Derlenmiş mod DLL'lerinin aranacağı dizin.")
     parser.add_argument("--config", default="Release", choices=("Release", "Debug"), help="Derleme yapılandırması.")
     parser.add_argument(
@@ -102,6 +203,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Opsiyonel BepInEx config dizini (*.cfg dosyalarını BepInEx/config/ altına ekler).",
     )
+    parser.add_argument("--version", default=None, help="Paket sürüm etiketi (ör. 1.0.0).")
     parser.add_argument("--out", type=Path, default=None, help="Çıktı ZIP dosya yolu.")
     args = parser.parse_args(argv)
 
@@ -125,6 +227,7 @@ def main(argv: list[str] | None = None) -> int:
 
     hashes: list[tuple[str, str]] = []
     generated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    version_label = f"v{args.version.lstrip('v')}" if args.version else stamp
 
     try:
         with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zout:
@@ -152,9 +255,24 @@ def main(argv: list[str] | None = None) -> int:
                 zout.writestr(arcname, raw)
                 hashes.append((hashlib.sha256(raw).hexdigest(), arcname))
 
-            readme_bytes = render_windows_readme(dlls, configs, args.bepinex_zip, generated_at).encode("utf-8")
-            zout.writestr("KURULUM-WINDOWS.txt", readme_bytes)
-            hashes.append((hashlib.sha256(readme_bytes).hexdigest(), "KURULUM-WINDOWS.txt"))
+            for script_name, is_exec in BUNDLED_INSTALLERS:
+                src_script = SCRIPTS_DIR / script_name
+                if src_script.is_file():
+                    raw = src_script.read_bytes()
+                    _write_zip_entry(zout, script_name, src_script, executable=is_exec)
+                    hashes.append((hashlib.sha256(raw).hexdigest(), script_name))
+
+            win_readme = render_windows_readme(
+                dlls, configs, args.bepinex_zip, generated_at, version_label
+            ).encode("utf-8")
+            zout.writestr("KURULUM-WINDOWS.txt", win_readme)
+            hashes.append((hashlib.sha256(win_readme).hexdigest(), "KURULUM-WINDOWS.txt"))
+
+            linux_readme = render_linux_readme(
+                dlls, configs, args.bepinex_zip, generated_at, version_label
+            ).encode("utf-8")
+            zout.writestr("KURULUM-LINUX.txt", linux_readme)
+            hashes.append((hashlib.sha256(linux_readme).hexdigest(), "KURULUM-LINUX.txt"))
 
             sums_text = "".join(f"{digest}  {name}\n" for digest, name in sorted(hashes, key=lambda x: x[1]))
             zout.writestr("SHA256SUMS.txt", sums_text.encode("utf-8"))
@@ -164,8 +282,11 @@ def main(argv: list[str] | None = None) -> int:
         if tmp_path.exists():
             tmp_path.unlink()
         raise
-    print(f"Windows paketi oluşturuldu: {out_path}")
-    print(f"  İçerik: {len(dlls)} mod DLL + {len(configs)} config + KURULUM-WINDOWS.txt + SHA256SUMS.txt")
+    print(f"Paket oluşturuldu: {out_path}")
+    print(
+        f"  İçerik: {len(dlls)} mod DLL + {len(configs)} config + "
+        "KUR-WINDOWS.bat / install-linux.sh + KURULUM-*.txt + SHA256SUMS.txt"
+    )
     if args.bepinex_zip:
         print(f"  BepInEx 5 dahil edildi: {args.bepinex_zip.name}")
     return 0

@@ -34,4 +34,55 @@ jobs:
 
       - name: Syntax Check Shell Scripts (Linux)
         if: runner.os == 'Linux'
-        run: bash -n scripts/setup-toolchain.sh
+        run: bash -n scripts/setup-toolchain.sh scripts/install-linux.sh
+
+      - name: Validate & Smoke-Test Windows Installer (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ps1Path = (Resolve-Path "scripts/install-windows.ps1").Path
+          $bytes = [System.IO.File]::ReadAllBytes($ps1Path)
+          if ($bytes.Length -lt 3 -or $bytes[0] -ne 0xEF -or $bytes[1] -ne 0xBB -or $bytes[2] -ne 0xBF) {
+            throw "install-windows.ps1 must have a UTF-8 BOM for Windows PowerShell 5.1 compatibility."
+          }
+
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile($ps1Path, [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) {
+            $errors | Format-Table -AutoSize | Out-String | Write-Error
+            throw "PowerShell syntax error(s) in install-windows.ps1"
+          }
+
+          $tmp = Join-Path $env:RUNNER_TEMP "raft-win-smoke"
+          if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+          $pkgDir = Join-Path $tmp "pkg"
+          $raftDir = Join-Path $tmp "Raft"
+          New-Item -ItemType Directory -Path (Join-Path $pkgDir "BepInEx\core"), (Join-Path $pkgDir "BepInEx\plugins\RaftSimplified"), (Join-Path $pkgDir "BepInEx\config") -Force | Out-Null
+          New-Item -ItemType Directory -Path (Join-Path $raftDir "BepInEx\config") -Force | Out-Null
+
+          Copy-Item "scripts/install-windows.ps1" (Join-Path $pkgDir "install-windows.ps1")
+          [System.IO.File]::WriteAllText((Join-Path $pkgDir "winhttp.dll"), "stub")
+          [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\core\BepInEx.dll"), "stub")
+          [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\plugins\RaftSimplified\BarrelLootBoost.dll"), "stub")
+          [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg"), "NEW_CFG")
+          [System.IO.File]::WriteAllText((Join-Path $raftDir "Raft.exe"), "stub")
+          [System.IO.File]::WriteAllText((Join-Path $raftDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg"), "USER_CFG")
+
+          powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkgDir "install-windows.ps1") -RaftDir $raftDir -SkipBackup -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw "Installer failed with code $LASTEXITCODE" }
+          if (-not (Test-Path (Join-Path $raftDir "BepInEx\plugins\RaftSimplified\BarrelLootBoost.dll"))) {
+            throw "Installed mod DLL missing after install."
+          }
+          $cfg = Get-Content (Join-Path $raftDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg") -Raw
+          if ($cfg.Trim() -ne "USER_CFG") {
+            throw "Existing user config was overwritten: $cfg"
+          }
+
+          powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkgDir "install-windows.ps1") -RaftDir $raftDir -Uninstall -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw "Uninstaller failed with code $LASTEXITCODE" }
+          if (Test-Path (Join-Path $raftDir "BepInEx\plugins\RaftSimplified")) {
+            throw "Plugins folder still exists after -Uninstall."
+          }
+          Remove-Item $tmp -Recurse -Force
