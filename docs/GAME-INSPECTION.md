@@ -137,8 +137,61 @@ Bu rapor, yerel Steam Raft kurulumu (`~/.local/share/Steam/steamapps/common/Raft
 - **Oyuncu Envanteri Sıralama Güvenliği (`Inventory.Sort()` vs `PlayerInventory.Clear()`):**
   - Vanilla `Inventory.Sort()` içeride `Clear()` çağırdığı ve `PlayerInventory.Clear()` kuşanılmış tüm `equipSlots` (sırt çantası, zırh, palet, kafa lambası) yuvalarını sıfırladığı için `PlayerInventory` üzerinde doğrudan `Sort()` **çağrılmamalıdır**.
   - Bunun yerine `Storage_Small.inventoryPrefab` üzerindeki `sortButton` prefab'ı `PlayerInventory` üzerine klonlanıp `onClick` dinleyicisi sıfırlanarak yalnızca aktif (`slot.active && slot.gameObject.activeSelf`) çanta yuvalarını düzenleyen, `equipSlots` ve `Hotbar` dizilimini koruyan sıfır kayıplı sıralama motoruna bağlanır.
-- **Oyun İçi Font Atlası ve ASCII Türkçe:**
-  - `ChatMessagePanel.chatText` (`TextMeshProUGUI`) ve oyun içi UI font atlasları Türkçe özel harfleri (`ç, ğ, ı, İ, ö, ş, ü`) içermediğinden oyun içi arayüz ve sohbet metinleri ASCII Türkçe (`AsciiTurkish.Sanitize`) ile üretilmelidir.
+- **Oyun İçi Font Atlası, Dinamik SDF Yedeği ve ASCII Geri Dönüşü:**
+  - Vanilla `ChineseRocks` başlık fontu statik bir ALL-CAPS Western bitmap fontudur (küçük harfleri büyük harfe eşler, `(` `)` parantezlerini `[` `]` olarak çizer ve `FontStyle.Bold` + `Outline` ile küçük puntolarda bulanıklaşır); varsayılan `ChatMessagePanel.chatText` ve UI font atlaslarında da Türkçe özel glifler (`ç, ğ, ı, İ, ö, ş, ü`) eksiktir.
+  - `TurkishLocalization` yüklendiğinde `RaftTurkishFallback_DynamicSDF` (`GlyphRenderMode.SDFAA`, `AtlasPopulationMode.Dynamic`) varlığını `TMP_Settings.fallbackFontAssets` listesine bağlar; sohbete mesaj yazan diğer modlar `com.mo4tal.raft.turkish-localization` ve font glif desteğini çalışma zamanında denetleyip Türkçe aktifse doğal Unicode, değilse kutu (`□`) üretmeyen ASCII geri dönüşü kullanır.
+
+### 2.10. `I2.Loc` Yerelleştirme Mimarisi, Kültür Güvenliği ve Font Motoru (`TurkishLocalization` Doğrulaması)
+
+- **`I2.Loc.LocalizationManager` & `LanguageSourceData`:**
+  - `Raft_Data/resources.assets` içindeki `I2Languages` varlığı tüm UI, menü, ayar, HUD (`Game/*`), eşya (`Item/*` — `Ad@Açıklama` biçiminde `305` kayıt), yapı bloğu (`Block/*` + `Blcok/Shelf_Wood` yazım hatalı vanilla anahtarı dahil `238` kayıt) ve Not Defteri (`Story/*` — `87` sayfa) metinlerini tutar (`1.179` dolu terim).
+  - Doğrulanan kancalar:
+    - `LocalizationManager.EnableChangingCultureInfo(bool bEnable)` (`Prefix` ile `false` zorlanır): `I2.Loc`'un veya modun `CultureInfo.CurrentCulture` değerini `tr-TR` veya `InvariantCulture` olarak değiştirmesi engellenir; böylece Unity/oyun kodundaki `"I".ToLower()` sabit aramaları ve yerel sayı/tarih biçimlendirmesi hiçbir işletim sistemi dilinde bozulmaz.
+    - `LocalizationManager.UpdateSources()`, `TryGetTranslation(string, out string, bool, int, bool, bool, GameObject, string)` (8 parametreli imza) ve `ApplyLocalizationParams(ref string, GameObject, bool)`.
+    - `ItemManager.LoadAllItems()` ve `Settings.Start()` (`Ayarlar -> Genel -> Dil` açılır listesine `Türkçe` (`tr`) seçeneğini doğal olarak bağlar).
+- **`I2.Loc.Localize` Bayat Referans (`CurrentLocalizeComponent`) Tuzağı:**
+  - Vanilla `Localize.OnLocalize(bool Force)` metodu `!FindTarget()` durumunda erken dönerken statik `Localize.CurrentLocalizeComponent` alanını `null` yapmaz.
+  - Bu nedenle `ApplyLocalizationParams` sonrası `tr-TR` başlık büyütme (`PrimaryTermModifier.ToUpper` / `ToTitle` → `i -> İ`, `ı -> I`) yalnızca `root != null && ReferenceEquals(root, Localize.CurrentLocalizeComponent.gameObject)` doğrulandığında uygulanmalı ve `Localize.OnLocalize` üzerine eklenen `[HarmonyFinalizer]` ile `CurrentLocalizeComponent = null` temizliği garanti edilmelidir.
+- **Aktif Dile Bağlı Klasik `UnityEngine.UI.Text` Font Yükseltme ve Geri Yükleme:**
+  - Raft'ın paketinde dinamik Unicode `NotoSemiCondensedRussianRegular` / `Bold` ve `NotoSans-ExtraCondensedSemiBold SDF` fontları yer alır.
+  - Klasik `Text.OnEnable` üzerindeki font yükseltmesi yalnızca Türkçe aktifken (`IsTurkishCurrentlyActive()`) çalıştırılmalı ve `InstanceID -> orijinal Font` haritasında tutularak `Insert` veya Ayarlar menüsünden başka dile geçildiğinde orijinal `ChineseRocks` / `calibrib` fontları geri yüklenmelidir.
+
+### 2.11. Yaratık Yaşam Döngüsü, `Seagull` Ayrımı ve `WorldHasBeenRecieved` Yarışı (`MobHealthBar` Doğrulaması)
+
+- **İki Ayrı Yaratık Hiyerarşisi (`AI_NetworkBehaviour` vs `Seagull`):**
+  - Kara/deniz düşmanları, evcil hayvanlar (`AI_NetworkBehaviour_Domestic`) ve Boss yaratıklar `AI_NetworkBehaviour` (`AI_NetworkBehaviourType` enum `0..47`) taban sınıfından türer ve can değerini `networkEntity.stat_health` (`Stat_Health`) üzerinde tutar (dekoratif/sürü tipleri hariç tutulur).
+  - Martılar (`Seagull`) ise `AI_NetworkBehaviour` sınıfından **türemez**; kendi `Seagull` yaşam döngüsü (`Start` / `OnDestroy`) ve `Network_Entity` bileşeni üzerinden ayrıca izlenmelidir.
+- **Host & Client Hasar Bildirimi (`Network_Entity.Damage`):**
+  - `AI_NetworkBehaviour` (`Start`, `Initialize`, `OnRestoreFinished`, `OnDestroy`), `Seagull` (`Start`, `OnDestroy`) ve `Network_Entity.Damage` kancaları birleştirildiğinde `Update`/`LateUpdate` içinde hiçbir `FindObjectsOfType` veya `GetComponent` çağrısına gerek kalmadan hem Host hem Client'ta anlık can ve gecikmeli hasar izi takip edilir.
+- **Dünya Yükleme Sırasında `Raft_Network.WorldHasBeenRecieved` Yarışı:**
+  - Ek sahne ve ada (`Landmark`) yüklemeleri veya Client dünya anlık görüntüsü serileştirmesi sırasında `AI_NetworkBehaviour.Start` kancaları `Raft_Network.WorldHasBeenRecieved` bayrağı `true` olmadan **önce** tetiklenir.
+  - HUD kontrolcüsü `!Raft_Network.WorldHasBeenRecieved` iken yalnızca barları gizlemeli (`HideAllWidgetsImmediate`), kayıt defterini (`ResetSession`) **temizlememelidir**; oturum sıfırlama yalnızca `Raft_Network.InMenuScene || GameManager.IsLeavingGame` durumunda çalıştırılmalıdır.
+
+### 2.12. Ada Çevre Hasadı Kancaları ve Eski Mod Kusur Analizi (`HarvestEverything` Doğrulaması)
+
+- **Eski `ANZ.HarvestEverything.dll` (`v1.6.0`) Mimarisinde Tespit Edilen 5 Kritik Kusur:**
+  1. **`.rgd` Kayıt ve `NetworkIDManager` Bozulması:** Ada nesnelerine çalışma zamanında sahte `LandmarkItem_PickupItem` + `PickupItem_Networked` ekleyip `landmark.landmarkItems` dizisini değiştirdiği ve `SaveAndLoad.GetUniqueObjectIndex()` çağırdığı için `RGD_Landmark` serileştirmesi kirlenir; mod kaldırıldığında veya ayar değiştiğinde kayıt uyuşmazlığı oluşur.
+  2. **Co-op Client Kilitlenmesi:** `!Raft_Network.IsHost` kontrolüyle tüm istemci oyuncuları devre dışı bırakır ve istemcilerde var olmayan sentetik `ObjectIndex` kimlikleri yayınlar.
+  3. **Fizik ve Yürüme Katmanı Bozulması:** Kayaların, kasaların ve enkazların alt `Collider` bileşenlerinde `tag = "Tree"` ve `layer = vanillaTreeLayer` ezmesi yaparak zemin/engel ışın sorgularını (`LayerMasks`) bozar.
+  4. **Hikâye Adası Kilitlenme (Softlock) Riski:** `QuestEventBase`, `QuestInteractable`, `NoteBookNote`, `Pickup_Specific_Blueprint`, `Keypad`, bulmaca, otomat, asansör ve `"MacheteInteract"` görev sarmaşıklarını korumaz.
+  5. **Ağır GC Takılması ve Sürekli Balta İmleci:** Her 5 saniyede tüm adalarda `FindObjectsOfType<Landmark>()` + `GetComponentsInChildren<Transform>(true)` taraması çalıştırır ve oyuncu eli boşken bile her karede `CanvasHelper.SetAimSprite(AimSprite.Choppable)` ezer.
+- **Temiz Oda (`Clean-Room`) Çözümü ve Doğrulanan Kancalar:**
+  - Doğrulanan metod kancaları: `Axe.OnAxeHit()`, `Machete.OnMeleeHit()`, `Shovel.DigDown()`, `Hook.HandleGathering(PickupItem)`, `Landmark.ResetPickups()`, `Landmark.OnRemove()`, `Helper.OnLeaveGame()`, `ChatManager.HandleChatMessageInput(string, Network_UserId)`.
+  - Doğrulanan `AccessTools.FieldRefAccess` özel alanları (`9` alan): `Axe.playerNetwork`, `Axe.aimedAtBlock`, `UsableTool.playerNetwork`, `MeleeWeapon.attackRange`, `Shovel.currentTarget`, `Shovel.treasurePointManager`, `UseableItem.isChanellingItem`, `Hook.playerNetwork`, `Hook.personController`.
+  - Hiçbir `LandmarkItem` veya `PickupItem_Networked` eklenmez, collider `tag`/`layer` değiştirilmez; kırılan nesneler yerel `SetActive(false)` ile kapatılıp `Landmark.ResetPickups` sırasında orijinal `localScale` ile geri yüklenir ve isteğe bağlı `[RSH|1|BREAK|...]` ASCII protokolüyle co-op oyuncular arasında eşlenir.
+
+### 2.13. Pusula Koordinat Sistemi, `Reciever`, `WorldShiftManager` ve Kısayol Korumaları (`PlayerCompass` Doğrulaması)
+
+- **Kerteriz, Sal Merkezi ve Alıcı (`Handheld_Compass`, `RaftBounds`, `Reciever`):**
+  - `Handheld_Compass` incelemesine göre Raft dünya koordinatlarında Kuzey (`0°`) **`+Z`** eksenidir.
+  - Sal merkezi `RaftBounds.Center` / `GameManager.raftTransform`, oyuncunun sal üzerinde olup olmadığı `PersonController.HasRaftAsParent` üzerinden okunur.
+  - `Reciever.AllRecievers` listesindeki aktif alıcılar `hasSignal`, `HasCorrectAltitude`, `battery.On`, `battery.CanGiveElectricity` ve `GetRecieverRadarDots()` (`Reciever_Dot.targetedByReciever`, `ChunkPoint.worldPosition`, `ChunkPointType` `0..14`) üzerinden sorgulanır.
+- **Dünya Kaydırma (`WorldShiftManager.ResetToCenter`):**
+  - Raft, kayan nokta hassasiyet kaybını önlemek için oyuncu merkezden uzaklaştığında `WorldShiftManager.ResetToCenter(Vector3 shift)` çağırarak tüm dünyayı kaydırır; dünya uzayında tutulan kişisel işaretleyiciler (`QuickPing`) bu kaydırma vektörüyle telafi edilmelidir.
+  - Sahne olayları `Pickup.OnSceneEvent(SceneEvent)` üzerinden güvenli şekilde yakalanır.
+- **Vanilla Kısayol ve Arayüz Durumu Korumaları (`Cheat`, `KeybindInterface`, `CanvasHelper`):**
+  - `Player.Update` içindeki vanilla `F1–F11` ve `Insert` kısayollarının tamamı `Cheat.UseCheats` kontrolü arkasındadır.
+  - Mod kısayolları (`Insert`, `F6`, `F7`, `F8`, `F9`) yalnızca `!ChatTextFieldController.IsChatWindowSelected && !KeybindInterface.AssigningKey` durumunda işlenir; HUD görünürlüğü `CanvasHelper.UIState` (`F2` arayüz gizleme), `CanvasHelper.ActiveMenu` ve `Player.LocalPlayerIsDead` durumlarına uyar.
 
 ---
 

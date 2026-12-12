@@ -25,6 +25,72 @@ import config  # noqa: E402
 
 HAS_RAFT_INSTALL = config.RAFT_ASSEMBLY_CSHARP.is_file()
 
+# v3.0.0 paketindeki 7 mod: ad -> (GUID, sürüm)
+EXPECTED_MODS: dict[str, tuple[str, str]] = {
+    "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.0.0"),
+    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.0.0"),
+    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.0.0"),
+    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.0.0"),
+    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.1.0"),
+    "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.0"),
+    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.0.0"),
+}
+
+# Varsayılan kısayollar: mod -> KeyCode (KeyCode.None olanlar hariç)
+EXPECTED_DEFAULT_HOTKEYS: dict[str, str] = {
+    "TurkishLocalization": "Insert",
+    "MobHealthBar": "F6",
+    "PlayerCompass": "F7",
+    "BarrelLootBoost": "F8",
+    "HarvestEverything": "F9",
+}
+
+_KEYCODE_BIND_RE = re.compile(
+    r'config\.Bind\(\s*"(?P<section>[^"]*)"\s*,\s*"(?P<key>[^"]*)"\s*,\s*KeyCode\.(?P<code>\w+)',
+    re.S,
+)
+
+
+def load_script_module(script_name: str, module_name: str):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(module_name, SCRIPTS_DIR / script_name)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def collect_default_keycode_binds() -> list[tuple[str, str, str]]:
+    """mods/*/Configuration/*.cs içindeki tüm KeyCode varsayılanlarını (mod, anahtar, kod) döndürür."""
+    binds: list[tuple[str, str, str]] = []
+    for cs_path in sorted((PROJECT_ROOT / "mods").glob("*/Configuration/*.cs")):
+        mod_name = cs_path.parent.parent.name
+        for match in _KEYCODE_BIND_RE.finditer(cs_path.read_text(encoding="utf-8")):
+            binds.append((mod_name, match.group("key"), match.group("code")))
+    return binds
+
+
+def make_fake_mod_tree(root: Path, mod_names, with_noise: bool = False) -> Path:
+    """Geçici bir mods/ ağacı üretir; with_noise ile bağımlılık/obj/Debug gürültüsü ekler."""
+    mods_dir = root / "mods"
+    for name in mod_names:
+        mod_dir = mods_dir / name
+        bin_dir = mod_dir / "bin" / "Release"
+        bin_dir.mkdir(parents=True)
+        (mod_dir / f"{name}.csproj").write_text("<Project />\n", encoding="utf-8")
+        (bin_dir / f"{name}.dll").write_bytes(f"MZ-{name}".encode("ascii"))
+        if with_noise:
+            (bin_dir / "0Harmony.dll").write_bytes(b"MZ-dependency")
+            (bin_dir / "Unity.TextMeshPro.dll").write_bytes(b"MZ-game-dll")
+            obj_dir = mod_dir / "obj" / "Release"
+            obj_dir.mkdir(parents=True)
+            (obj_dir / f"{name}.dll").write_bytes(b"MZ-intermediate")
+            dbg_dir = mod_dir / "bin" / "Debug"
+            dbg_dir.mkdir(parents=True)
+            (dbg_dir / f"{name}.dll").write_bytes(b"MZ-debug")
+    return mods_dir
+
 
 def run_script(script_name: str, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
@@ -49,9 +115,8 @@ class TestConfigAndEnvironment(unittest.TestCase):
         projects = config.list_mod_projects()
         self.assertGreaterEqual(len(projects), 1)
         names = {p.stem for p in projects}
-        self.assertIn("BarrelLootBoost", names)
-        self.assertIn("StackSizeBoost", names)
-        self.assertIn("RaftQoL", names)
+        for expected in EXPECTED_MODS:
+            self.assertIn(expected, names)
 
         for csproj in projects:
             mod_dir = csproj.parent
@@ -741,34 +806,38 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
             self.assertIn("HideFlags.HideAndDontSave", text, f"HideFlags.HideAndDontSave eksik: {path}")
             self.assertIn("IsQuittingApplication", text, f"IsQuittingApplication koruması eksik: {path}")
 
-    def test_in_game_ui_and_chat_files_contain_no_unfiltered_turkish_box_glyphs(self) -> None:
-        # Oyun içi UI ve sohbet katmanındaki metin sabitlerinde kutu (□) oluşturan Türkçe özel harf bulunmamalı.
-        ui_and_feedback_files = [
-            PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Core" / "ProgressionEvaluator.cs",
-            PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Core" / "LoreCatalog.cs",
-            PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Core" / "GlobalSyncProtocol.cs",
-            PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Runtime" / "BarrelStatusUiController.cs",
-            PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Runtime" / "LootFeedbackNotifier.cs",
-            PROJECT_ROOT / "mods" / "StackSizeBoost" / "Runtime" / "StackSizeApplier.cs",
-            PROJECT_ROOT / "mods" / "RaftQoL" / "Patches" / "ArmoredBlockDefensePatches.cs",
-            PROJECT_ROOT / "mods" / "RaftQoL" / "Runtime" / "PlayerInventorySorterRuntime.cs",
-        ]
-        box_chars = set("çÇğĞıİöÖşŞüÜ")
-        string_literal_re = re.compile(r'\$?"(?:\\.|[^"\\])*"')
+    def test_chat_sync_wire_protocols_are_ascii_and_turkish_chat_has_fallback(self) -> None:
+        # Ağ protokolü önekleri saf ASCII ve birbirinden ayrı olmalı (Windows <-> Linux/Proton eşliği).
+        prefixes: dict[str, str] = {}
+        for rel in (
+            "mods/BarrelLootBoost/Core/GlobalSyncProtocol.cs",
+            "mods/HarvestEverything/Core/HarvestSyncProtocol.cs",
+        ):
+            text = (PROJECT_ROOT / rel).read_text(encoding="utf-8")
+            match = re.search(r'public const string Prefix = "([^"]+)";', text)
+            self.assertIsNotNone(match, f"Prefix sabiti bulunamadı: {rel}")
+            prefix = match.group(1)  # type: ignore[union-attr]
+            self.assertTrue(prefix.isascii(), f"Ağ öneki ASCII olmalı: {prefix}")
+            self.assertTrue(prefix.startswith("[RS"), prefix)
+            prefixes[rel] = prefix
+        values = list(prefixes.values())
+        self.assertEqual(len(set(values)), len(values))
+        for a in values:
+            for b in values:
+                if a != b:
+                    self.assertFalse(b.startswith(a), f"Çakışan ağ önekleri: {a} / {b}")
 
-        for cs_path in ui_and_feedback_files:
-            self.assertTrue(cs_path.is_file(), f"UI/Sohbet C# dosyası bulunamadı: {cs_path}")
-            for lineno, raw_line in enumerate(cs_path.read_text(encoding="utf-8").splitlines(), 1):
-                stripped = raw_line.lstrip()
-                if stripped.startswith("//") or "Log." in stripped:
-                    continue
-                for lit in string_literal_re.findall(raw_line):
-                    bad = sorted(ch for ch in set(lit) if ch in box_chars)
-                    self.assertEqual(
-                        bad,
-                        [],
-                        f"{cs_path.name}:{lineno} oyun içi metinde kutu karakter riski ({bad}): {lit}",
-                    )
+        # Sohbete Türkçe yazan her mod, TurkishLocalization yoksa ASCII'ye düşmeli (kutu □ glif riski).
+        chat_writers = sorted(
+            p for p in (PROJECT_ROOT / "mods").glob("*/**/*.cs") if "CreateLocalChatMessage" in p.read_text(encoding="utf-8")
+        )
+        self.assertTrue(chat_writers)
+        for cs_path in chat_writers:
+            text = cs_path.read_text(encoding="utf-8")
+            self.assertIn("com.mo4tal.raft.turkish-localization", text, f"TurkishLocalization tespiti eksik: {cs_path}")
+            self.assertRegex(
+                text, r"Sanitize|AsciiText|AsciiTurkish|FormatDisplayTurkish", f"ASCII sohbet geri dönüşü eksik: {cs_path}"
+            )
 
     @unittest.skipUnless(HAS_RAFT_INSTALL, "Yerel Steam Raft kurulumu bulunamadı (CI ortamı).")
     def test_raft_binary_contract_for_all_mod_targets(self) -> None:
@@ -805,6 +874,27 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
             ("Inventory", "allSlots"),
             ("PlayerInventory", "Start"),
             ("PlayerInventory", "Update"),
+            # v3.0.0 — TurkishLocalization (I2.Loc)
+            ("I2.Loc.LocalizationManager", "EnableChangingCultureInfo"),
+            ("I2.Loc.LocalizationManager", "TryGetTranslation"),
+            ("I2.Loc.LocalizationManager", "ApplyLocalizationParams"),
+            ("I2.Loc.Localize", "OnLocalize"),
+            ("I2.Loc.Localize", "CurrentLocalizeComponent"),
+            ("Settings", "Start"),
+            # v3.0.0 — MobHealthBar
+            ("Network_Entity", "Damage"),
+            ("Raft_Network", "WorldHasBeenRecieved"),
+            # v3.0.0 — HarvestEverything
+            ("Axe", "OnAxeHit"),
+            ("Machete", "OnMeleeHit"),
+            ("Shovel", "DigDown"),
+            ("Hook", "HandleGathering"),
+            # v3.0.0 — PlayerCompass / RaftQoL / kısayol korumaları
+            ("WorldShiftManager", "ResetToCenter"),
+            ("Pickup", "OnSceneEvent"),
+            ("KeybindInterface", "AssigningKey"),
+            ("CanvasHelper", "UIState"),
+            ("Cheat", "UseCheats"),
         ]
         members_cache: dict[str, set[str]] = {}
         for type_name, member_name in expected_targets:
@@ -812,13 +902,209 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
                 proc = run_script("inspect-raft.py", "show", type_name, "--json")
                 self.assertEqual(proc.returncode, 0, f"{type_name}: {proc.stderr}")
                 entries = json.loads(proc.stdout)
-                exact = [e for e in entries if e["full_name"] == type_name or e["name"] == type_name]
+                exact = [e for e in entries if e.get("full_name") == type_name or e.get("name") == type_name]
                 self.assertTrue(exact, f"{type_name} tam eşleşmesi bulunamadı")
                 names: set[str] = set()
                 for entry in exact:
                     names |= {f["name"] for f in entry["fields"]} | {m["name"] for m in entry["methods"]}
                 members_cache[type_name] = names
             self.assertIn(member_name, members_cache[type_name], f"{type_name}.{member_name} Assembly-CSharp.dll içinde yok")
+
+    @unittest.skipUnless(HAS_RAFT_INSTALL, "Yerel Steam Raft kurulumu bulunamadı (CI ortamı).")
+    def test_raft_binary_contract_for_v3_entity_types(self) -> None:
+        for type_name in ("AI_NetworkBehaviour", "Seagull", "Reciever", "Handheld_Compass", "Landmark"):
+            proc = run_script("inspect-raft.py", "show", type_name, "--json")
+            self.assertEqual(proc.returncode, 0, f"{type_name}: {proc.stderr}")
+            entries = json.loads(proc.stdout)
+            self.assertTrue(
+                any(e.get("full_name") == type_name for e in entries),
+                f"{type_name} Assembly-CSharp.dll içinde yok",
+            )
+
+
+class TestV3SevenModSuiteContract(unittest.TestCase):
+    """v3.0.0: 7 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
+
+    def test_all_seven_mods_have_expected_identity_versions_and_tests(self) -> None:
+        projects = {p.stem: p for p in config.list_mod_projects()}
+        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.0.0 listesiyle uyuşmuyor")
+
+        seen_guids: set[str] = set()
+        for name, (guid, version) in EXPECTED_MODS.items():
+            with self.subTest(mod=name):
+                csproj = projects[name]
+                version_el = ET.parse(csproj).getroot().find("./PropertyGroup/Version")
+                self.assertIsNotNone(version_el)
+                self.assertEqual(version_el.text, version)  # type: ignore[union-attr]
+                plugin_src = (csproj.parent / "Plugin.cs").read_text(encoding="utf-8")
+                self.assertIn(f'PluginGuid = "{guid}"', plugin_src)
+                self.assertIn(f'PluginVersion = "{version}"', plugin_src)
+                self.assertRegex(guid, r"^com\.mo4tal\.raft\.[a-z0-9]+(?:-[a-z0-9]+)*$")
+                self.assertNotIn(guid, seen_guids)
+                seen_guids.add(guid)
+                self.assertIn("UnpatchSelf", plugin_src, f"OnDestroy UnpatchSelf eksik: {name}")
+                test_projects = list((PROJECT_ROOT / "tests" / f"{name}.Tests").glob("*.csproj"))
+                self.assertEqual(len(test_projects), 1, f"{name}.Tests xUnit projesi eksik")
+
+    def test_default_hotkeys_are_unique_and_match_documented_table(self) -> None:
+        binds = collect_default_keycode_binds()
+        active = [(mod, key, code) for mod, key, code in binds if code != "None"]
+        codes = [code for _, _, code in active]
+        self.assertEqual(len(codes), len(set(codes)), f"Çakışan varsayılan kısayollar: {active}")
+        self.assertEqual({mod: code for mod, _, code in active}, EXPECTED_DEFAULT_HOTKEYS)
+
+        pack = load_script_module("pack-windows.py", "pack_windows_hotkeys")
+        packaged = {mod: key for key, mod, _ in pack.DEFAULT_HOTKEYS}
+        self.assertEqual(packaged, EXPECTED_DEFAULT_HOTKEYS, "KURULUM-*.txt kısayol tablosu koddan sapmış")
+
+        # Kurucu özet satırları da aynı kısayolları göstermeli.
+        linux_text = (SCRIPTS_DIR / "install-linux.sh").read_text(encoding="utf-8")
+        win_text = (SCRIPTS_DIR / "install-windows.ps1").read_bytes().decode("utf-8-sig")
+        for code in EXPECTED_DEFAULT_HOTKEYS.values():
+            self.assertIn(f"{code}=", linux_text)
+            self.assertIn(f"{code}=", win_text)
+
+    def test_dll_discovery_ignores_dependencies_intermediates_and_debug(self) -> None:
+        pack = load_script_module("pack-windows.py", "pack_windows_discovery")
+        deploy = load_script_module("deploy-local.py", "deploy_local_discovery")
+        with tempfile.TemporaryDirectory() as tmp:
+            mods_dir = make_fake_mod_tree(Path(tmp), EXPECTED_MODS, with_noise=True)
+            expected = sorted(f"{name}.dll" for name in EXPECTED_MODS)
+
+            packed = pack.collect_dlls(mods_dir, "Release")
+            self.assertEqual(sorted(p.name for p in packed), expected)
+            self.assertTrue(all(p.parent.name == "Release" and p.parent.parent.name == "bin" for p in packed))
+
+            deployed = deploy.find_built_dlls(mods_dir, "Release")
+            self.assertEqual(sorted(p.name for p in deployed), expected)
+
+    def test_scripts_have_no_hardcoded_mod_dll_lists(self) -> None:
+        for script in ("deploy-local.py", "pack-windows.py", "install-linux.sh", "install-windows.ps1", "doctor.py", "config.py"):
+            text = (SCRIPTS_DIR / script).read_bytes().decode("utf-8-sig")
+            for name in EXPECTED_MODS:
+                self.assertNotIn(f"{name}.dll", text, f"{script} içinde sabit kodlu DLL adı: {name}.dll")
+
+    def test_release_full_and_modonly_zips_bundle_all_seven_mods_for_windows_and_linux(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            mods_dir = make_fake_mod_tree(tmp_path, EXPECTED_MODS, with_noise=True)
+            bep_zip = tmp_path / "BepInEx_win_x64_5.4.23.2.zip"
+            with zipfile.ZipFile(bep_zip, "w") as bz:
+                bz.writestr("winhttp.dll", b"winhttp")
+                bz.writestr("doorstop_config.ini", b"[UnityDoorstop]\r\nenabled=true\r\n")
+                bz.writestr("BepInEx/core/BepInEx.dll", b"bepinex-core")
+
+            for kind, extra in (("Full", ["--bepinex-zip", str(bep_zip)]), ("ModOnly", [])):
+                with self.subTest(kind=kind):
+                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.0.0-{kind}.zip"
+                    proc = run_script(
+                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.0.0", *extra, "--out", str(out_zip)
+                    )
+                    self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                    with zipfile.ZipFile(out_zip, "r") as zf:
+                        names = set(zf.namelist())
+                        plugin_dlls = {n for n in names if n.startswith("BepInEx/plugins/")}
+                        self.assertEqual(
+                            plugin_dlls,
+                            {f"BepInEx/plugins/RaftSimplified/{name}.dll" for name in EXPECTED_MODS},
+                        )
+                        for expected in (
+                            "KUR-WINDOWS.bat",
+                            "KALDIR-WINDOWS.bat",
+                            "install-windows.ps1",
+                            "install-linux.sh",
+                            "KURULUM-WINDOWS.txt",
+                            "KURULUM-LINUX.txt",
+                            "SHA256SUMS.txt",
+                            "BepInEx/config/BepInEx.cfg",
+                        ):
+                            self.assertIn(expected, names)
+                        self.assertEqual(("winhttp.dll" in names), kind == "Full")
+                        self.assertFalse(any("/obj/" in n or n.endswith(".pdb") for n in names))
+                        self.assertFalse(any(n.endswith(".md") for n in names))
+
+                        mode = (zf.getinfo("install-linux.sh").external_attr >> 16) & 0o777
+                        self.assertEqual(mode, 0o755)
+                        self.assertTrue(zf.read("install-windows.ps1").startswith(b"\xef\xbb\xbf"))
+
+                        for readme in ("KURULUM-WINDOWS.txt", "KURULUM-LINUX.txt"):
+                            text = zf.read(readme).decode("utf-8")
+                            self.assertIn("v3.0.0", text)
+                            self.assertIn("Mod DLL'leri (7)", text)
+                            for name in EXPECTED_MODS:
+                                self.assertIn(f"{name}.dll", text)
+                            for code in EXPECTED_DEFAULT_HOTKEYS.values():
+                                self.assertIn(code, text)
+                        self.assertIn("WINEDLLOVERRIDES", zf.read("KURULUM-LINUX.txt").decode("utf-8"))
+
+                        sums = dict(
+                            (line.split("  ", 1)[1], line.split("  ", 1)[0])
+                            for line in zf.read("SHA256SUMS.txt").decode("utf-8").splitlines()
+                            if line.strip()
+                        )
+                        self.assertEqual(set(sums), names - {"SHA256SUMS.txt"})
+                        for rel, digest in sums.items():
+                            self.assertEqual(hashlib.sha256(zf.read(rel)).hexdigest(), digest, rel)
+
+    @unittest.skipIf(sys.platform == "win32", "Linux shell kurucu testi POSIX ortamında çalışır.")
+    def test_install_linux_sh_installs_and_uninstalls_all_seven_mods(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            pkg_dir = tmp_path / "pkg"
+            plugin_src = pkg_dir / "BepInEx" / "plugins" / "RaftSimplified"
+            plugin_src.mkdir(parents=True)
+            (pkg_dir / "BepInEx" / "core").mkdir(parents=True)
+            (pkg_dir / "winhttp.dll").write_bytes(b"winhttp")
+            (pkg_dir / "BepInEx" / "core" / "BepInEx.dll").write_bytes(b"bep")
+            for name in EXPECTED_MODS:
+                (plugin_src / f"{name}.dll").write_bytes(f"MZ-{name}".encode("ascii"))
+            sh_copy = pkg_dir / "install-linux.sh"
+            sh_copy.write_text((SCRIPTS_DIR / "install-linux.sh").read_text(encoding="utf-8"), encoding="utf-8")
+
+            raft_dir = tmp_path / "Steam Library" / "steamapps" / "common" / "Raft"
+            raft_dir.mkdir(parents=True)
+            (raft_dir / "Raft.exe").write_bytes(b"MZ")
+
+            inst = subprocess.run(
+                ["bash", str(sh_copy), "--raft-dir", str(raft_dir), "--skip-backup", "--non-interactive"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(inst.returncode, 0, inst.stdout + inst.stderr)
+            installed = raft_dir / "BepInEx" / "plugins" / "RaftSimplified"
+            self.assertEqual(sorted(p.name for p in installed.glob("*.dll")), sorted(f"{n}.dll" for n in EXPECTED_MODS))
+            for name in EXPECTED_MODS:
+                self.assertIn(f"[OK] Yüklü mod: {name}.dll", inst.stdout)
+            self.assertIn("com.mo4tal.raft.*.cfg", inst.stdout)
+
+            uninst = subprocess.run(
+                ["bash", str(sh_copy), "--raft-dir", str(raft_dir), "--uninstall", "--non-interactive"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(uninst.returncode, 0, uninst.stdout + uninst.stderr)
+            self.assertFalse(installed.exists())
+            self.assertTrue((raft_dir / "winhttp.dll").is_file(), "--uninstall BepInEx çekirdeğini korumalı")
+
+    def test_makefile_version_and_release_targets(self) -> None:
+        makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.0\.0$")
+        self.assertIn("RaftSimplified-v$(VERSION)-Full.zip", makefile)
+        self.assertIn("RaftSimplified-v$(VERSION)-ModOnly.zip", makefile)
+        self.assertIn("SHA256SUMS-v$(VERSION).txt", makefile)
+
+    def test_readme_documents_all_seven_mods_and_hotkeys(self) -> None:
+        readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("v3.0.0", readme)
+        for name in EXPECTED_MODS:
+            self.assertIn(name, readme)
+        for code in EXPECTED_DEFAULT_HOTKEYS.values():
+            self.assertIn(f"`{code}`", readme)
+        mods_readme = (PROJECT_ROOT / "mods" / "README.md").read_text(encoding="utf-8")
+        for name in EXPECTED_MODS:
+            self.assertIn(name, mods_readme)
 
 
 if __name__ == "__main__":

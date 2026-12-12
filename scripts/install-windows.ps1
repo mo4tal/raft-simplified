@@ -612,7 +612,8 @@ try {
             Write-Host "3. Kontrol için oyun açıldıktan sonra şu dosyaya bakabilirsiniz:"
             Write-Host "   $(Join-PathSafe $targetRaft 'BepInEx\LogOutput.log')"
             Write-Host "4. Ayarlar (ilk açılış sonrası oluşur):"
-            Write-Host "   $(Join-PathSafe $targetRaft 'BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg')"
+            Write-Host "   $(Join-PathSafe $targetRaft 'BepInEx\config')\com.mo4tal.raft.*.cfg"
+            Write-Host "5. Varsayılan kısayollar: Insert=Türkçe dil geçişi | F6=Can barları | F7=Pusula | F8=Varil rehberi | F9=Çevre hasadı"
         }
     }
 } catch {

@@ -14,13 +14,38 @@ from config import DIST_DIR, MODS_DIR, PROJECT_ROOT, STEAM_LAUNCH_OPTIONS
 
 SCRIPTS_DIR = PROJECT_ROOT / "scripts"
 
+# Varsayılan oyun içi kısayollar (BepInEx/config/com.mo4tal.raft.*.cfg içinden değiştirilebilir).
+# tests/test_platform.py bu tabloyu mods/*/Configuration/*.cs içindeki gerçek varsayılanlarla karşılaştırır.
+DEFAULT_HOTKEYS: tuple[tuple[str, str, str], ...] = (
+    ("Insert", "TurkishLocalization", "Türkçe <-> önceki dil anlık geçişi"),
+    ("F6", "MobHealthBar", "Yaratık can barlarını aç/kapat"),
+    ("F7", "PlayerCompass", "Üst HUD pusulasını aç/kapat"),
+    ("F8", "BarrelLootBoost", "Varil rehberi / ilerleme panelini aç/kapat"),
+    ("F9", "HarvestEverything", "Çevre hasadı kipini aç/kapat"),
+)
+
+
+def render_hotkey_table() -> str:
+    width = max(len(key) for key, _, _ in DEFAULT_HOTKEYS)
+    return "\n".join(f"  {key.ljust(width)}  {mod}: {desc}" for key, mod, desc in DEFAULT_HOTKEYS)
+
+
+def render_mod_list(dlls: list[Path]) -> str:
+    return "\n".join(f"  - {dll.name}" for dll in dlls)
+
 WINDOWS_README_TEMPLATE = """Raft Simplified — Windows Kurulum Rehberi
 =========================================
 Paket Türü:     {package_kind}
 Sürüm:          {version_label}
 Üretim Zamanı:  {generated_at}
-Mod DLL'leri:   {mod_list}
 Yapılandırma:   {config_note}
+Mod DLL'leri ({mod_count}):
+{mod_list}
+
+KISAYOL TUŞLARI (varsayılan)
+----------------------------
+{hotkeys}
+(RaftQoL ve StackSizeBoost kısayol gerektirmez; envanter Sırala butonu otomatik eklenir.)
 
 YÖNTEM 1 — TEK TIK OTOMATİK KURULUM (ÖNERİLEN)
 ----------------------------------------------
@@ -61,8 +86,14 @@ LINUX_README_TEMPLATE = """Raft Simplified — Linux / Steam Proton / Steam Deck
 Paket Türü:     {package_kind}
 Sürüm:          {version_label}
 Üretim Zamanı:  {generated_at}
-Mod DLL'leri:   {mod_list}
 Yapılandırma:   {config_note}
+Mod DLL'leri ({mod_count}):
+{mod_list}
+
+KISAYOL TUŞLARI (varsayılan)
+----------------------------
+{hotkeys}
+(Steam Deck: kısayolları Steam Input ile bir tuşa atayabilir veya .cfg içinden değiştirebilirsiniz.)
 
 YÖNTEM 1 — OTOMATİK KURULUM (ÖNERİLEN)
 --------------------------------------
@@ -114,7 +145,6 @@ def render_windows_readme(
         if bepinex_zip is not None
         else "Mod Güncellemesi (Mevcut BepInEx 5 üzerine)"
     )
-    mod_list = ", ".join(dll.name for dll in dlls)
     config_note = (
         f"{len(configs)} hazır .cfg dahil (BepInEx\\config\\)"
         if configs
@@ -124,7 +154,9 @@ def render_windows_readme(
         package_kind=package_kind,
         version_label=version_label,
         generated_at=generated_at,
-        mod_list=mod_list,
+        mod_count=len(dlls),
+        mod_list=render_mod_list(dlls),
+        hotkeys=render_hotkey_table(),
         config_note=config_note,
     )
 
@@ -141,7 +173,6 @@ def render_linux_readme(
         if bepinex_zip is not None
         else "Mod Güncellemesi (Mevcut BepInEx 5 üzerine)"
     )
-    mod_list = ", ".join(dll.name for dll in dlls)
     config_note = (
         f"{len(configs)} hazır .cfg dahil (BepInEx/config/)"
         if configs
@@ -151,7 +182,9 @@ def render_linux_readme(
         package_kind=package_kind,
         version_label=version_label,
         generated_at=generated_at,
-        mod_list=mod_list,
+        mod_count=len(dlls),
+        mod_list=render_mod_list(dlls),
+        hotkeys=render_hotkey_table(),
         config_note=config_note,
         launch_options=STEAM_LAUNCH_OPTIONS,
     )
@@ -159,6 +192,7 @@ def render_linux_readme(
 
 def collect_dlls(source_dir: Path, config: str) -> list[Path]:
     # Hem `mods/<Mod>/bin/<Config>/<Mod>.dll` hem de doğrudan DLL içeren klasörleri destekler.
+    # Bağımlılık DLL'leri (ör. 0Harmony.dll) ve obj/ ara çıktıları pakete girmez: yalnızca <Mod>/bin/<Config>/<Mod>.dll.
     built = sorted(source_dir.glob(f"*/bin/{config}/*.dll"))
     if built:
         return [p for p in built if p.stem == p.parent.parent.parent.name]

@@ -1,11 +1,18 @@
-# Mods Klasörü
+# Mods Klasörü (`v3.0.0`)
 
-Bu klasör bağımsız BepInEx 5 + HarmonyX Raft modlarını içerir.
+Bu klasör, **Raft** (`Unity 2021.3.45f2 Mono`) için hem **Windows** hem **Linux (Steam Proton / Steam Deck)** üzerinde aynı `.dll` ikilileriyle çalışan **7 bağımsız BepInEx 5 + HarmonyX** modunu içerir.
 
-## Mevcut Modlar
-- **[BarrelLootBoost](BarrelLootBoost/README.md)** (`com.mo4tal.raft.barrel-loot-boost`, `v2.0.0`): Saf **ADD** (vanilla loot üzerine ekleme) mimarisiyle çalışan varil/kasa ganimet sistemi; her varilde bağımsız olasılıklı 4 yeni eşya katmanı + Soft Pity korumalı kademeli ikramiyeler (`+5x` / `+7x` / `+10x`), **15 seviyeli (`Evre 0..4` × `Derece I..III`) komutsuz ilerleme rehberi**, **15 bölümlük Ufuk Konvoyu Lore hikâyesi** ve vanilla uyumlu ASCII Türkçe kişisel/global durum arayüzü.
-- **[RaftQoL](RaftQoL/README.md)** (`com.mo4tal.raft.raft-qol`, `v1.0.0`): Genel eşya toplama bildirimlerini (`+1 +1 +1` → tek satırda `+N`) gerçek zamanlı birleştirici, zırhlandırılmış ve sağlam ahşap sal zeminleri için saldırı altında **tam `2.0x` dayanıklılık** + soğumalı global saldırı uyarısı ve oyuncu envanteri (`Tab`) için sıfır kayıplı vanilla **Sırala (`Sort`)** butonu.
-- **[StackSizeBoost](StackSizeBoost/README.md)** (`com.mo4tal.raft.stack-size-boost`, `v1.2.0`): Envanter ve sandık istif limitlerini güvenli şekilde artırır (`20 -> 50` vb.), canlı slot senkronizasyonu, ASCII Türkçe oyun içi `/stackstats` & `/stackstats reload` komutları sunar; alet, ekipman ve planları korur.
+## Mevcut Modlar (`v3.0.0` Koleksiyonu)
+
+| Mod | Plugin GUID | Sürüm | Kısayol | Özet |
+| :--- | :--- | :---: | :---: | :--- |
+| **[TurkishLocalization](TurkishLocalization/README.md)** | `com.mo4tal.raft.turkish-localization` | `1.0.0` | `Insert` | **1.179** `I2.Loc` terimiyle tam Türkçe arayüz/eşya/blok/hikâye çevirisi, oyun içi Dil menüsü entegrasyonu, `CultureInfo` güvenli `tr-TR` başlık dönüşümü ve dinamik SDF Türkçe font motoru (`0 B/frame`). |
+| **[BarrelLootBoost](BarrelLootBoost/README.md)** | `com.mo4tal.raft.barrel-loot-boost` | `3.0.0` | `F8` | **%100 Saf ADD** varil/kasa ganimet sistemi, 4 olasılıklı eşya katmanı + Soft Pity korumalı Konvoy ikramiyeleri (`+5x` / `+7x` / `+10x`), 15 seviyeli ilerleme rehberi, 15 bölümlük Türkçe Ufuk Konvoyu seyir defteri ve yeniden tasarlanmış keskin SDF `TextMeshProUGUI` arayüz (`0 B/frame`). |
+| **[MobHealthBar](MobHealthBar/README.md)** | `com.mo4tal.raft.mob-health-bar` | `1.0.0` | `F6` | Her mesafede bulanıklıksız `Screen-Space Overlay` yaratık can barları, RPG gecikmeli hasar izi (`DamageChipState`), Boss/Alfa altın çerçevesi, tam canlı evcil hayvan gizleme, Türkçe yaratık adları ve `0 B/frame` Host/Client uyumlu takip. |
+| **[HarvestEverything](HarvestEverything/README.md)** | `com.mo4tal.raft.harvest-everything` | `1.0.0` | `F9` | Ada ağaçları, kayaları, kasaları ve enkaz parçaları için hikâye/sal/zemin korumalı (`HarvestSafetyClassifier`), sıfır `.rgd` kayıt kirletmeli, boyut duyarlı (`2..8` vuruş) ve co-op uyumlu (`[RSH|1|BREAK|...]`) çevre hasadı. |
+| **[PlayerCompass](PlayerCompass/README.md)** | `com.mo4tal.raft.player-compass` | `1.0.0` | `F7` | Ekranın üst-ortasında Türkçe yönlü (`K, KD, D...`) keskin SDF pusula şeridi; co-op takım arkadaşları, çift eşikli histerezisli (`20 m / 16 m`) **Sal** ve aktif **Alıcı (`Reciever`)** hedef işaretleyicileri (`0 B/frame`). |
+| **[RaftQoL](RaftQoL/README.md)** | `com.mo4tal.raft.raft-qol` | `1.1.0` | — | Sıfır tahsisli `+N` eşya kazanım bildirimi birleştirici, zırhlı/güçlendirilmiş temeller için saldırıda tam `2.0x` efektif dayanıklılık + global uyarı ve ekipman korumalı oyuncu envanteri **Sırala (`Sort`)** butonu. |
+| **[StackSizeBoost](StackSizeBoost/README.md)** | `com.mo4tal.raft.stack-size-boost` | `1.3.0` | — | İstiflenebilir eşyalar için güvenli yığın limiti artışı (`20 → 50`, `2.5x`, tavan `250`), hızlı slot senkronizasyonu ve Türkçe Unicode uyumlu `/stackstats`, `/stackstats reload`, `/stackstats help` komutları. |
 
 ## Yeni Mod Oluşturma
 

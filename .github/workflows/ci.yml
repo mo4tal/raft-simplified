@@ -26,11 +26,17 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run C# Unit Tests (Core Mod Logic)
+      - name: Run C# Unit Tests (Core Mod Logic, all mods)
+        shell: bash
         run: |
-          dotnet test tests/BarrelLootBoost.Tests/BarrelLootBoost.Tests.csproj -c Release --verbosity normal
-          dotnet test tests/StackSizeBoost.Tests/StackSizeBoost.Tests.csproj -c Release --verbosity normal
-          dotnet test tests/RaftQoL.Tests/RaftQoL.Tests.csproj -c Release --verbosity normal
+          set -euo pipefail
+          shopt -s nullglob
+          projs=(tests/*/*.csproj)
+          echo "C# test projects: ${#projs[@]}"
+          if [ "${#projs[@]}" -lt 7 ]; then echo "Expected at least 7 C# test projects" >&2; exit 1; fi
+          for p in "${projs[@]}"; do
+            dotnet test "$p" -c Release --verbosity normal
+          done
 
       - name: Run Python Platform Tests
         run: python -m unittest discover -s tests -v
@@ -73,7 +79,10 @@ jobs:
           Copy-Item "scripts/KALDIR-WINDOWS.bat" (Join-Path $pkgDir "KALDIR-WINDOWS.bat")
           [System.IO.File]::WriteAllText((Join-Path $pkgDir "winhttp.dll"), "stub")
           [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\core\BepInEx.dll"), "stub")
-          [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\plugins\RaftSimplified\BarrelLootBoost.dll"), "stub")
+          $allMods = @("BarrelLootBoost", "HarvestEverything", "MobHealthBar", "PlayerCompass", "RaftQoL", "StackSizeBoost", "TurkishLocalization")
+          foreach ($m in $allMods) {
+            [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\plugins\RaftSimplified\$m.dll"), "stub")
+          }
           [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg"), "NEW_CFG")
           [System.IO.File]::WriteAllText((Join-Path $raftDir "Raft.exe"), "stub")
           [System.IO.File]::WriteAllText((Join-Path $raftDir "BepInEx\config\BepInEx.cfg"), "[Chainloader]`r`nHideManagerGameObject = false`r`n")
@@ -112,6 +121,10 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "KUR-WINDOWS.bat auto-discovery install failed with code $LASTEXITCODE" }
               if (-not (Test-Path (Join-Path $raftDir "BepInEx\plugins\RaftSimplified\BarrelLootBoost.dll"))) {
                 throw "Installed mod DLL missing after KUR-WINDOWS.bat auto-discovery install."
+              }
+              $installedCount = @(Get-ChildItem -LiteralPath (Join-Path $raftDir "BepInEx\plugins\RaftSimplified") -Filter "*.dll" -File).Count
+              if ($installedCount -ne $allMods.Count) {
+                throw "Expected $($allMods.Count) mod DLLs after install, found $installedCount."
               }
               $cfg = Get-Content (Join-Path $raftDir "BepInEx\config\com.mo4tal.raft.barrel-loot-boost.cfg") -Raw
               if ($cfg.Trim() -ne "USER_CFG") {

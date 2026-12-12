@@ -1,35 +1,66 @@
 # Test ve Doğrulama Matrisi (`TESTING-MATRIX.md`)
 
-Bu belge, **Raft Simplified (`v2.0.0`)** platformunun otomatik birim testlerini, **Linux (Steam Proton)** ve **Windows (Native)** doğrulama adımlarını, **Cross-play Multiplayer** senaryolarını ve oyun içi arayüz/komut referansını tanımlar.
+Bu belge, **Raft Simplified (`v3.0.0`)** platformunun **393 otomatik testten** oluşan doğrulama mimarisini, çakışmasız kısayol matrisini, oyun içi arayüz/komut referansını ve doğrulama sınırlarını tanımlar.
 
 ---
 
-## 1. Otomatik Test Katmanları (`158` Otomatik Test)
+## 1. Otomatik Test Katmanları (`393` Otomatik Test)
 
-Geliştirme ve GitHub Actions CI (`ubuntu-latest` + `windows-latest`) ortamlarında çalışan dört doğrulama katmanı vardır:
+Hem yerel geliştirme ortamında (`make test`) hem de GitHub Actions CI (`ubuntu-latest` + `windows-latest`) üzerinde çalışan doğrulama katmanları:
 
-| Katman | Komut | Kapsam |
-| :--- | :--- | :--- |
-| **Shell & PowerShell Doğrulaması** | `bash -n scripts/install-linux.sh scripts/setup-toolchain.sh` + Windows CI PS1 AST & duman testi | Linux kurucu sözdizimi ve Windows `KUR-WINDOWS.bat` / `install-windows.ps1` uçtan uca kurulum/kaldırma testi |
-| **Python Platform, İkili Sözleşme & ASCII Hijyen Testleri (`30` test)** | `make test-py` | `config.py`, `BepInEx.cfg` cerrahi sertleştirme, kurucular, `pack-windows.py` (`SHA256SUMS.txt`), `Assembly-CSharp.dll` hedef metod/alan sözleşmesi ve oyun içi UI/sohbet dosyalarında kutu (`□`) karakter üretmeyen ASCII Türkçe denetimi |
-| **C# Mod Çekirdek Testleri (`128` xUnit testi)** | `make test-cs` (`BarrelLootBoost.Tests` `80` + `StackSizeBoost.Tests` `34` + `RaftQoL.Tests` `14`) | Saf ADD ganimet garantisi (`5 + 5 = 10`), 4 katmanlı olasılık + Soft Pity yakınsaması, 15 seviye/evre kapısı, 15 bölüm sıralı Lore açılışı, `GlobalSyncProtocol`, `+N` bildirim birleştirme, `2.0x` zırhlı zemin `40` ısırık testi ve `200` rastgele envanterde sıfır eşya/dayanıklılık kaybı fuzz testi |
-| **Tam Test Paketi** | `make test` | Python + C# testlerinin tamamı |
+| Katman | Komut | Test Sayısı | Kapsam |
+| :--- | :--- | :---: | :--- |
+| **Python Platform, Paket & İkili Sözleşme Testleri** | `make test-py` | **`39`** | 7 modun kimlik/GUID/sürüm/xUnit eşliği, çakışmasız kısayol sözleşmesi (`pack-windows.py` ve C# `ConfigEntry` çapraz denetimi), bağımlılık/ara çıktı sızdırmayan DLL keşfi, `Full` + `ModOnly` ZIP ve `SHA256SUMS.txt` bütünlüğü, Linux `install-linux.sh` uçtan uca kurulum/kaldırma, `BepInEx.cfg` cerrahi sertleştirme, ASCII ağ protokolü + Türkçe sohbet geri dönüşü ve yerel `Assembly-CSharp.dll` hedef sınıf/metod sözleşmesi. |
+| **`BarrelLootBoost.Tests`** | `dotnet test` | **`81`** | Saf ADD ganimet garantisi (`5 + 5 = 10`), 4 katmanlı olasılık + Soft Pity yakınsaması, 15 seviye/evre kapısı, 15 bölüm sıralı Türkçe Konvoy seyir defteri, `BarrelUiFormatter` ve ASCII `[RSG|1|...]` tel protokolü. |
+| **`HarvestEverything.Tests`** | `dotnet test` | **`93`** | `HarvestSafetyClassifier` koruma matrisi (sal, bloklar, makineler, oyuncular, yaratıklar, `Terrain`, 38+ hikâye/görev/bulmaca ailesi, `tr-TR` büyük/küçük harf güvenliği), hacim tabanlı `2..8` vuruş ölçekleme, kayıpsız yığın-parçalı (`SplitIntoStackChunks`) verim dağıtımı, FIFO oturum izleyici ve `[RSH|1|BREAK|...]` protokolü. |
+| **`MobHealthBar.Tests`** | `dotnet test` | **`60`** | `AI_NetworkBehaviourType` (`0..47`) Türkçe yaratık kataloğu ve hariç tutulan sürü/dekor tipleri, `DamageChipState` tutunma ve yumuşak kayma matematiği, görüş konisi/mesafe/evcil hayvan görünürlük değerlendiricisi, `ScreenOverlapSolver` dikey ayrıştırma ve sabit boyutlu `WidgetSlotPool`. |
+| **`PlayerCompass.Tests`** | `dotnet test` | **`30`** | `+Z = 0°` kerteriz ve açı farkı matematiği, Hermite smoothstep kenar sönümlemesi, `"0".."359"` ve `"0m".."9.9km"` önbellekli metin tabloları, `20 m / 16 m` çift eşikli Sal histerezisi ve 3 satırlı çakışma önleyici işaretleyici yerleşim çözücüsü. |
+| **`RaftQoL.Tests`** | `dotnet test` | **`17`** | `+N` bildirim birleştirme durumu, kesirli hasar biriktirici ile `2.0x` zırhlı zeminin `5` hasarlık ısırıklarda tam `40` ısırığa dayanması ve `200` rastgele envanter üzerinde sıfır eşya/dayanıklılık kaybı fuzz testi. |
+| **`StackSizeBoost.Tests`** | `dotnet test` | **`44`** | `2.5x` çarpan + 5'in katına yuvarlama + tavan `250`, alet/ekipman/plan koruma kuralları, eşya bazlı geçersiz kılma ayrıştırıcısı ve Türkçe Unicode / ASCII görüntü biçimlendiricisi. |
+| **`TurkishLocalization.Tests`** | `dotnet test` | **`29`** | `1.179` `I2.Loc` terim kataloğu bütünlüğü (`%100` `@` ayracı ve `{[ItemX]}` yer tutucu eşliği), global kültürü değiştirmeyen `TurkishTextCasing` (`i → İ`, `ı → I`, RichText ve yer tutucu koruma) ve `.tsv` / `.json` kullanıcı çeviri geçersiz kılma serileştiricisi. |
+| **Shell & PowerShell Doğrulaması** | `bash -n` + Windows CI AST/duman testi | **CI** | `scripts/setup-toolchain.sh` ve `scripts/install-linux.sh` sözdizimi; Windows runner üzerinde UTF-8 BOM + PowerShell Parser AST kontrolü ve 7 DLL ile `KUR-WINDOWS.bat` / `KALDIR-WINDOWS.bat` gerçek kurulum/kaldırma testi. |
+| **Toplam Otomatik Birim Testi** | `make test` | **`393`** | **`39` Python + `354` C# xUnit (`0` uyarı, `0` hata)** |
 
 ---
 
-## 2. Oyun İçi Komutsuz Arayüzler ve İsteğe Bağlı Komutlar
+## 2. Varsayılan Kısayol ve Çakışmasızlık Matrisi
 
-### Komutsuz Arayüzler (Varsayılan Açık)
-- **Sağ Üst Minimal HUD Rozeti (`F8` ile gizle/göster):** Ortak Sal Evresi, açılan Ufuk Konvoyu Lore sayısı (`X/15`), geçici köpekbalığı saldırı uyarısı ve kişisel Seviye (`Sv.1..15`), XP ve bereket yüzdesi.
-- **Envanter (`Tab`) Rehber & Konvoy Günlüğü Kartı:** Sandık kapalıyken `Tab` açıldığında bir sonraki evre için gereken tam araştırma/ada adımlarını gösterir ve açılan Lore hikâyelerini `<` / `>` butonlarıyla okutur.
-- **Oyuncu Envanteri `Sort` Butonu:** `Tab` açıldığında oyuncu envanterinin sağ üst çerçevesinde sandıklardaki orijinal sıralama butonu yer alır (ekipman ve hotbar sırasını bozmadan çantayı birleştirip sıralar).
+| Tuş | Mod | İşlev | Çakışma Koruması |
+| :---: | :--- | :--- | :--- |
+| `Insert` | `TurkishLocalization` | Türkçe ↔ önceki dil anlık geçişi | Sohbet açıkken / tuş ataması yapılırken devre dışı; eski fontları otomatik geri yükler. |
+| `F6` | `MobHealthBar` | Yaratık can barlarını aç/kapat | Sohbet / tuş atama korumalı; `F2` (`CanvasHelper.UIState`) ile uyumlu. |
+| `F7` | `PlayerCompass` | Üst HUD pusulasını aç/kapat | Sohbet / tuş atama korumalı; isteğe bağlı `QuickPingKey = None` (çekiç inşa modu korumalı). |
+| `F8` | `BarrelLootBoost` | Sağ üst varil/ilerleme rozetini aç/kapat | Sohbet / tuş atama korumalı; `Tab` envanter kartı envanter ve `Sırala` butonuyla örtüşmez. |
+| `F9` | `HarvestEverything` | Çevre hasadı kipini aç/kapat | İnşa/dekorasyon sırasında yanlışlıkla kırmayı önleyen güvenlik anahtarı. |
+| — | `RaftQoL`, `StackSizeBoost` | Kısayol gerektirmez | Envanter `Sırala` butonu otomatik eklenir (`InventorySortHotkey = None` isteğe bağlı). |
 
-### İsteğe Bağlı Sohbet Komutları
+> **Vanilla Tuş Notu:** `Assembly-CSharp.dll` incelemesinde `Player.Update` içindeki `F1–F11` ve `Insert` geliştirici kısayollarının tamamının `Cheat.UseCheats` bayrağı arkasında olduğu doğrulanmıştır; normal oyun oturumlarında hiçbir vanilla kısayolla çakışma yaşanmaz.
+
+---
+
+## 3. İsteğe Bağlı Oyun İçi Sohbet Komutları
+
 | Komut | Mod | İşlevi |
 | :--- | :--- | :--- |
-| `/barrelstats` | `BarrelLootBoost` | Aktif evre, `Sv.1..15` ustalık, XP, bereket, Lore ilerlemesi ve oturum sayaçlarını gösterir. |
-| `/barrelstats lore` | `BarrelLootBoost` | Son açılan Ufuk Konvoyu hikâye kaydını ve sıradaki kaydın gereksinimini gösterir. |
-| `/barrelstats test` | `BarrelLootBoost` | Envanteri etkilemeden bellek içinde 1000 varillik tam ADD + olasılık simülasyonu çalıştırır. |
-| `/barrelstats reset` | `BarrelLootBoost` | Aktif dünya için varil/XP/Lore ilerlemesini sıfırlar. |
-| `/stackstats` | `StackSizeBoost` | Aktif çarpanı, güncellenen eşya sayısını ve eldeki eşyanın stack limitini gösterir. |
-| `/stackstats reload` | `StackSizeBoost` | `.cfg` dosyasını oyundan çıkmadan yeniden yükler ve sahnedeki tüm slotları günceller. |
+| `/barrelstats` | `BarrelLootBoost` | Aktif evre, `Sv.1..15` ustalık, XP, bereket, Konvoy seyir defteri ilerlemesi ve oturum sayaçlarını gösterir. |
+| `/barrelstats lore` | `BarrelLootBoost` | Son açılan Ufuk Konvoyu seyir kaydını ve sıradaki kaydın gereksinimini gösterir. |
+| `/barrelstats test` | `BarrelLootBoost` | Envanteri etkilemeden bellek içinde 1000 varillik Saf ADD + olasılık simülasyonu çalıştırır. |
+| `/barrelstats reset` | `BarrelLootBoost` | Aktif dünya için varil/XP/seyir kaydı ilerlemesini sıfırlar. |
+| `/stackstats` | `StackSizeBoost` | Aktif çarpanı, güncellenen eşya sayısını ve eldeki eşyanın yığın limitini gösterir. |
+| `/stackstats reload` | `StackSizeBoost` | `.cfg` dosyasını oyundan çıkmadan yeniden yükler ve sahnedeki yuvaları günceller. |
+| `/stackstats help` | `StackSizeBoost` | Komut özetini gösterir. |
+
+---
+
+## 4. Hızlı Doğrulama Komutları ve Kapsam Notu
+
+```bash
+make doctor
+make clean && make build
+make test
+bash -n scripts/setup-toolchain.sh scripts/install-linux.sh
+make pack-release VERSION=3.0.0
+```
+
+- **Otomatik Olarak Doğrulananlar:** 7 modun `Release` derlemesi (`0` uyarı / `0` hata), `393` birim ve ikili sözleşme testi, yerel `Assembly-CSharp.dll` hedef sınıf/alan/metod imzaları, yerel `BepInEx/plugins/RaftSimplified/` dağıtımı ve Windows/Linux `Full` + `ModOnly` ZIP paketlerinin `SHA256SUMS` bütünlüğü.
+- **Canlı Oyun Oturumu Gerektirenler:** Grafiksel HUD yerleşiminin farklı ekran oranlarında görsel incelemesi, Steam P2P üzerinden çok oyunculu canlı oturum testi ve oyun başlatıldığında üretilen çalışma zamanı `BepInEx/LogOutput.log` çıktısı yalnızca etkileşimli Raft oturumu açıldığında gözlemlenir.

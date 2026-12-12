@@ -1,54 +1,67 @@
 # Platform Mimarisi (`ARCHITECTURE.md`)
 
-**Raft Simplified**, **Windows** ve **Linux (Steam Proton / Steam Deck)** üzerinde aynı `BepInEx 5 + HarmonyX` altyapısıyla çalışan, tek tıkla kurulabilir evrensel ZIP paketleri üreten bir Raft mod geliştirme ve dağıtım platformudur.
+**Raft Simplified (`v3.0.0`)**, **Windows** ve **Linux (Steam Proton / Steam Deck)** üzerinde aynı `BepInEx 5 + HarmonyX` altyapısıyla çalışan, 7 bağımsız modu tek tıkla kurulabilir evrensel ZIP paketlerine dönüştüren katmanlı bir Raft mod geliştirme ve dağıtım platformudur.
 
 ---
 
 ## 1. Katmanlı Mimari
 
 ```text
-┌──────────────────────────────────────────────────────────────────────┐
-│ Keşif & Sağlık Katmanı (scripts/inspect-raft.py, scripts/doctor.py)  │
-│  • Saf Python ECMA-335 metadata okuyucu + opsiyonel ilspycmd         │
-│  • Windows Registry & VDF + Linux Native/Flatpak/VDF otomatik tespit │
-├──────────────────────────────────────────────────────────────────────┤
-│ Mod Kaynak & Build Katmanı (Directory.Build.props, nuget.config,     │
-│                             templates/mod-skeleton/, mods/*)         │
-│  • netstandard2.1 hedefi (Raft Unity 2021.3.45f2 ile birebir uyumlu) │
-│  • Oyun DLL'leri repo dışından okunur (Private="false")              │
-├──────────────────────────────────────────────────────────────────────┤
-│ Dağıtım & Kurulum Katmanı (pack-windows.py, KUR-WINDOWS.bat,         │
-│                            install-windows.ps1, install-linux.sh)    │
-│  • Oyuncular için sıfır bağımlılıklı Windows & Linux kurucular       │
-│  • Otomatik kayıt yedeği + mevcut .cfg koruma + SHA256SUMS doğrulama │
-└──────────────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────┐
+│ 1. Keşif & Sağlık Katmanı (scripts/inspect-raft.py, scripts/doctor.py)     │
+│    • Saf Python ECMA-335 PE/CLI metadata okuyucu + opsiyonel ilspycmd      │
+│    • Windows Registry/VDF + Linux Native/Flatpak/Proton otomatik tespit    │
+├────────────────────────────────────────────────────────────────────────────┤
+│ 2. 7 Modluk Uygulama Katmanı (mods/<ModAdi>/, Directory.Build.props)       │
+│    • TurkishLocalization (v1.0.0)   • BarrelLootBoost (v3.0.0)             │
+│    • MobHealthBar (v1.0.0)          • HarvestEverything (v1.0.0)           │
+│    • PlayerCompass (v1.0.0)         • RaftQoL (v1.1.0)                     │
+│    • StackSizeBoost (v1.3.0)                                               │
+│    • netstandard2.1 hedefi; oyun DLL'leri yerel kurulumdan Private="false" │
+├────────────────────────────────────────────────────────────────────────────┤
+│ 3. Çekirdek & Sözleşme Test Katmanı (tests/*.Tests/, tests/test_platform.py)│
+│    • Unity bağımsız saf C# Core motorları için 7 xUnit projesi (354 test)  │
+│    • İkili hedef, kısayol, kurucu ve paket bütünlüğü için 39 Python testi  │
+├────────────────────────────────────────────────────────────────────────────┤
+│ 4. Evrensel Dağıtım & Kurulum Katmanı (pack-windows.py, KUR-WINDOWS.bat,   │
+│                                       install-windows.ps1, install-linux.sh│
+│    • Full (BepInEx 5 + 7 Mod) ve ModOnly (7 Mod) evrensel ZIP üretimi      │
+│    • Otomatik kayıt yedeği + BepInEx.cfg zırhı + mevcut .cfg koruma        │
+└────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 2. Dizin Sözleşmesi
+## 2. Mod İçi Dört Bölmeli Kod Mimarisi
 
-- **`mods/`**: Her mod kendi klasöründe (`mods/<ModAdi>/`) bağımsız bir `.csproj` olarak yaşar. Ortak derleme kurallarını kökteki `Directory.Build.props` dosyasından devralır.
-- **`templates/mod-skeleton/`**: `scripts/new-mod.py` tarafından kullanılan standart BepInEx 5 + HarmonyX mod şablonu.
-- **`scripts/`**: Sıfır dış bağımlılıklı Windows (`.bat`/`.ps1`), Linux (`.sh`) kurucuları ve çapraz platform Python geliştirme araçları.
-- **`docs/`**: Gerçek oyun analizi (`GAME-INSPECTION.md`), mimari (`ARCHITECTURE.md`), multiplayer rehberi (`MULTIPLAYER-GUIDE.md`) ve mod fikirleri (`ROADMAP.md`).
-- **`cache/`, `dist/`, `backups/`, `decompiled/`**: Tümü `.gitignore` altındadır; üretilen arşivler ve oyun yedekleri Git geçmişine girmez.
+Her mod (`mods/<ModAdi>/`) çalışma zamanı güvenliğini ve birim test edilebilirliği ayırmak için dört alt katmana bölünür:
 
----
-
-## 3. Referans ve Derleme Modeli
-
-1. **Oyun DLL'leri asla repoya kopyalanmaz.** `Directory.Build.props`, `RAFT_DIR` ortam değişkeninden (veya Windows/Linux standart Steam kütüphane yollarından) `Raft_Data/Managed/*.dll` dosyalarını `Private="false"` olarak referanslar.
-2. **NuGet paketleri** (`BepInEx.Core 5.4.21`, `BepInEx.Analyzers 1.0.8`) kökteki `nuget.config` üzerinden `nuget.bepinex.dev` ve `api.nuget.org` kaynaklarından çekilir.
-3. **Home kökü temizliği (Linux):** `scripts/setup-toolchain.sh --xdg` kullanıldığında `.NET SDK` `~/.local/share/dotnet`, NuGet önbelleği `~/.cache/nuget/packages`, araçlar `~/.local/share/dotnet-tools` altında tutulur; `~` köküne gizli klasör saçılmaz.
+1. **`Configuration/`**: Tüm olasılıklar, çarpanlar, mesafe eşikleri, görünüm anahtarları ve kısayol tuşları `BepInEx.Configuration.ConfigEntry<T>` ile `BepInEx/config/com.mo4tal.raft.<kebab-ad>.cfg` dosyasına bağlanır; gömülü sabit oyun dengesi sayısı bırakılmaz.
+2. **`Core/`**: `UnityEngine.Object` örneği gerektirmeyen **saf C# iş mantığı** (olasılık/ganimet motorları, `TurkishTextCasing`, `HarvestSafetyClassifier`, `CompassMath`, `DamageChipState`, `ScreenOverlapSolver`, `InventorySortEngine`, `StackSizeEngine`, ASCII senkron protokolleri). Bu katman `tests/<ModAdi>.Tests/` altındaki `net8.0` xUnit projelerine `<Compile Include="..." />` ile doğrudan bağlanarak oyun kurulu olmayan CI makinelerinde bile milisaniyeler içinde test edilir.
+3. **`Runtime/`**: Unity sahne yaşam döngüsü, `ScreenSpaceOverlay` SDF kanvas kontrolcüleri, dinamik `TMP_FontAsset` yönetimi, prosedürel 9-dilimli (`9-slice`) ahşap/parşömen dokular ve O(1) önbellekli oyun durumu okuyucuları.
+4. **`Patches/`**: Dar kapsamlı, yan etkisiz HarmonyX `Prefix` / `Postfix` / `Finalizer` yamaları. Tüm modlar `Plugin.Awake()` içinde `gameObject.hideFlags = HideFlags.HideAndDontSave` uygular ve `OnDestroy()` içinde yalnızca `GameManager.IsQuittingApplication` doğruyken `_harmony?.UnpatchSelf()` çağırır.
 
 ---
 
-## 4. Mod Yaşam Döngüsü
+## 3. Paylaşılan Çalışma Zamanı Sözleşmeleri (`v3.0.0`)
 
-1. **Analiz:** `python3 scripts/inspect-raft.py` ile hedef sınıflar ve metodlar doğrulanır.
-2. **İskelet:** `make new-mod NAME=<ModAdi>` ile `mods/<ModAdi>/` oluşturulur.
-3. **Geliştirme:** `ConfigEntry` tabanlı yapılandırılabilir ayarlar ve güvenli Harmony patch'leri yazılır.
-4. **Derleme & Test:** `make build` ve `make test` (xUnit C# + Python birim testleri) çalıştırılır.
-5. **Yedek & Yerel Test:** `make backup-saves`, `make deploy`, oyun testi ve `BepInEx/LogOutput.log` doğrulaması yapılır.
-6. **Evrensel Release Paketleme:** `make pack-release VERSION=x.y.z` ile `dist/` altında hem Windows hem Linux'ta tek tıkla kurulabilir `Full` ve `ModOnly` ZIP paketleri üretilir.
+### 3.1. `0 B/frame` HUD ve Önbellekli Tipografi Tasarımı
+- **Ekran Uzayı SDF Kanvasları:** `MobHealthBar` (`sortingOrder = -10`, menülerin altında), `BarrelLootBoost` (`sortingOrder = 14`), `HarvestEverything` (`sortingOrder = 14`) ve `PlayerCompass` (`sortingOrder = 15`) `1920×1080` referanslı `ScreenSpaceOverlay` kanvaslar kullanır; etkileşim gerektirmeyen HUD kanvaslarına `GraphicRaycaster` eklenmez.
+- **Paylaşılan Türkçe SDF Font Yedeği:** `TurkishLocalization` başlangıçta `RaftTurkishFallback_DynamicSDF` adlı dinamik SDF `TMP_FontAsset` (`GlyphRenderMode.SDFAA`, `çğıİöşüÇĞÖŞÜ` ön ısıtmalı) oluşturup `TMP_Settings.fallbackFontAssets` listesine bağlar. `BarrelLootBoost`, `MobHealthBar`, `HarvestEverything` ve `PlayerCompass` yüklü olduğunda bu keskin SDF varlığını paylaşır veya `TurkishLocalization` tek başına kurulu değilse kendi dinamik SDF yedeğini üretir.
+- **Sohbet Unicode Tespiti ve ASCII Geri Dönüşü:** Sohbete yerel/global duyuru yazan modlar (`BarrelLootBoost`, `RaftQoL`, `StackSizeBoost`), `Chainloader.PluginInfos` üzerinden `com.mo4tal.raft.turkish-localization` varlığını ve aktif sohbet fontunun Türkçe glif desteğini denetler; destek varsa doğal Türkçe, yoksa `□` kutu karakteri üretmeyen temiz ASCII Türkçe yazar.
+- **Sıfır Tahsisli Sıcak Yol (`Update` / `LateUpdate`):** Hiçbir mod kare döngüsünde `FindObjectsOfType`, `GetComponent`, LINQ veya değişmeyen değerler için `string.Format` çalıştırmaz; sabit widget havuzları ve önceden üretilmiş metin tabloları (`CompassStringTable`, `HarvestHudTextTable`, kirli-demet karşılaştırması) kullanılır.
+
+### 3.2. Çakışmasız Kısayol ve Ekran Yerleşimi
+- **Kısayollar:** `Insert` (`TurkishLocalization`), `F6` (`MobHealthBar`), `F7` (`PlayerCompass`), `F8` (`BarrelLootBoost`), `F9` (`HarvestEverything`). Tüm tuşlar `!ChatTextFieldController.IsChatWindowSelected && !KeybindInterface.AssigningKey` koruması altındadır ve `F2` (`CanvasHelper.UIState`) HUD gizleme durumuna uyar.
+- **1920×1080 HUD Bölgeleri:** Üst-orta (`~545–1375 px`) `PlayerCompass`, sağ-üst (`≥1484 px`) `BarrelLootBoost` kapsülü ve `Tab` envanter kartı, nişangâh altı `HarvestEverything` hapı, dünya hedefleri üzerinde `-10` katmanında `MobHealthBar` ve oyuncu envanter çerçevesi üstünde `RaftQoL` **Sırala** butonu — hiçbir bileşen birbiriyle örtüşmez.
+
+---
+
+## 4. Referans, Derleme ve Evrensel Paketleme Akışı
+
+1. **Oyun DLL'leri Repoya Kopyalanmaz:** `Directory.Build.props`, `RAFT_DIR` ortam değişkeninden veya standart Windows/Linux Steam kütüphanelerinden `Raft_Data/Managed/*.dll` dosyalarını `Private="false"` olarak okur.
+2. **XDG Dostu Araç Zinciri (Linux):** `scripts/setup-toolchain.sh --xdg` `.NET SDK`, NuGet ve `ilspycmd` araçlarını `~/.local/share/` ve `~/.cache/` altında tutar.
+3. **Yaşam Döngüsü Zırhı (`BepInEx.cfg`):** `deploy-local.py`, `pack-windows.py`, `install-windows.ps1` ve `install-linux.sh` araçlarının tamamı `BepInEx/config/BepInEx.cfg` içinde `[Chainloader] HideManagerGameObject = true` ayarını mevcut kullanıcı ayarlarını ve satır sonlarını (`CRLF`/`LF`) bozmadan garanti eder.
+4. **Evrensel Release Paketleme (`make pack-release VERSION=3.0.0`):**
+   - `scripts/pack-windows.py` yalnızca `mods/<Mod>/bin/Release/<Mod>.dll` çıktılarını toplar (ara `obj/`, `.pdb` veya bağımlılık DLL'leri pakete girmez).
+   - Hem `RaftSimplified-v3.0.0-Full.zip` (BepInEx 5 `win_x64` + 7 Mod DLL) hem de `RaftSimplified-v3.0.0-ModOnly.zip` (yalnızca 7 Mod DLL) içine `KUR-WINDOWS.bat`, `KALDIR-WINDOWS.bat`, UTF-8 BOM + CRLF biçimli `install-windows.ps1`, `0755` izinli `install-linux.sh`, `KURULUM-WINDOWS.txt`, `KURULUM-LINUX.txt` ve her dosyanın kriptografik özetini içeren `SHA256SUMS.txt` eklenir.

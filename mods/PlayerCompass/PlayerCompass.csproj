@@ -3,7 +3,7 @@
     <AssemblyName>PlayerCompass</AssemblyName>
     <RootNamespace>RaftSimplified.PlayerCompass</RootNamespace>
     <Version>1.0.0</Version>
-    <Description>Vanilla Raft estetiğine %100 uyumlu, sıfır kare-başı bellek tahsisli (0 B/frame) SDF HUD pusulası; co-op oyuncu, Sal ve aktif alıcı (Reciever) hedef işaretleyicileri.</Description>
+    <Description>Vanilla Raft estetiğine tam uyumlu, sıfır kare-başı bellek tahsisli (0 B/frame) SDF HUD pusulası; co-op oyuncu, Sal ve aktif alıcı (Reciever) hedef işaretleyicileri.</Description>
   </PropertyGroup>
 
   <ItemGroup>
