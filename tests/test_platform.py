@@ -27,15 +27,15 @@ import config  # noqa: E402
 
 HAS_RAFT_INSTALL = config.RAFT_ASSEMBLY_CSHARP.is_file()
 
-# v3.6.0 koleksiyonundaki 9 mod: ad -> (GUID, sürüm)
+# v3.7.0 koleksiyonundaki 9 mod: ad -> (GUID, sürüm)
 EXPECTED_MODS: dict[str, tuple[str, str]] = {
     "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.4"),
     "CrewStatusHud": ("com.mo4tal.raft.crew-status-hud", "1.1.1"),
     "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.1.1"),
     "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.1.4"),
     "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.5"),
-    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.3.3"),
-    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.3.1"),
+    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.3.4"),
+    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.4.0"),
     "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.6"),
     "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.2.0"),
 }
@@ -1838,11 +1838,11 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
 
 
 class TestV3SevenModSuiteContract(unittest.TestCase):
-    """v3.6.0: 9 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
+    """v3.7.0: 9 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
 
     def test_all_seven_mods_have_expected_identity_versions_and_tests(self) -> None:
         projects = {p.stem: p for p in config.list_mod_projects()}
-        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.6.0 listesiyle uyuşmuyor")
+        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.7.0 listesiyle uyuşmuyor")
 
         seen_guids: set[str] = set()
         for name, (guid, version) in EXPECTED_MODS.items():
@@ -1918,9 +1918,9 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
             for kind, extra in (("Full", ["--bepinex-zip", str(bep_zip)]), ("ModOnly", [])):
                 with self.subTest(kind=kind):
-                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.6.0-{kind}.zip"
+                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.7.0-{kind}.zip"
                     proc = run_script(
-                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.6.0", *extra, "--out", str(out_zip)
+                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.7.0", *extra, "--out", str(out_zip)
                     )
                     self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                     with zipfile.ZipFile(out_zip, "r") as zf:
@@ -1951,7 +1951,7 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
                         for readme in ("KURULUM-WINDOWS.txt", "KURULUM-LINUX.txt"):
                             text = zf.read(readme).decode("utf-8")
-                            self.assertIn("v3.6.0", text)
+                            self.assertIn("v3.7.0", text)
                             self.assertIn("Mod DLL'leri (9)", text)
                             for name in EXPECTED_MODS:
                                 self.assertIn(f"{name}.dll", text)
@@ -2013,14 +2013,14 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
     def test_makefile_version_and_release_targets(self) -> None:
         makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.6\.0$")
+        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.7\.0$")
         self.assertIn("RaftSimplified-v$(VERSION)-Full.zip", makefile)
         self.assertIn("RaftSimplified-v$(VERSION)-ModOnly.zip", makefile)
         self.assertIn("SHA256SUMS-v$(VERSION).txt", makefile)
 
     def test_readme_documents_all_seven_mods_and_hotkeys(self) -> None:
         readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("v3.6.0", readme)
+        self.assertIn("v3.7.0", readme)
         for name in EXPECTED_MODS:
             self.assertIn(name, readme)
         for key_set in EXPECTED_DEFAULT_HOTKEYS.values():
@@ -2841,6 +2841,81 @@ class TestV360LocalizationConsistencyAndPerfContracts(unittest.TestCase):
         self.assertIn("SwappedLegacyTextsById.TryGetValue", font_src)
         self.assertIn("PreservedCounterTextIds", font_src)
         self.assertIn("MaxTrackedLegacyTexts", font_src)
+
+
+class TestV370SortButtonAndDynamicSemi3DContracts(unittest.TestCase):
+    """v3.7.0: RaftQoL Envanter Sırala alt-nesne raycast koruması ve SeaChart Stratejik varsayılan + Dinamik Yarı-3D otopilot sözleşmeleri."""
+
+    def test_raft_qol_sort_button_hierarchy_policy_exists_and_is_used(self) -> None:
+        policy_path = PROJECT_ROOT / "mods" / "RaftQoL" / "Core" / "SortButtonHierarchyPolicy.cs"
+        self.assertTrue(policy_path.is_file(), f"Eksik SortButtonHierarchyPolicy dosyası: {policy_path}")
+        policy_src = _strip_cs_comments_preserving_literals(policy_path.read_text(encoding="utf-8"))
+        self.assertIn("ShouldEnableGraphicRaycastTarget", policy_src)
+        self.assertIn("ShouldStripChildPointerInterceptor", policy_src)
+
+        sorter_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "RaftQoL" / "Runtime" / "PlayerInventorySorterRuntime.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("SortButtonHierarchyPolicy.ShouldEnableGraphicRaycastTarget", sorter_src)
+        self.assertIn("SortButtonHierarchyPolicy.ShouldStripChildPointerInterceptor", sorter_src)
+
+    def test_seachart_dynamic_semi3d_director_core_contract(self) -> None:
+        director_path = PROJECT_ROOT / "mods" / "SeaChart" / "Core" / "Semi3DDynamicDirector.cs"
+        self.assertTrue(director_path.is_file(), f"Eksik Semi3DDynamicDirector dosyası: {director_path}")
+        director_src = _strip_cs_comments_preserving_literals(director_path.read_text(encoding="utf-8"))
+        for symbol in (
+            "MinimapDisplayMode",
+            "Semi3DContextKind",
+            "UnderwaterDive",
+            "OpenSeaSailing",
+            "RaftDeck",
+            "IslandExploration",
+            "HighAltitude",
+        ):
+            self.assertIn(symbol, director_src, f"Semi3DDynamicDirector eksik sembol: {symbol}")
+
+    def test_seachart_config_defaults_to_strategic_minimap_mode(self) -> None:
+        cfg_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "SeaChart" / "Configuration" / "SeaChartConfig.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn('"MinimapDisplayMode"', cfg_src)
+        self.assertRegex(
+            cfg_src,
+            r'"MinimapDisplayMode"\s*,\s*MinimapDisplayMode\.Strategic',
+            "SeaChartConfig MinimapDisplayMode varsayılanı MinimapDisplayMode.Strategic olmalıdır.",
+        )
+
+    def test_seachart_modal_exposes_minimap_mode_switcher_and_uses_director(self) -> None:
+        modal_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "SeaChart" / "Runtime" / "SeaChartHudAndModalController.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("BtnMinimapMode", modal_src)
+        self.assertIn("MinimapDisplayModeEntry", modal_src)
+        self.assertIn("Semi3DDynamicDirector", modal_src)
+
+    def test_seachart_relief_renderer_supports_dynamic_cutaway_and_ambient_restore(self) -> None:
+        relief_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "SeaChart" / "Runtime" / "Semi3DReliefRenderer.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("waterOpacityOverride", relief_src)
+        self.assertIn("dynamicNearClip", relief_src)
+        self.assertIn("RenderSettings.ambientLight", relief_src)
+        self.assertIn("RenderSettings.ambientMode", relief_src)
+        ensure_body = _extract_cs_method_body(relief_src, r"\bvoid\s+EnsureInitialized\s*\(")
+        self.assertIsNotNone(ensure_body, "Semi3DReliefRenderer.EnsureInitialized bulunamadı")
+        self.assertIn("_camera.nearClipPlane = 1.0f;", ensure_body or "")
+
+    @unittest.skipUnless(HAS_RAFT_INSTALL, "Yerel Steam Raft kurulumu bulunamadı (CI ortamı).")
+    def test_person_controller_binary_targets_exist_in_raft(self) -> None:
+        index = _ManagedBinaryIndex(config.RAFT_MANAGED_DIR)
+        found, fields, methods, props = index.resolve_members("PersonController", [])
+        self.assertTrue(found, "PersonController Assembly-CSharp.dll içinde bulunamadı")
+        self.assertIn("controllerType", fields, "PersonController.controllerType alanı eksik")
+        self.assertIn("HasRaftAsParent", props, "PersonController.HasRaftAsParent özelliği eksik")
+        self.assertIn("SubmersionState", props, "PersonController.SubmersionState özelliği eksik")
+        method_names = {mname for mname, _ in methods}
+        self.assertIn("get_HasRaftAsParent", method_names, "PersonController.get_HasRaftAsParent metodu eksik")
+        self.assertIn("get_SubmersionState", method_names, "PersonController.get_SubmersionState metodu eksik")
 
 
 if __name__ == "__main__":

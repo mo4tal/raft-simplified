@@ -1,6 +1,6 @@
 # Platform Mimarisi (`ARCHITECTURE.md`)
 
-**Raft Simplified (`v3.6.0`)**, **Windows** ve **Linux (Steam Proton / Steam Deck)** üzerinde aynı `BepInEx 5 + HarmonyX` altyapısıyla çalışan, **9 bağımsız modu** tek tıkla kurulabilir evrensel ZIP paketlerine dönüştüren katmanlı bir Raft mod geliştirme ve dağıtım platformudur.
+**Raft Simplified (`v3.7.0`)**, **Windows** ve **Linux (Steam Proton / Steam Deck)** üzerinde aynı `BepInEx 5 + HarmonyX` altyapısıyla çalışan, **9 bağımsız modu** tek tıkla kurulabilir evrensel ZIP paketlerine dönüştüren katmanlı bir Raft mod geliştirme ve dağıtım platformudur.
 
 ---
 
@@ -16,13 +16,13 @@
 │    • TurkishLocalization (v1.2.0)   • CrewStatusHud (v1.1.1)               │
 │    • BarrelLootBoost (v3.1.4)       • MobHealthBar (v1.1.4)                │
 │    • HarvestEverything (v1.1.1)     • PlayerCompass (v1.1.5)               │
-│    • SeaChart (v1.3.1)              • RaftQoL (v1.3.3)                     │
+│    • SeaChart (v1.4.0)              • RaftQoL (v1.3.4)                     │
 │    • StackSizeBoost (v1.3.6)                                               │
 │    • netstandard2.1 hedefi; oyun DLL'leri yerel kurulumdan Private="false" │
 ├────────────────────────────────────────────────────────────────────────────┤
 │ 3. Çekirdek & Sözleşme Test Katmanı (tests/*.Tests/, tests/test_platform.py)│
-│    • Unity bağımsız saf C# Core motorları için 9 xUnit projesi (684 test)  │
-│    • İkili hedef, kısayol, kurucu, I2Languages ve paket için 65 Python testi│
+│    • Unity bağımsız saf C# Core motorları için 9 xUnit projesi             │
+│    • İkili hedef, kısayol, kurucu, I2Languages ve paket için Python testi  │
 ├────────────────────────────────────────────────────────────────────────────┤
 │ 4. Evrensel Dağıtım & Kurulum Katmanı (pack-windows.py, KUR-WINDOWS.bat,   │
 │                                       install-windows.ps1, install-linux.sh│
@@ -38,13 +38,13 @@
 Her mod (`mods/<ModAdi>/`) çalışma zamanı güvenliğini ve birim test edilebilirliği ayırmak için dört alt katmana bölünür:
 
 1. **`Configuration/`**: Tüm olasılıklar, çarpanlar, mesafe eşikleri, görünüm anahtarları ve kısayol tuşları `BepInEx.Configuration.ConfigEntry<T>` ile `BepInEx/config/com.mo4tal.raft.<kebab-ad>.cfg` dosyasına bağlanır; gömülü sabit oyun dengesi sayısı bırakılmaz. Performans-kritik modlar `Cached*` ayar yapılarıyla kare döngüsünde `ConfigEntry.Value` kilidinden kaçınır.
-2. **`Core/`**: `UnityEngine.Object` örneği gerektirmeyen **saf C# iş mantığı** (olasılık/ganimet ve `ToastNotificationQueue` / `BarrelUiLayoutMath` motorları, `TurkishTextCasing`, `LegacyTextFontPolicy`, `CrewSyncProtocol`, `HarvestSafetyClassifier`, `CompassMath`, `DamageChipState`, `ScreenOverlapSolver`, `AbsoluteSeaCoordinates`, `IsometricProjectionMath`, `SeaChartAtmosphereMath`, `MapViewportMath`, `FogOfWarGrid`, `WaypointRegistry`, `InventorySortEngine`, `InventoryHeaderLayoutMath`, `StackSizeEngine`, ASCII senkron protokolleri). Bu katman `tests/<ModAdi>.Tests/` altındaki `net8.0` xUnit projelerine `<Compile Include="..." />` ile doğrudan bağlanarak oyun kurulu olmayan CI makinelerinde bile milisaniyeler içinde test edilir.
-3. **`Runtime/`**: Unity sahne yaşam döngüsü, `ScreenSpaceOverlay` SDF kanvas kontrolcüleri, dinamik `TMP_FontAsset` yönetimi, prosedürel 9-dilimli (`9-slice`) ve ahşap/parşömen SDF dokular, `15 Hz` yarı-3D izometrik kamera (`Semi3DReliefRenderer`), çapraz-mod köprüleri (`BarrelStatusUiController.EnqueueExternalToast`, `CompassExternalMarkerApi`, `CrewStatusExternalApi`) ve O(1) önbellekli oyun durumu okuyucuları.
+2. **`Core/`**: `UnityEngine.Object` örneği gerektirmeyen **saf C# iş mantığı** (olasılık/ganimet ve `ToastNotificationQueue` / `BarrelUiLayoutMath` motorları, `TurkishTextCasing`, `LegacyTextFontPolicy`, `CrewSyncProtocol`, `HarvestSafetyClassifier`, `CompassMath`, `DamageChipState`, `ScreenOverlapSolver`, `AbsoluteSeaCoordinates`, `IsometricProjectionMath`, `Semi3DDynamicDirector`, `SeaChartAtmosphereMath`, `MapViewportMath`, `FogOfWarGrid`, `WaypointRegistry`, `InventorySortEngine`, `InventoryHeaderLayoutMath`, `SortButtonHierarchyPolicy`, `StackSizeEngine`, ASCII senkron protokolleri). Bu katman `tests/<ModAdi>.Tests/` altındaki `net8.0` xUnit projelerine `<Compile Include="..." />` ile doğrudan bağlanarak oyun kurulu olmayan CI makinelerinde bile milisaniyeler içinde test edilir.
+3. **`Runtime/`**: Unity sahne yaşam döngüsü, `ScreenSpaceOverlay` SDF kanvas kontrolcüleri, dinamik `TMP_FontAsset` yönetimi, prosedürel 9-dilimli (`9-slice`) ve ahşap/parşömen SDF dokular, varsayılan Stratejik 2.5D HUD minimap (128 hücreli sal + 24 segmentli seyir izi) ve isteğe bağlı dinamik Yarı-3D izometrik kamera (`Semi3DReliefRenderer` + `Semi3DDynamicDirector`, `320×320` RT, sualtı kesit ve gece/batimetrik ortam ışığı tabanı), çapraz-mod köprüleri (`BarrelStatusUiController.EnqueueExternalToast`, `CompassExternalMarkerApi`, `CrewStatusExternalApi`) ve O(1) önbellekli oyun durumu okuyucuları.
 4. **`Patches/`**: Dar kapsamlı, yan etkisiz HarmonyX `Prefix` / `Postfix` / `Finalizer` yamaları. Tüm `ChatManager.HandleChatMessageInput` dinleyicileri `if (string.IsNullOrEmpty(text) || text[0] != '[') return true;` ile `O(1)` hızlı çıkış yapar. Tüm modlar `Plugin.Awake()` içinde `gameObject.hideFlags = HideFlags.HideAndDontSave` uygular ve `OnDestroy()` içinde yalnızca `GameManager.IsQuittingApplication` doğruyken `_harmony?.UnpatchSelf()` ve GPU/doku kaynak temizliği çağırır.
 
 ---
 
-## 3. Paylaşılan Çalışma Zamanı Sözleşmeleri (`v3.6.0`)
+## 3. Paylaşılan Çalışma Zamanı Sözleşmeleri (`v3.7.0`)
 
 ### 3.1. `0 B/frame` HUD, Paylaşımlı Köprüler ve Önbellekli Tipografi Tasarımı
 - **Ekran Uzayı SDF Kanvasları:** `MobHealthBar` (`sortingOrder = -10`) ve `CrewStatusHud` (`sortingOrder = -9`, menülerin altında), `BarrelLootBoost` (`sortingOrder = 14`), `HarvestEverything` (`sortingOrder = 14`), `PlayerCompass` (`sortingOrder = 15`) ve `SeaChart` (`sortingOrder = 22`) `1920×1080` referanslı `ScreenSpaceOverlay` kanvaslar kullanır; etkileşim gerektirmeyen HUD kanvaslarına `GraphicRaycaster` eklenmez (`SeaChart` raycaster'ını yalnızca modal açıkken etkinleştirir).
@@ -56,7 +56,7 @@ Her mod (`mods/<ModAdi>/`) çalışma zamanı güvenliğini ve birim test edileb
 
 ### 3.2. Çakışmasız Kısayol ve Ekran Yerleşimi
 - **Kısayollar:** `Insert` (`TurkishLocalization`), `F6` (`MobHealthBar`), `F7` (`PlayerCompass`), `F8` (`BarrelLootBoost`), `F9` (`HarvestEverything`), `F10` (`SeaChart` minimap menzil döngüsü), `F11` (`CrewStatusHud` ekip durum barları), `M` (`SeaChart` etkileşimli Deniz Haritası). Tüm tuşlar `!ChatTextFieldController.IsChatWindowSelected && !KeybindInterface.AssigningKey` koruması altındadır ve `F2` (`CanvasHelper.UIState`) HUD gizleme durumuna uyar.
-- **1920×1080 HUD Bölgeleri:** Sol-üst `SeaChart` yarı-3D minimap (`F10`), üst-orta dar-ekran korumalı `PlayerCompass`, sağ-üst (`≥1484 px`) `BarrelLootBoost` kapsülü + `ToastNotificationQueue` yığını ve `Tab` envanter kartı, nişangâh altı `HarvestEverything` hapı, yaratık hedefleri üzerinde `-10` katmanında `MobHealthBar`, co-op oyuncular üzerinde `-9` katmanında `CrewStatusHud`, oyuncu envanter çerçevesi üstünde `RaftQoL` **Sırala** butonu ve `M` tam ekran `SeaChart` Deniz Haritası — hiçbir bileşen birbiriyle örtüşmez.
+- **1920×1080 HUD Bölgeleri:** Sol-üst `SeaChart` varsayılan Stratejik / isteğe bağlı Dinamik Yarı-3D minimap (`F10`), üst-orta dar-ekran korumalı `PlayerCompass`, sağ-üst (`≥1484 px`) `BarrelLootBoost` kapsülü + `ToastNotificationQueue` yığını ve `Tab` envanter kartı, nişangâh altı `HarvestEverything` hapı, yaratık hedefleri üzerinde `-10` katmanında `MobHealthBar`, co-op oyuncular üzerinde `-9` katmanında `CrewStatusHud`, oyuncu envanter çerçevesi üstünde `SortButtonHierarchyPolicy` korumalı `RaftQoL` **Sırala** butonu ve `M` tam ekran `SeaChart` Deniz Haritası (üst çubuk + yan panel minimap kip seçicisiyle) — hiçbir bileşen birbiriyle örtüşmez.
 
 ---
 
@@ -65,6 +65,6 @@ Her mod (`mods/<ModAdi>/`) çalışma zamanı güvenliğini ve birim test edileb
 1. **Oyun DLL'leri Repoya Kopyalanmaz:** `Directory.Build.props`, `RAFT_DIR` ortam değişkeninden veya standart Windows/Linux Steam kütüphanelerinden `Raft_Data/Managed/*.dll` dosyalarını `Private="false"` olarak okur.
 2. **XDG Dostu Araç Zinciri (Linux):** `scripts/setup-toolchain.sh --xdg` `.NET SDK`, NuGet ve `ilspycmd` araçlarını `~/.local/share/` ve `~/.cache/` altında tutar.
 3. **Yaşam Döngüsü Zırhı (`BepInEx.cfg`):** `deploy-local.py`, `pack-windows.py`, `install-windows.ps1` ve `install-linux.sh` araçlarının tamamı `BepInEx/config/BepInEx.cfg` içinde `[Chainloader] HideManagerGameObject = true` ayarını mevcut kullanıcı ayarlarını ve satır sonlarını (`CRLF`/`LF`) bozmadan garanti eder.
-4. **Evrensel Release Paketleme (`make pack-release VERSION=3.6.0`):**
+4. **Evrensel Release Paketleme (`make pack-release VERSION=3.7.0`):**
    - `scripts/pack-windows.py` yalnızca `mods/<Mod>/bin/Release/<Mod>.dll` çıktılarını toplar (ara `obj/`, `.pdb` veya bağımlılık DLL'leri pakete girmez).
-   - Hem `RaftSimplified-v3.6.0-Full.zip` (BepInEx 5 `win_x64` + 9 Mod DLL) hem de `RaftSimplified-v3.6.0-ModOnly.zip` (yalnızca 9 Mod DLL) içine `KUR-WINDOWS.bat`, `KALDIR-WINDOWS.bat`, UTF-8 BOM + CRLF biçimli `install-windows.ps1`, `0755` izinli `install-linux.sh`, `KURULUM-WINDOWS.txt`, `KURULUM-LINUX.txt` ve her dosyanın kriptografik özetini içeren `SHA256SUMS.txt` eklenir.
+   - Hem `RaftSimplified-v3.7.0-Full.zip` (BepInEx 5 `win_x64` + 9 Mod DLL) hem de `RaftSimplified-v3.7.0-ModOnly.zip` (yalnızca 9 Mod DLL) içine `KUR-WINDOWS.bat`, `KALDIR-WINDOWS.bat`, UTF-8 BOM + CRLF biçimli `install-windows.ps1`, `0755` izinli `install-linux.sh`, `KURULUM-WINDOWS.txt`, `KURULUM-LINUX.txt` ve her dosyanın kriptografik özetini içeren `SHA256SUMS.txt` eklenir.

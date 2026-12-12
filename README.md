@@ -1,6 +1,6 @@
-# 🛶 Raft Simplified (`v3.6.0`)
+# 🛶 Raft Simplified (`v3.7.0`)
 
-**Raft** (`Unity 2021.3.45f2 Mono`) için **BepInEx 5 + HarmonyX** tabanlı; **%100 özlü Türkçe arayüz & seslendirme altyazıları (`1.838` aktif `I2Languages` terimi + `660` sesli not)**, **9 mod arası tam terminoloji birliği**, **Co-op Baş Üstü Ekip Durum Barları (`CrewStatusHud`)**, **dinamik Yarı-3D Su & Rölyef HUD Minimap + Deniz Haritası (`SeaChart`)**, **sağ üst zengin Toast bildirim kartları**, kompakt/şeffaf yaratık can barları ve Windows/Linux (Steam Proton / Steam Deck) performans optimizasyonları sunan **9 modluk** koleksiyon. Aynı mod dosyaları hem **Windows** hem **Linux (Steam Proton / Steam Deck)** üzerinde birebir çalışır ve co-op odalarında senkron kalır.
+**Raft** (`Unity 2021.3.45f2 Mono`) için **BepInEx 5 + HarmonyX** tabanlı; **%100 özlü Türkçe arayüz & seslendirme altyazıları (`1.838` aktif `I2Languages` terimi + `660` sesli not)**, **9 mod arası tam terminoloji birliği**, **Co-op Baş Üstü Ekip Durum Barları (`CrewStatusHud`)**, **varsayılan Stratejik HUD Minimap + `M` ekranından anında değiştirilebilen Dinamik Yarı-3D Otopilot (`SeaChart`)**, **kök neden düzeltmeli Envanter Sırala (`RaftQoL`)**, **sağ üst zengin Toast bildirim kartları**, kompakt/şeffaf yaratık can barları ve Windows/Linux (Steam Proton / Steam Deck) performans optimizasyonları sunan **9 modluk** koleksiyon. Aynı mod dosyaları hem **Windows** hem **Linux (Steam Proton / Steam Deck)** üzerinde birebir çalışır ve co-op odalarında senkron kalır.
 
 [![CI](https://github.com/mo4tal/raft-simplified/actions/workflows/ci.yml/badge.svg)](https://github.com/mo4tal/raft-simplified/actions/workflows/ci.yml)
 [![Son Sürüm](https://img.shields.io/github/v/release/mo4tal/raft-simplified?label=S%C3%BCr%C3%BCm&color=2ea44f)](https://github.com/mo4tal/raft-simplified/releases/latest)
@@ -8,20 +8,20 @@
 [![BepInEx](https://img.shields.io/badge/BepInEx-5.4.x%20%2B%20HarmonyX-orange)](https://github.com/BepInEx/BepInEx)
 [![Lisans](https://img.shields.io/badge/Lisans-MIT-blue)](LICENSE)
 
-> **Hızlı Gezinme:** [✨ v3.6.0 Yenilikleri](#-v360-yenilikleri) · [🎁 9 Mod & Kısayollar](#-9-mod-tek-bakışta) · [🗺️ SeaChart Haritası](#️-8-seachart-v131--dinamik-yarı-3d-minimap-3d-su-yüzeyi-ve-deniz-haritası-detaylar) · [📦 İndir](#-kurulum-rehberi-oyuncular-için) · [🪟 Windows](#-windows-kurulumu) · [🐧 Linux / Steam Deck](#-linux--steam-proton--steam-deck-kurulumu) · [📁 Klasör Görünümü](#-kurulum-sonrası-klasör-görünümü) · [✅ Doğrulama](#-modların-çalıştığını-30-saniyede-doğrula) · [🤝 Multiplayer](#-multiplayer-windows--linux-co-op) · [⚙️ Ayarlar & Kaldırma](#️-ayarlar-kaldırma-ve-sorun-giderme) · [🛠️ Geliştirici](#️-geliştiriciler-için-kaynaktan-derleme--test)
+> **Hızlı Gezinme:** [✨ v3.7.0 Yenilikleri](#-v370-yenilikleri) · [🎁 9 Mod & Kısayollar](#-9-mod-tek-bakışta) · [🗺️ SeaChart Haritası](#️-8-seachart-v140--varsayılan-stratejik-minimap-dinamik-yarı-3d-otopilot-ve-deniz-haritası-detaylar) · [📦 İndir](#-kurulum-rehberi-oyuncular-için) · [🪟 Windows](#-windows-kurulumu) · [🐧 Linux / Steam Deck](#-linux--steam-proton--steam-deck-kurulumu) · [📁 Klasör Görünümü](#-kurulum-sonrası-klasör-görünümü) · [✅ Doğrulama](#-modların-çalıştığını-30-saniyede-doğrula) · [🤝 Multiplayer](#-multiplayer-windows--linux-co-op) · [⚙️ Ayarlar & Kaldırma](#️-ayarlar-kaldırma-ve-sorun-giderme) · [🛠️ Geliştirici](#️-geliştiriciler-için-kaynaktan-derleme--test)
 
 > [!TIP]
-> **Doğrudan indir (`v3.6.0`):** [`RaftSimplified-v3.6.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.6.0/RaftSimplified-v3.6.0-Full.zip) *(ilk kurulum, önerilen)* · [`RaftSimplified-v3.6.0-ModOnly.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.6.0/RaftSimplified-v3.6.0-ModOnly.zip) *(BepInEx zaten kuruluysa)* · [`SHA256SUMS-v3.6.0.txt`](https://github.com/mo4tal/raft-simplified/releases/download/v3.6.0/SHA256SUMS-v3.6.0.txt) · [Sürüm notları](https://github.com/mo4tal/raft-simplified/releases/tag/v3.6.0)
+> **Doğrudan indir (`v3.7.0`):** [`RaftSimplified-v3.7.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.7.0/RaftSimplified-v3.7.0-Full.zip) *(ilk kurulum, önerilen)* · [`RaftSimplified-v3.7.0-ModOnly.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.7.0/RaftSimplified-v3.7.0-ModOnly.zip) *(BepInEx zaten kuruluysa)* · [`SHA256SUMS-v3.7.0.txt`](https://github.com/mo4tal/raft-simplified/releases/download/v3.7.0/SHA256SUMS-v3.7.0.txt) · [Sürüm notları](https://github.com/mo4tal/raft-simplified/releases/tag/v3.7.0)
 
 ---
 
-## ✨ v3.6.0 Yenilikleri
+## ✨ v3.7.0 Yenilikleri
 
 | Alan | Ne Değişti? |
 | :--- | :--- |
-| 🇹🇷 **Özlü, Doğal Türkçe Çeviriler & Tek "Sen" Üslubu (`TurkishLocalization v1.2.0`)** | %100 `I2Languages` kapsamı (`1.838/1.838` aktif terim + `660/660` sesli not altyazısı) korunarak **602 sözlük girdisi** kısaltılıp doğallaştırıldı (**`-6.243` karakter / `-748` kelime** tasarruf; `BlockTerms` `-2.520`, `ItemTerms` `-2.139`, `MenuAndSettings` `-716`, `GameplayAndHud` `-637` karakter). Tüm resmî "siz" kalıntıları temizlenerek akıcı "sen" üslubuna geçildi; `Item/Paddle` (`Sal küreği`) ≠ `Item/Shovel` (`Kürek`) çakışması giderildi; 38 taslak ve 23 tarif hedef eşya adıyla %100 kilitlendi; `Crafting/Navigation` → `Seyir` ve `Item/SeaChart_Parchment` → `Deniz Haritası` olarak hizalandı. |
-| 🔗 **9 Mod Arası Tam Terminoloji & Arayüz Birliği** | `PlayerCompass v1.1.5` ve `SeaChart v1.3.1` 15/15 radar ve konum etiketinde %100 eşitlendi (`Enkaz Sal`, `Sahipsiz Tekne`, `Balboa Adası`, `Karavan Kasabası`, `Varuna Noktası`); `SeaChart` başlığı `Deniz Haritası`, sekmesi `Seyir`, katman düğmeleri (`Yarı-3D`, `Su`, `Detay`, `Izgara`, `Akıntı`, `Bilgi`) ve sabit genişlikli `Pusula ✓` / `Pusula —` olarak taşmasız düzenlendi. `MobHealthBar v1.1.4` yaratık adları (`Çığlıkçı`, `Beyaz Çığlıkçı`, `Balon Balığı`, `Deney Sıçanı`) çeviriyle birebir örtüştü. `BarrelLootBoost v3.1.4` ve `RaftQoL v1.3.3` `[RSG\|1\|ATTACK\|...]` uyarılarında birebir aynı `SAL SAVUNMASI` / `[Sal Savunması]` metinlerini kullanır; `(Smelter)`/`(Receiver)`/`(Recycler)` İngilizce kalıntıları temizlenip `Evre 2: Seyir ve Bakır` başlığına hizalandı. `HarvestEverything v1.1.1` tek kelimelik kategori etiketlerine ve `Çevre Hasadı: Kapalı` ifadesine, `StackSizeBoost v1.3.6` ise `yığın` / `Eldeki: Yok` ve `DisplayName` önceliğine geçti. |
-| ⚡ **Windows & Linux (Proton / Steam Deck) Performans ve 0-Alloc Optimizasyonları** | `TurkishLocalization v1.2.0`: `I2IntegrationManager` `mCurrentLanguage` okumasına `ReferenceEquals` önbelleği (sıfır `CurrentLanguage` getter), `TurkishTextCasing` içine 0 B hızlı çıkış (`NeedsUpper/Lower/UpperFirst/TitleTransform`), `FontFallbackManager` içine `O(1)` `SwappedLegacyTextsById` atlama + sınırlı `PreservedCounterTextIds` önbelleği eklendi. `CrewStatusHud v1.1.1` `IsSeaChartModalOpen` reflection boxing çağrısını `0 B/kare` `Delegate.CreateDelegate`'e geçirdi; tüm 9 modda sıfır `CreateDynamicFontFromOSFont`, sıfır `System.Linq` ve paylaşılan `RaftTurkishFallback_DynamicSDF` + genişletilmiş Türkçe SDF ön ısıtması güvence altına alındı. |
+| 🛠️ **Envanter Sırala (`Sort`) Butonu Tıklama Kök Neden Düzeltmesi (`RaftQoL v1.3.4`)** | Vanilla Raft'ın `Storage_Small` prefab'ından klonlanan `Sort button` yapısında `Button.m_TargetGraphic` alt nesne olan `highlight` (`Image` + `ButtonSound : IPointerDownHandler`) üzerine işaret eder; önceki sürümde `targetGraphic.raycastTarget = true` açıldığında `GraphicRaycaster` ilk olarak `highlight` nesnesine çarpıyor, `ExecuteEvents.ExecuteHierarchy` alt `ButtonSound`'da durduğu için `pointerPress != pointerClickHandler` oluyor ve `onClick` tetiklenmiyordu. Yeni **`SortButtonHierarchyPolicy`** ile yalnızca kök buton grafiğinin `raycastTarget = true` kalması, `highlight` dâhil tüm alt grafiklerin `raycastTarget = false` yapılması ve alt `ButtonSound` / `EventTrigger` / `UiMagnet` / `Selectable` bileşenlerinin temizlenmesiyle Envanter Sırala butonu her tıkta anında çalışır (`0 B/frame`). |
+| 🗺️ **Varsayılan Stratejik Minimap & `M` Ekranı Anında Kip Seçicisi (`SeaChart v1.4.0`)** | Küçük HUD minimap artık mevcut `.cfg` kurulumları dâhil varsayılan olarak **Stratejik (`MinimapDisplayMode.Strategic`)** görünümle açılır: deliksiz **128 hücreli** 2.5D sal silüeti ve havuzlanmış **24 segmentli** seyir izi ile **sıfır `Camera.Render()`** yükü oluşturur. **`M` Tam Ekran Deniz Haritası** üst araç çubuğuna (`Minimap: Stratejik / Yarı-3D`) ve sağ yan panele eklenen senkron segmentli seçici (`Stratejik` / `Yarı-3D`) ile küçük HUD minimap kipi oyundan çıkmadan anında ve kalıcı olarak değiştirilebilir. |
+| 🧭 **Dinamik, Eller Serbest Yarı-3D Otopilot (`Semi3DDynamicDirector`, `SeaChart v1.4.0`)** | Oyun sırasında elle döndürülüp eğilemeyen küçük HUD minimap için Yarı-3D kipi artık bakış yönüne (yatay kerteriz + dikey eğim), gidiş/sal sürüklenme yönüne, su derinliğine/rakıma ve bulunulan bağlama (**Güverte**, **Açık Deniz Seyri**, **Yüzey Yüzüşü**, **Sualtı Dalışı**, **Ada Keşfi**, **Yüksek Rakım**) göre kendini akıcı biçimde konumlandırıp şekil değiştirir: ileri odak kaydırmasıyla kadranın `%65–70`'ini önünüze ayırırken tüm işaretçiler **1:1 piksel kilitli** kalır; perspektif FOV konisi, dönüş yatışı (`±4.5°`), sualtı yüzey opaklık sönümü + dinamik yakın kırpma kesiti + batimetrik/gece ortam ışığı tabanı, keskin **`320×320` RT** ve **Windows D3D11 + Linux Proton/DXVK `0 B/frame`** sıcak yolu sunar. |
 
 ---
 
@@ -35,8 +35,8 @@
 | [`PlayerCompass`](mods/PlayerCompass/README.md) | `1.1.5` | `F7` | Üst HUD pusulası, `SeaChart` ile 15/15 eşit konum etiketleri, pinler & temiz acil durum köprüsü |
 | [`BarrelLootBoost`](mods/BarrelLootBoost/README.md) | `3.1.4` | `F8` | Saf ADD varil loot, `Evre 2: Seyir ve Bakır`, `RaftQoL` ile eşit `[Sal Savunması]` & paylaşılan SDF |
 | [`HarvestEverything`](mods/HarvestEverything/README.md) | `1.1.1` | `F9` | Sınırlı `Landmark` taraması, Layer `15/27`, `Shovel.ChannelItem`, tek kelimelik etiket & SDF ön ısıtma |
-| [`SeaChart`](mods/SeaChart/README.md) | `1.3.1` | `F10` / `M` | `Deniz Haritası` (`Seyir`), `WorldGuid` co-op kalıcılığı, 3D su/yükseklik, senkron hız & net katman anahtarları |
-| [`RaftQoL`](mods/RaftQoL/README.md) | `1.3.3` | — | `+N` birleştirme, `2x` zırh savunması (`[Sal Savunması]` uyumlu) & raycaster'lı `Inventory_Player` Sırala |
+| [`SeaChart`](mods/SeaChart/README.md) | `1.4.0` | `F10` / `M` | Varsayılan Stratejik minimap (`0` kamera yükü), `M` ekranı kip seçicisi & 6 bağlamlı Dinamik Yarı-3D otopilot |
+| [`RaftQoL`](mods/RaftQoL/README.md) | `1.3.4` | — | `+N` birleştirme, `2x` zırh savunması & `SortButtonHierarchyPolicy` tıklama düzeltmeli `Inventory_Player` Sırala |
 | [`StackSizeBoost`](mods/StackSizeBoost/README.md) | `1.3.6` | — | Güvenli envanter & sandık yığın limitleri (`20 → 50`), `DisplayName` önceliği & `yığın` terminolojisi |
 
 > [!NOTE]
@@ -72,10 +72,10 @@
 - **Keskin SDF pusula şeridi:** Üst ortada `15°` + `5°` kadranlı kayar şerit, anlık derece (`0..359`) ve Türkçe yönler (`K, KD, D, GD, G, GB, B, KB`). `ResolveSafeCompassLayout` ile yan HUD sınırlarını korur.
 - **`SeaChart` ile 15/15 Konum Birliği & Acil Durum Köprüsü:** Co-op arkadaşları (`Oyuncu` yedek adı), Sal (`20 m / 16 m`), aktif Alıcılar (`Enkaz Sal`, `Sahipsiz Tekne`, `Balboa Adası`, `Karavan Kasabası`, `Varuna Noktası`, `Radar Sinyali`/`Radar Hedefi`), `SeaChart` özel pinleri (`CompassExternalMarkerApi`) ve `CrewStatusExternalApi` üzerinden baygın/kritik co-op arkadaşlarını nabız atan kırmızı-kehribar renk ve `⚠` ile öne çıkarır (`0 B/frame`).
 
-### 🛡️ 6. `RaftQoL` (`v1.3.3`) — Raycaster'lı `Inventory_Player` Sırala, +N Birleştirme & 2x Zırh ([Detaylar](mods/RaftQoL/README.md))
+### 🛡️ 6. `RaftQoL` (`v1.3.4`) — `SortButtonHierarchyPolicy` Düzeltmeli Sırala, +N Birleştirme & 2x Zırh ([Detaylar](mods/RaftQoL/README.md))
 
 - `+1 +1 +1` toplama bildirimlerini aktif vanilla satırında tek `+N` olarak birleştirir; zırhlı temeller saldırıda **tam `2.0x`** efektif cana sahiptir (kesirli hasar biriktirici, `O(1)` `[RSG|1|...]` çıkışı, `BarrelLootBoost` ile birebir eşit `SAL SAVUNMASI` Toast & `[Sal Savunması]` sohbet uyarısı).
-- Oyuncu envanterine (`Tab`) ekipman ve hotbar korumalı vanilla **Sırala (`[↓≡]`)** butonu eklenir; `InventoryHeaderLayoutMath` ile **"Envanter"** panelini ebeveyn alır, `SortButtonOffsetX/Y` önbelleklemesiyle `0 B/frame` çalışır ve `SeaChart` modalı / `Dialogue_UI.IsShowingDialogue` açıkken otomatik gizlenir.
+- Oyuncu envanterine (`Tab`) ekipman ve hotbar korumalı vanilla **Sırala (`[↓≡]`)** butonu eklenir; **`SortButtonHierarchyPolicy`** ile kök buton dışındaki tüm alt grafiklerde (`highlight` dâhil) `raycastTarget = false` uygulanır ve alt `ButtonSound` / `EventTrigger` / `UiMagnet` bileşenleri temizlenerek tıklama yutma hatası kalıcı olarak giderilir. `InventoryHeaderLayoutMath` hizalaması, `0 B/frame` önbellek ve `SeaChart` modalı / `Dialogue_UI.IsShowingDialogue` koruması tamdır.
 
 ### 📦 7. `StackSizeBoost` (`v1.3.6`) — Güvenli Yığın Limitleri ([Detaylar](mods/StackSizeBoost/README.md))
 
@@ -89,11 +89,11 @@
 
 - Türkçe Unicode uyumlu `/stackstats`, `/stackstats reload`, `/stackstats help` (`yığın` terminolojisi, `Eldeki: Yok`, yerelleştirilmiş `DisplayName` önceliği); `CachedEnabled`/`CachedLogModifiedSummary` önbelleği, `OnDestroy` temizliği (`ClearCacheOnQuit`) ve `RaftQoL` **Sırala** motoruyla tam uyum.
 
-### 🗺️ 8. `SeaChart` (`v1.3.1`) — Dinamik Yarı-3D Minimap, 3D Su Yüzeyi ve Deniz Haritası ([Detaylar](mods/SeaChart/README.md))
+### 🗺️ 8. `SeaChart` (`v1.4.0`) — Varsayılan Stratejik Minimap, Dinamik Yarı-3D Otopilot ve Deniz Haritası ([Detaylar](mods/SeaChart/README.md))
 
-- **Kanonik `WorldGuid` Kalıcılığı & Çift Yönlü Co-op El Sıkışması:** Harita ilerlemesi `SaveAndLoad.WorldGuid` tabanlı `world_<guid>.chart` dosyasına `SaveWorld`/`RestoreWorld` kancalarıyla atomik kaydedilir; eski `v1.2.1` kayıtları otomatik birleştirilir. İstemci yükleme tamamlanınca `[RSM|1|REQ]` ile Host'la karşılıklı kilit + pin + köken eşler.
-- **Yarı-3D Gerçek Yükseklik, Tam Katman/LOD & Optimize 3D Su Yüzeyi (`F10`):** `IsometricProjectionMath` gerçek `+ deltaY * cos(pitch)` yüksekliği ve 3B ışın pin tıklaması uygular; `BakedBlocks`, `Tree`, `Debris`, `RaycastInteractable`, `Anchor`, `EverythingRaft`, `Entity` ve `LocalPlayer` katmanları + dinamik `lodBias` sayesinde eksik/delikli model oluşmaz. Yalnızca `Camera.Render()` içinde etkinleşen 3D su yüzeyi düzlemi su altı tabanlarını doğal turkuaz derinlikle örter; hareketsizken `<= 6 Hz` uyarlamalı tasarrufla yüksek FPS korur.
-- **`Deniz Haritası` (`Seyir`) & Taşmasız Türkçe Arayüz (`M`):** `Crafting/Navigation` (`Seyir`) sekmesinde `Deniz Haritası` adıyla üretilir; 15/15 radar/konum etiketi `PlayerCompass` ile %100 eşittir. `[M]` yan panelinde net 6 katman anahtarı (`Yarı-3D`, `Su`, `Detay`, `Izgara`, `Akıntı`, `Bilgi`), taşmayan 99 px düğmeler, Türkçe ipuçları, sabit 70 px `Pusula ✓` / `Pusula —` düğmesi ve genişletilmiş SDF ön ısıtması bulunur.
+- **Varsayılan Stratejik Minimap & `M` Ekranı Kip Seçicisi:** Küçük HUD minimap (`F10`) varsayılan olarak **`Stratejik` (`MinimapDisplayMode.Strategic`)** kiple açılır: deliksiz **128 hücreli** 2.5D sal silüeti ve havuzlanmış **24 segmentli** seyir izini **sıfır `Camera.Render()`** maliyetiyle çizer. **`M` Tam Ekran Deniz Haritası** üst çubuğundaki `Minimap: Stratejik / Yarı-3D` butonu ve sağ yan paneldeki segmentli seçiciyle anında ve kalıcı olarak `Stratejik ↔ Yarı-3D` geçişi yapılır.
+- **6 Bağlamlı Dinamik Yarı-3D Otopilot (`Semi3DDynamicDirector`):** `Yarı-3D` seçildiğinde kamera, oyuncunun bakış yönüne (yatay + dikey), gidiş/sal sürüklenme yönüne, su derinliğine ve bağlama (**Güverte**, **Açık Deniz Seyri**, **Yüzey Yüzüşü**, **Sualtı Dalışı**, **Ada Keşfi**, **Yüksek Rakım**) göre açı, yakınlaştırma ve ileri odak kaydırmasını akıcı biçimde uyarlar. Tüm işaretçiler **1:1 piksel kilitlidir**; perspektif FOV konisi, dönüş yatışı, sualtı yüzey opaklık sönümü + dinamik yakın kırpma kesiti + batimetrik/gece ortam ışığı tabanı, keskin **`320×320` RT** ve **Windows D3D11 + Linux Proton/DXVK `0 B/frame`** performansı sunar.
+- **Kanonik `WorldGuid` Kalıcılığı, `Seyir` Sekmesi & Co-op Senkronu:** Harita ilerlemesi `SaveAndLoad.WorldGuid` tabanlı `world_<guid>.chart` dosyasına atomik kaydedilir; `Crafting/Navigation` (`Seyir`) sekmesinde `Deniz Haritası` adıyla üretilir ve `[RSM|1|REQ]` ile Host ↔ Client kilit, pin ve hız eşlenir. 15/15 radar/konum etiketi `PlayerCompass` ile %100 eşittir.
 
 ### 👥 9. `CrewStatusHud` (`v1.1.1`) — Zarif Co-op Baş Üstü Ekip Durum Barları ([Detaylar](mods/CrewStatusHud/README.md))
 
@@ -105,15 +105,15 @@
 ## 📦 Kurulum Rehberi (Oyuncular İçin)
 
 > [!TIP]
-> **Kod indirmenize, Python veya .NET kurmanıza gerek yok!** Doğrudan **[v3.6.0 sürüm sayfasından](https://github.com/mo4tal/raft-simplified/releases/tag/v3.6.0)** hazır `.zip` paketini indirip kurabilirsiniz.
+> **Kod indirmenize, Python veya .NET kurmanıza gerek yok!** Doğrudan **[v3.7.0 sürüm sayfasından](https://github.com/mo4tal/raft-simplified/releases/tag/v3.7.0)** hazır `.zip` paketini indirip kurabilirsiniz.
 
 Raft, Windows ve Linux (Steam Proton) üzerinde aynı x64 Unity Mono ikilisini çalıştırır; bu yüzden **iki işletim sistemi de aynı evrensel ZIP paketini** kullanır:
 
 ```mermaid
 flowchart TD
-    A["1. v3.6.0 sürüm sayfasını aç"] --> B{"BepInEx 5 zaten kurulu mu?"}
-    B -- "Hayır / İlk kurulum (emin değilsen bunu seç)" --> C["İndir: RaftSimplified-v3.6.0-Full.zip (BepInEx 5 + 9 Mod + Kurucular)"]
-    B -- "Evet (yalnızca güncelleme)" --> D["İndir: RaftSimplified-v3.6.0-ModOnly.zip (9 Mod DLL'i + Kurucular)"]
+    A["1. v3.7.0 sürüm sayfasını aç"] --> B{"BepInEx 5 zaten kurulu mu?"}
+    B -- "Hayır / İlk kurulum (emin değilsen bunu seç)" --> C["İndir: RaftSimplified-v3.7.0-Full.zip (BepInEx 5 + 9 Mod + Kurucular)"]
+    B -- "Evet (yalnızca güncelleme)" --> D["İndir: RaftSimplified-v3.7.0-ModOnly.zip (9 Mod DLL'i + Kurucular)"]
     C --> E{"İşletim sistemin?"}
     D --> E
     E -- "Windows" --> F["ZIP'i çıkar, KUR-WINDOWS.bat çift tıkla (Başlatma Seçeneği GEREKMEZ)"]
@@ -124,11 +124,11 @@ flowchart TD
 
 | Paket | Kimler İndirmeli? | İçerik |
 | :--- | :--- | :--- |
-| **[`RaftSimplified-v3.6.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.6.0/RaftSimplified-v3.6.0-Full.zip)** *(Önerilen)* | **İlk kez kuranlar** (Windows ve Linux) | BepInEx 5 (`winhttp.dll` + çekirdek) + 9 mod DLL'i + `BepInEx.cfg` yaşam döngüsü zırhı + modern tek tık kurucular + `KURULUM-*.txt` + `SHA256SUMS.txt` |
-| **[`RaftSimplified-v3.6.0-ModOnly.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.6.0/RaftSimplified-v3.6.0-ModOnly.zip)** | Zaten `BepInEx 5` kurulu olanlar / önceki sürümden güncelleyenler | Yalnızca 9 mod DLL'i + `BepInEx.cfg` zırhı + modern kurucular *(mevcut `.cfg` ayarlarınıza dokunmaz)* |
+| **[`RaftSimplified-v3.7.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.7.0/RaftSimplified-v3.7.0-Full.zip)** *(Önerilen)* | **İlk kez kuranlar** (Windows ve Linux) | BepInEx 5 (`winhttp.dll` + çekirdek) + 9 mod DLL'i + `BepInEx.cfg` yaşam döngüsü zırhı + modern tek tık kurucular + `KURULUM-*.txt` + `SHA256SUMS.txt` |
+| **[`RaftSimplified-v3.7.0-ModOnly.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.7.0/RaftSimplified-v3.7.0-ModOnly.zip)** | Zaten `BepInEx 5` kurulu olanlar / önceki sürümden güncelleyenler | Yalnızca 9 mod DLL'i + `BepInEx.cfg` zırhı + modern kurucular *(mevcut `.cfg` ayarlarınıza dokunmaz)* |
 
 > [!IMPORTANT]
-> İndirdiğiniz dosyayı doğrulamak için [`SHA256SUMS-v3.6.0.txt`](https://github.com/mo4tal/raft-simplified/releases/download/v3.6.0/SHA256SUMS-v3.6.0.txt) kullanın: Linux'ta `sha256sum -c SHA256SUMS-v3.6.0.txt`, Windows PowerShell'de `Get-FileHash .\RaftSimplified-v3.6.0-Full.zip -Algorithm SHA256`.
+> İndirdiğiniz dosyayı doğrulamak için [`SHA256SUMS-v3.7.0.txt`](https://github.com/mo4tal/raft-simplified/releases/download/v3.7.0/SHA256SUMS-v3.7.0.txt) kullanın: Linux'ta `sha256sum -c SHA256SUMS-v3.7.0.txt`, Windows PowerShell'de `Get-FileHash .\RaftSimplified-v3.7.0-Full.zip -Algorithm SHA256`.
 
 ---
 
@@ -136,7 +136,7 @@ flowchart TD
 
 ### Yöntem 1 — Tek Tık Otomatik Kurulum *(Önerilen)*
 
-1. **[`RaftSimplified-v3.6.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.6.0/RaftSimplified-v3.6.0-Full.zip)** dosyasını indirin.
+1. **[`RaftSimplified-v3.7.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.7.0/RaftSimplified-v3.7.0-Full.zip)** dosyasını indirin.
 2. ZIP'e **sağ tıklayın → "Tümünü Ayıkla..."** ile bir klasöre çıkarın *(ZIP içinden doğrudan `.bat` çalıştırmayın)*.
 3. Çıkan klasördeki **`KUR-WINDOWS.bat`** dosyasına **çift tıklayın**.
    - SmartScreen *"Windows kişisel bilgisayarınızı korudu"* derse: **`Ek bilgi`** → **`Yine de çalıştır`**.
@@ -160,7 +160,7 @@ flowchart TD
 
 ## 🐧 Linux / Steam Proton / Steam Deck Kurulumu
 
-1. **[`RaftSimplified-v3.6.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.6.0/RaftSimplified-v3.6.0-Full.zip)** dosyasını indirip bir klasöre çıkarın.
+1. **[`RaftSimplified-v3.7.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.7.0/RaftSimplified-v3.7.0-Full.zip)** dosyasını indirip bir klasöre çıkarın.
 2. O klasörde terminal açın *(Steam Deck: Masaüstü Modu → Konsole)* ve çalıştırın:
    ```bash
    bash install-linux.sh
@@ -191,8 +191,8 @@ Raft/                                          ◀── Raft.exe'nin bulunduğu
     │       ├── MobHealthBar.dll               ◀── Kompakt & saydam yaratık can barları (F6)
     │       ├── HarvestEverything.dll          ◀── Güvenli çevre hasadı (F9)
     │       ├── PlayerCompass.dll              ◀── Üst HUD pusulası + harita pinleri (F7)
-    │       ├── SeaChart.dll                   ◀── Dinamik Yarı-3D minimap (F10) & Harita (M)
-    │       ├── RaftQoL.dll                    ◀── +N bildirim + 2x zırh + Sırala
+    │       ├── SeaChart.dll                   ◀── Stratejik & Dinamik Yarı-3D minimap (F10) & Harita (M)
+    │       ├── RaftQoL.dll                    ◀── +N bildirim + 2x zırh + Sırala (tıklama düzeltmeli)
     │       └── StackSizeBoost.dll             ◀── Yığın limiti (20 -> 50)
     ├── config/
     │   ├── BepInEx.cfg                        ◀── HideManagerGameObject = true zırhı
@@ -213,19 +213,19 @@ Oyunu bir kez açtıktan sonra `Raft/BepInEx/LogOutput.log` içinde 9 modun yük
 [Info   :   BepInEx] Loading [HarvestEverything 1.1.1]
 [Info   :   BepInEx] Loading [MobHealthBar 1.1.4]
 [Info   :   BepInEx] Loading [PlayerCompass 1.1.5]
-[Info   :   BepInEx] Loading [SeaChart 1.3.1]
-[Info   :   BepInEx] Loading [RaftQoL 1.3.3]
+[Info   :   BepInEx] Loading [SeaChart 1.4.0]
+[Info   :   BepInEx] Loading [RaftQoL 1.3.4]
 [Info   :   BepInEx] Loading [StackSizeBoost 1.3.6]
 [Message:   BepInEx] Chainloader startup complete
 ```
 
-Ardından oyunda: `Insert` → menüler Türkçe olur · `F7` → üstte pusula · `F6` → yaratık can barları · `F11` → co-op ekip durum barları · `F8` → sağ üst varil rozeti · `F9` → çevre hasadı kipi · Araştırma Masası'ndan açıp `Seyir` sekmesinden ürettikten sonra `F10` → dinamik yarı-3D minimap & `M` → tam ekran Deniz Haritası.
+Ardından oyunda: `Insert` → menüler Türkçe olur · `F7` → üstte pusula · `F6` → yaratık can barları · `F11` → co-op ekip durum barları · `F8` → sağ üst varil rozeti · `F9` → çevre hasadı kipi · Araştırma Masası'ndan açıp `Seyir` sekmesinden ürettikten sonra `F10` → Stratejik minimap & `M` → tam ekran Deniz Haritası (üst çubuk veya sağ panelden anında `Stratejik ↔ Yarı-3D` geçişi).
 
 ---
 
 ## 🤝 Multiplayer (Windows ↔ Linux Co-op)
 
-Windows ve Linux (Proton) oyuncuları aynı odada oynayabilir. **Tüm oyuncular aynı `v3.6.0` paketini ve aynı `.cfg` oranlarını kullanmalıdır.**
+Windows ve Linux (Proton) oyuncuları aynı odada oynayabilir. **Tüm oyuncular aynı `v3.7.0` paketini ve aynı `.cfg` oranlarını kullanmalıdır.**
 
 | Mod | Senkron Davranışı |
 | :--- | :--- |
@@ -263,13 +263,13 @@ make test
 # 3. Yerel kurulum (önce kayıt yedeği)
 make backup-saves && make deploy
 
-# 4. v3.6.0 Full + ModOnly Release ZIP'leri + SHA256SUMS
-make pack-release VERSION=3.6.0
+# 4. v3.7.0 Full + ModOnly Release ZIP'leri + SHA256SUMS
+make pack-release VERSION=3.7.0
 ```
 
 ### Teknik Belgeler
-- [docs/GAME-INSPECTION.md](docs/GAME-INSPECTION.md) — `Assembly-CSharp.dll` ile doğrulanmış sınıf, metod ve kanca haritası (`I2.Loc`, `Network_Player`, `PlayerStats`, `AzureSkyController`, `AI_NetworkBehaviour`, hasat, pusula ve `SeaChart` dâhil)
+- [docs/GAME-INSPECTION.md](docs/GAME-INSPECTION.md) — `Assembly-CSharp.dll` ile doğrulanmış sınıf, metod ve kanca haritası (`I2.Loc`, `Network_Player`, `PlayerStats`, `PersonController`, `ButtonSound`, `AzureSkyController`, `AI_NetworkBehaviour`, hasat, pusula ve `SeaChart` dâhil)
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Katmanlı platform mimarisi, mod yaşam döngüsü ve paketleme akışı
 - [docs/MULTIPLAYER-GUIDE.md](docs/MULTIPLAYER-GUIDE.md) — Windows ↔ Linux eşzamanlı kurulum, senkronizasyon ve desync kuralları
-- [docs/TESTING-MATRIX.md](docs/TESTING-MATRIX.md) — `749` otomatik test (`65` Python + `684` C# xUnit), kısayol matrisi ve komut referansı
+- [docs/TESTING-MATRIX.md](docs/TESTING-MATRIX.md) — Otomatik Python + C# xUnit doğrulama matrisi, kısayol tablosu ve komut referansı
 - [docs/ROADMAP.md](docs/ROADMAP.md) — Uygulanan modlar ve gelecek planları
