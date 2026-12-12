@@ -27,17 +27,17 @@ import config  # noqa: E402
 
 HAS_RAFT_INSTALL = config.RAFT_ASSEMBLY_CSHARP.is_file()
 
-# v3.5.0 koleksiyonundaki 9 mod: ad -> (GUID, sürüm)
+# v3.6.0 koleksiyonundaki 9 mod: ad -> (GUID, sürüm)
 EXPECTED_MODS: dict[str, tuple[str, str]] = {
-    "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.3"),
-    "CrewStatusHud": ("com.mo4tal.raft.crew-status-hud", "1.1.0"),
-    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.1.0"),
-    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.1.3"),
-    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.4"),
-    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.3.2"),
-    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.3.0"),
-    "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.5"),
-    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.1.1"),
+    "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.4"),
+    "CrewStatusHud": ("com.mo4tal.raft.crew-status-hud", "1.1.1"),
+    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.1.1"),
+    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.1.4"),
+    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.5"),
+    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.3.3"),
+    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.3.1"),
+    "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.6"),
+    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.2.0"),
 }
 
 # Varsayılan kısayollar: mod -> KeyCode listesi (KeyCode.None olanlar hariç)
@@ -1838,11 +1838,11 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
 
 
 class TestV3SevenModSuiteContract(unittest.TestCase):
-    """v3.5.0: 9 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
+    """v3.6.0: 9 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
 
     def test_all_seven_mods_have_expected_identity_versions_and_tests(self) -> None:
         projects = {p.stem: p for p in config.list_mod_projects()}
-        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.5.0 listesiyle uyuşmuyor")
+        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.6.0 listesiyle uyuşmuyor")
 
         seen_guids: set[str] = set()
         for name, (guid, version) in EXPECTED_MODS.items():
@@ -1918,9 +1918,9 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
             for kind, extra in (("Full", ["--bepinex-zip", str(bep_zip)]), ("ModOnly", [])):
                 with self.subTest(kind=kind):
-                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.5.0-{kind}.zip"
+                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.6.0-{kind}.zip"
                     proc = run_script(
-                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.5.0", *extra, "--out", str(out_zip)
+                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.6.0", *extra, "--out", str(out_zip)
                     )
                     self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                     with zipfile.ZipFile(out_zip, "r") as zf:
@@ -1951,7 +1951,7 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
                         for readme in ("KURULUM-WINDOWS.txt", "KURULUM-LINUX.txt"):
                             text = zf.read(readme).decode("utf-8")
-                            self.assertIn("v3.5.0", text)
+                            self.assertIn("v3.6.0", text)
                             self.assertIn("Mod DLL'leri (9)", text)
                             for name in EXPECTED_MODS:
                                 self.assertIn(f"{name}.dll", text)
@@ -2013,14 +2013,14 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
     def test_makefile_version_and_release_targets(self) -> None:
         makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.5\.0$")
+        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.6\.0$")
         self.assertIn("RaftSimplified-v$(VERSION)-Full.zip", makefile)
         self.assertIn("RaftSimplified-v$(VERSION)-ModOnly.zip", makefile)
         self.assertIn("SHA256SUMS-v$(VERSION).txt", makefile)
 
     def test_readme_documents_all_seven_mods_and_hotkeys(self) -> None:
         readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("v3.5.0", readme)
+        self.assertIn("v3.6.0", readme)
         for name in EXPECTED_MODS:
             self.assertIn(name, readme)
         for key_set in EXPECTED_DEFAULT_HOTKEYS.values():
@@ -2725,6 +2725,122 @@ class TestV350Contracts(unittest.TestCase):
             for entry in exact:
                 names |= {f["name"] for f in entry["fields"]} | {m["name"] for m in entry["methods"]}
             self.assertIn(member_name, names, f"{type_name}.{member_name} Assembly-CSharp.dll içinde yok")
+
+
+class TestV360LocalizationConsistencyAndPerfContracts(unittest.TestCase):
+    """v3.6.0: Özlü Türkçe çeviriler, 9 mod terminoloji birliği ve sıcak yol / GC performans sözleşmeleri."""
+
+    def test_player_compass_and_sea_chart_landmark_names_match(self) -> None:
+        compass_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "PlayerCompass" / "Core" / "CompassStringTable.cs").read_text(encoding="utf-8")
+        )
+        seachart_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "SeaChart" / "Runtime" / "SeaChartHudAndModalController.cs").read_text(encoding="utf-8")
+        )
+        for label in ("Enkaz Sal", "Sahipsiz Tekne", "Balboa Adası", "Karavan Kasabası", "Varuna Noktası"):
+            self.assertIn(f'"{label}"', compass_src, f"PlayerCompass eksik landmark: {label}")
+            self.assertIn(f'"{label}"', seachart_src, f"SeaChart eksik landmark: {label}")
+        for forbidden in ("Terk Sal", "Karavan Adası"):
+            self.assertNotIn(forbidden, compass_src, f"PlayerCompass eski terim kalıntısı: {forbidden}")
+            self.assertNotIn(forbidden, seachart_src, f"SeaChart eski terim kalıntısı: {forbidden}")
+
+    def test_mob_health_bar_matches_turkish_localization_creature_names(self) -> None:
+        catalog_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "MobHealthBar" / "Core" / "CreatureCatalog.cs").read_text(encoding="utf-8")
+        )
+        for name in ("Çığlıkçı", "Beyaz Çığlıkçı", "Balon Balığı", "Deney Sıçanı"):
+            self.assertIn(f'"{name}"', catalog_src, f"MobHealthBar eksik yaratık adı: {name}")
+
+    def test_navigation_sea_chart_and_barrel_loot_boost_terminology_alignment(self) -> None:
+        tr_core = PROJECT_ROOT / "mods" / "TurkishLocalization" / "Core"
+        tr_dict = _extract_cs_translation_entries(
+            [tr_core / "TranslationCatalog.cs", *sorted((tr_core / "TranslationDictionary").glob("*.cs"))]
+        )
+        self.assertEqual(tr_dict.get("Crafting/Navigation"), "Seyir")
+        self.assertTrue(
+            tr_dict.get("Item/SeaChart_Parchment", "").startswith("Deniz Haritası@"),
+            f"Item/SeaChart_Parchment 'Deniz Haritası@' ile başlamalı: {tr_dict.get('Item/SeaChart_Parchment')}",
+        )
+
+        # Paddle vs Shovel ayrımı
+        paddle_name = tr_dict.get("Item/Paddle", "").split("@", 1)[0]
+        shovel_name = tr_dict.get("Item/Shovel", "").split("@", 1)[0]
+        self.assertEqual(paddle_name, "Sal küreği")
+        self.assertEqual(shovel_name, "Kürek")
+        self.assertNotEqual(paddle_name, shovel_name)
+
+        # SeaChart "Seyir" & "Deniz Haritası" kullanmalı, "Navigasyon" içermemeli
+        seachart_files = sorted(
+            p for p in (PROJECT_ROOT / "mods" / "SeaChart").glob("**/*.cs")
+            if "/obj/" not in p.as_posix() and "/bin/" not in p.as_posix()
+        )
+        seachart_combined = "\n".join(
+            _strip_cs_comments_preserving_literals(p.read_text(encoding="utf-8")) for p in seachart_files
+        )
+        self.assertIn("Seyir", seachart_combined)
+        self.assertIn("Deniz Haritası", seachart_combined)
+        self.assertNotIn("Navigasyon", seachart_combined)
+
+        # BarrelLootBoost: (Smelter)/(Receiver)/(Recycler) kalıntısı sıfır ve "Evre 2: Seyir ve Bakır"
+        barrel_files = sorted(
+            p for p in (PROJECT_ROOT / "mods" / "BarrelLootBoost").glob("**/*.cs")
+            if "/obj/" not in p.as_posix() and "/bin/" not in p.as_posix()
+        )
+        barrel_combined = "\n".join(
+            _strip_cs_comments_preserving_literals(p.read_text(encoding="utf-8")) for p in barrel_files
+        )
+        for leftover in ("(Smelter)", "(Receiver)", "(Recycler)"):
+            self.assertNotIn(leftover, barrel_combined, f"BarrelLootBoost içinde İngilizce kalıntı: {leftover}")
+        self.assertIn("Evre 2: Seyir ve Bakır", barrel_combined)
+
+    def test_barrel_loot_boost_and_raft_qol_attack_alert_strings_are_identical(self) -> None:
+        barrel_proto = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Core" / "GlobalSyncProtocol.cs").read_text(encoding="utf-8")
+        )
+        barrel_notifier = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Runtime" / "LootFeedbackNotifier.cs").read_text(encoding="utf-8")
+        )
+        qol_defense = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "RaftQoL" / "Patches" / "ArmoredBlockDefensePatches.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn('categoryTag: "SAL SAVUNMASI"', barrel_notifier)
+        self.assertIn('categoryTag: "SAL SAVUNMASI"', qol_defense)
+        for shared_chat in (
+            '"<color=#E6A85C>[Sal Savunması]</color> Zırhlı temele saldırı! ({armorTag} • Can: %{hpPct})"',
+            '"<color=#E07A68>[Sal Savunması]</color> Köpekbalığı sal temelini ısırıyor! (Can: %{hpPct})"',
+        ):
+            self.assertIn(shared_chat, barrel_proto)
+            self.assertIn(shared_chat, qol_defense)
+
+    def test_turkish_localization_v120_perf_contracts(self) -> None:
+        i2_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "TurkishLocalization" / "Runtime" / "I2IntegrationManager.cs").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertIn("ReferenceEquals", i2_src)
+        self.assertIn("_cachedRawLanguageRef", i2_src)
+        self.assertNotIn("LocalizationManager.CurrentLanguage", i2_src)
+
+        casing_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "TurkishLocalization" / "Core" / "TurkishTextCasing.cs").read_text(encoding="utf-8")
+        )
+        for fast_guard in (
+            "NeedsUpperTransform",
+            "NeedsLowerTransform",
+            "NeedsUpperFirstTransform",
+            "NeedsTitleTransform",
+        ):
+            self.assertIn(fast_guard, casing_src, f"TurkishTextCasing 0-alloc fast-path eksik: {fast_guard}")
+
+        font_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "TurkishLocalization" / "Runtime" / "FontFallbackManager.cs").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertIn("SwappedLegacyTextsById.TryGetValue", font_src)
+        self.assertIn("PreservedCounterTextIds", font_src)
+        self.assertIn("MaxTrackedLegacyTexts", font_src)
 
 
 if __name__ == "__main__":

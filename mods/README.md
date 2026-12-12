@@ -1,20 +1,20 @@
-# Mods Klasörü (`v3.5.0`)
+# Mods Klasörü (`v3.6.0`)
 
 Bu klasör, **Raft** (`Unity 2021.3.45f2 Mono`) için hem **Windows** hem **Linux (Steam Proton / Steam Deck)** üzerinde aynı `.dll` ikilileriyle çalışan **9 bağımsız BepInEx 5 + HarmonyX** modunu içerir.
 
-## Mevcut Modlar (`v3.5.0` Koleksiyonu)
+## Mevcut Modlar (`v3.6.0` Koleksiyonu)
 
 | Mod | Plugin GUID | Sürüm | Kısayol | Özet |
 | :--- | :--- | :---: | :---: | :--- |
-| **[TurkishLocalization](TurkishLocalization/README.md)** | `com.mo4tal.raft.turkish-localization` | `1.1.1` | `Insert` | Tüm `I2Languages` metin terimleri (**`1.838`** aktif girdi, `Story/*` altyazıları dâhil) ile %100 Türkçe çeviri, `BestFit minSize=12` başlık taşma önleme (`Basit toplama ağı`), sıfır `CreateDynamicFontFromOSFont` / çıkış temizliği ve `Cached*` ayar önbelleği (`0 B/frame`). |
-| **[CrewStatusHud](CrewStatusHud/README.md)** | `com.mo4tal.raft.crew-status-hud` | `1.1.0` | `F11` | `%30` kompakt barlar (`110×9` / `53×7`), `%10` büyütülmüş ortalı isim (`12.8pt`), perspektif mesafe ölçeği + `22m` bar kaybolması, sakin odak opaklığı (`~0.42`/`0.72`) ve sıfır sahte `BAYGIN` hatası. |
-| **[BarrelLootBoost](BarrelLootBoost/README.md)** | `com.mo4tal.raft.barrel-loot-boost` | `3.1.3` | `F8` | **%100 Saf ADD** varil loot, `PlayerCompass` tarzı kenarlıksız F8 rozeti (menüde gizli), vanilla mat ahşap `Tab` kartı + beyaz `_xpFillBar`, `Config.Bind` sonrası olay bağlantısı (0 NRE), izole uzak `LoreMask` ve `[RSG\|1\|...]` Host `RPCExclude` rölesi. |
-| **[MobHealthBar](MobHealthBar/README.md)** | `com.mo4tal.raft.mob-health-bar` | `1.1.3` | `F6` | Vanilla ahşap (`#6E4E2E`→`#5A3E22`) + terakota (`#B84A39`) / adaçayı (`#7FA35C`) kompakt yaratık can barları, `Dialogue_UI` / `SeaChart` modal gizleme, `PlayerCompass` Y-koridoru koruması ve `0 B/frame` takip. |
-| **[HarvestEverything](HarvestEverything/README.md)** | `com.mo4tal.raft.harvest-everything` | `1.1.0` | `F9` | Sınırlı `Landmark` taraması (`InspectBoundedHierarchyCategories`), Layer `15/27` (`Tree`/`Debris`), `Shovel.ChannelItem` basılı tutma onarımı, `PlayerCompass` vignette HUD hapı, 3+ röle ve sıfır `.rgd` mutasyonu. |
-| **[PlayerCompass](PlayerCompass/README.md)** | `com.mo4tal.raft.player-compass` | `1.1.4` | `F7` | Tüm HUD yenilemelerine tasarım ölçütü olan üst-orta SDF pusula şeridi; temiz `CrewEmergencyBridge` (sıfır sahte baygınlık), `SeaChart` modal / aktif `CraftingMenu` bastırması ve `0 B/frame`. |
-| **[SeaChart](SeaChart/README.md)** | `com.mo4tal.raft.sea-chart` | `1.3.0` | `F10`, `M` | `WorldGuid` co-op kilit kalıcılığı (`REQ`/`STATE`), `%100` senkron hız (`TELEM`), gerçek 3B yükseklik + 3D su yüzeyi + tam katman/LOD (`BakedBlocks`/`Tree`/`Debris`/`RaycastInteractable`), hareketsiz `<= 6 Hz` optimizasyonu ve 6 canlı katman anahtarı. |
-| **[RaftQoL](RaftQoL/README.md)** | `com.mo4tal.raft.raft-qol` | `1.3.2` | — | Raycaster'lı `Inventory_Player` üzerinde korunan Sırala (`[↓≡]`) butonu + başlık dikey hizası, vanilya ahşap fallback stil, `2x` zırh savunması (`BarrelLoot` kapalıyken de çalışan `[RSG\|1\|ATTACK\|...]` sohbet/gizleme) ve `+N` birleştirme. |
-| **[StackSizeBoost](StackSizeBoost/README.md)** | `com.mo4tal.raft.stack-size-boost` | `1.3.5` | — | İstiflenebilir eşyalar için güvenli yığın artışı (`20 → 50`, `2.5x`, tavan `250`), sıcak `#E6B86A` parşömen sohbet etiketi, `CachedEnabled` ve `ClearCacheOnQuit`. |
+| **[TurkishLocalization](TurkishLocalization/README.md)** | `com.mo4tal.raft.turkish-localization` | `1.2.0` | `Insert` | %100 `I2Languages` (`1.838` aktif girdi + `660` sesli not), 602 girdide `-6.243` krk. özlü "sen" üslubu, `Sal küreği`≠`Kürek`, `ReferenceEquals` I2 + `0 B` casing + `O(1)` font önbelleği (`BestFit minSize=12`, sıfır OS fontu). |
+| **[CrewStatusHud](CrewStatusHud/README.md)** | `com.mo4tal.raft.crew-status-hud` | `1.1.1` | `F11` | `%30` kompakt barlar (`110×9` / `53×7`), `%10` büyütülmüş ortalı isim (`12.8pt`), `IsSeaChartModalOpen` `0 B/kare` `Delegate.CreateDelegate`, perspektif mesafe ölçeği + `22m` bar kaybolması ve sıfır sahte `BAYGIN`. |
+| **[BarrelLootBoost](BarrelLootBoost/README.md)** | `com.mo4tal.raft.barrel-loot-boost` | `3.1.4` | `F8` | **%100 Saf ADD** varil loot, `Evre 2: Seyir ve Bakır`, sıfır `(Smelter)`/`(Receiver)`/`(Recycler)` kalıntısı, `RaftQoL` ile eşit `[RSG\|1\|ATTACK\|...]` (`SAL SAVUNMASI` / `[Sal Savunması]`), paylaşılan SDF ön ısıtma ve Host `RPCExclude` rölesi. |
+| **[MobHealthBar](MobHealthBar/README.md)** | `com.mo4tal.raft.mob-health-bar` | `1.1.4` | `F6` | Vanilla ahşap (`#6E4E2E`→`#5A3E22`) + terakota/adaçayı kompakt yaratık can barları, `TurkishLocalization v1.2.0` ile eşit yaratık adları (`Çığlıkçı`, `Beyaz Çığlıkçı`, `Balon Balığı`, `Deney Sıçanı`), `Dialogue_UI` / `SeaChart` uyumu ve `0 B/frame`. |
+| **[HarvestEverything](HarvestEverything/README.md)** | `com.mo4tal.raft.harvest-everything` | `1.1.1` | `F9` | Sınırlı `Landmark` taraması, Layer `15/27` (`Tree`/`Debris`), `Shovel.ChannelItem`, `Çevre Hasadı: Kapalı`, tek kelimelik kategori etiketleri, paylaşılan SDF ön ısıtma ve sıfır `.rgd` mutasyonu. |
+| **[PlayerCompass](PlayerCompass/README.md)** | `com.mo4tal.raft.player-compass` | `1.1.5` | `F7` | Üst-orta SDF pusula şeridi; `SeaChart` ile 15/15 eşit konum etiketi (`Enkaz Sal`, `Sahipsiz Tekne`, `Balboa Adası`, `Karavan Kasabası`, `Varuna Noktası`), `Oyuncu` yedek etiketi, temiz `CrewEmergencyBridge` ve `0 B/frame`. |
+| **[SeaChart](SeaChart/README.md)** | `com.mo4tal.raft.sea-chart` | `1.3.1` | `F10`, `M` | `Deniz Haritası` (`Seyir` sekmesi), `WorldGuid` co-op kilit kalıcılığı, `%100` senkron hız, 3B yükseklik + 3D su yüzeyi + tam katman/LOD, 15/15 eşit konum adları, taşmasız `Yarı-3D/Su/Detay/Izgara/Akıntı/Bilgi` ve sabit `Pusula ✓`/`Pusula —` düğmeleri. |
+| **[RaftQoL](RaftQoL/README.md)** | `com.mo4tal.raft.raft-qol` | `1.3.3` | — | Raycaster'lı `Inventory_Player` Sırala (`[↓≡]`) butonu, `2x` zırh savunması (`BarrelLootBoost` ile birebir eşit `SAL SAVUNMASI` / `[Sal Savunması]` & `AsciiText` tam sembol eşleme) ve `+N` birleştirme. |
+| **[StackSizeBoost](StackSizeBoost/README.md)** | `com.mo4tal.raft.stack-size-boost` | `1.3.6` | — | Güvenli yığın artışı (`20 → 50`, `2.5x`, tavan `250`), `yığın` / `Eldeki: Yok` terminolojisi, yerelleştirilmiş `DisplayName` önceliği, sıcak `#E6B86A` sohbet etiketi ve `ClearCacheOnQuit`. |
 
 ## Yeni Mod Oluşturma
 

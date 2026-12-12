@@ -144,10 +144,7 @@ public class TurkishCasingAndCatalogTests
         Assert.Contains("Varuna Noktası", varunaVoice);
 
         Assert.True(catalog.TryGetTranslation("Item/SeaChart_Parchment", out string seaChart));
-        Assert.True(
-            seaChart.StartsWith("Deniz Haritası@", StringComparison.Ordinal) ||
-            seaChart.StartsWith("Denizci Parşömen Haritası@", StringComparison.Ordinal),
-            $"Beklenen Deniz Haritası@ veya Denizci Parşömen Haritası@, bulunan: {seaChart}");
+        Assert.StartsWith("Deniz Haritası@", seaChart);
 
         Assert.True(catalog.TryGetTranslation("Story/Utopia/Captives", out string captivesNote));
         Assert.Contains("baş anahtarı", captivesNote);

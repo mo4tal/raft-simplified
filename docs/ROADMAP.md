@@ -4,53 +4,53 @@ Bu belge, **Raft Simplified** platformu üzerinde uygulanan mod koleksiyonunu ve
 
 ---
 
-## Uygulanan Modlar (`v3.5.0` Koleksiyonu — 9 Mod)
+## Uygulanan Modlar (`v3.6.0` Koleksiyonu — 9 Mod)
 
-### 1. Tam Türkçe Dil Desteği & Dinamik SDF Font Motoru — `TurkishLocalization` (`v1.1.1`) _(Uygulandı)_
-- **Durum:** Uygulandı; `157` C# xUnit testi + Python/I2Languages sözleşme testleriyle doğrulandı ([mods/TurkishLocalization](../mods/TurkishLocalization/README.md)).
-- **Gerçekleştirilen Davranış (`v1.1.1`):**
-  - **%100 `I2Languages` Kapsamı & `BestFit minSize=12`:** Tüm `Story/*` sesli not ve NPC diyalog altyazıları eklenerek aktif metin terimleri %100 Türkçeleştirildi; yükseltilen `BestFit` başlıklarında (`SelectedRecipeBox.recipeLabel` gibi) `ComputeAdjustedBestFitMinSize` ile minimum punto `12`'ye indirilerek taşma giderildi.
-  - **Sıfır OS Font & Temiz Kapanış:** `Font.CreateDynamicFontFromOSFont` yedeği tamamen kaldırıldı; yalnızca gömülü `Noto` fontu kullanılır, çıkışta dinamik TMP ve olay abonelikleri (`DetachEvents`) temizlenir.
+### 1. Tam Türkçe Dil Desteği & 0-Alloc SDF Font Motoru — `TurkishLocalization` (`v1.2.0`) _(Uygulandı)_
+- **Durum:** Uygulandı; `217` C# xUnit testi + Python/I2Languages sözleşme testleriyle doğrulandı ([mods/TurkishLocalization](../mods/TurkishLocalization/README.md)).
+- **Gerçekleştirilen Davranış (`v1.2.0`):**
+  - **Özlü Çeviri & Tek "Sen" Üslubu:** %100 `I2Languages` kapsamı (`1.838/1.838` aktif terim + `660/660` sesli not altyazısı) korunarak **602 girdide `-6.243` karakter / `-748` kelime** kısaltma yapıldı; `Item/Paddle` (`Sal küreği`) ≠ `Item/Shovel` (`Kürek`) çakışması giderildi; 38 taslak ve 23 tarif %100 birebir kilitlendi; `Crafting/Navigation` → `Seyir` ve `Item/SeaChart_Parchment` → `Deniz Haritası` olarak hizalandı.
+  - **Windows/Linux Sıcak Yol Optimizasyonları:** `I2IntegrationManager` `mCurrentLanguage` okumasına `ReferenceEquals` önbelleği, `TurkishTextCasing` içine 0 B hızlı dönüş korumaları (`NeedsUpper/Lower/UpperFirst/TitleTransform`) ve `FontFallbackManager` içine `O(1)` `SwappedLegacyTextsById` atlama + sınırlı `PreservedCounterTextIds` önbelleği eklendi.
 
-### 2. Co-op Ekip Baş Üstü Durum Barları — `CrewStatusHud` (`v1.1.0`) _(Uygulandı)_
+### 2. Co-op Ekip Baş Üstü Durum Barları — `CrewStatusHud` (`v1.1.1`) _(Uygulandı)_
 - **Durum:** Uygulandı; `73` C# xUnit testi + Python ikili/protokol testleriyle doğrulandı ([mods/CrewStatusHud](../mods/CrewStatusHud/README.md)).
-- **Gerçekleştirilen Davranış (`v1.1.0`):**
-  - Uzak `Stats.IsDead` ve yapışkan bayrak kaynaklı sahte `BAYGIN` hatası kökten giderildi (`Player.OnRespawnComplete`, dinamik `SteamId` bağlama, doğrudan `Message_IngameChat` + sınırlı `[RSC|1|REQ]` el sıkışması). Barlar `%30` küçültüldü (`110×9` / `53×7`), nick `%10` büyütülüp (`12.8pt`) barların tam üzerine ortalandı; perspektif mesafe ölçeği (`1.00 → 0.46`) + `22m` bar kaybolması (`30m` gizleme) ve sakin odak dışı opaklık (`~0.42` / `0.72`) eklendi.
+- **Gerçekleştirilen Davranış (`v1.1.1`):**
+  - `IsSeaChartModalOpen` reflection boxing çağrısı `Delegate.CreateDelegate` (`0 B/kare`) ile değiştirildi; boş oyuncu yedek etiketi `Oyuncu` ile birleştirildi. Sıfır sahte `BAYGIN` onarımı, `%30` kompakt barlar (`110×9` / `53×7`), `%10` ortalı isim (`12.8pt`), mesafe ölçeği (`22m` bar kaybolması) ve sakin odak opaklığı (`~0.42` / `0.72`) korunur.
 
-### 3. Saf ADD Varil Ganimeti, Sağ Üst Toast UI & Vanilla Arayüz — `BarrelLootBoost` (`v3.1.3`) _(Uygulandı)_
+### 3. Saf ADD Varil Ganimeti, Sağ Üst Toast UI & Vanilla Arayüz — `BarrelLootBoost` (`v3.1.4`) _(Uygulandı)_
 - **Durum:** Uygulandı; `94` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/BarrelLootBoost](../mods/BarrelLootBoost/README.md)).
-- **Gerçekleştirilen Davranış (`v3.1.3`):**
-  - `Bind` sonrası olay bağlantısı (`DetachEvents`), izole uzak `LoreMask` (yerel `SalvageXp` korunur), Host `RPCExclude` rölesi, `PlayerCompass` stili kenarlıksız `F8` rozeti (menüde gizli), vanilla mat ahşap kart/Toast paleti ve beyaz `_xpFillBar` sprite düzeltmesi.
+- **Gerçekleştirilen Davranış (`v3.1.4`):**
+  - İngilizce `(Smelter)`/`(Receiver)`/`(Recycler)` kalıntıları temizlenerek `TurkishLocalization v1.2.0` istasyon adlarıyla ve `Evre 2: Seyir ve Bakır` başlığıyla hizalandı; `[RSG|1|ATTACK|...]` saldırı bildirimleri `RaftQoL` ile birebir (`SAL SAVUNMASI` / `[Sal Savunması]`) eşitlendi; kısaltılmış XP çubuğu, birleşik `Sal`/`Ustalık`/`Konvoy` etiketleri ve paylaşılan SDF ön ısıtması eklendi.
 
-### 4. Kompakt Vanilla Ahşap × Terakota Yaratık Can Barı — `MobHealthBar` (`v1.1.3`) _(Uygulandı)_
+### 4. Kompakt Vanilla Ahşap × Terakota Yaratık Can Barı — `MobHealthBar` (`v1.1.4`) _(Uygulandı)_
 - **Durum:** Uygulandı; `62` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/MobHealthBar](../mods/MobHealthBar/README.md)).
-- **Gerçekleştirilen Davranış (`v1.1.3`):**
-  - Vanilla dalga odunu çerçeve (`#6E4E2E`→`#5A3E22`, `#3E2A17`), terakota (`#B84A39`) & adaçayı (`#7FA35C`) dolgular, `Dialogue_UI`/`SeaChart` gizleme, üst-orta `PlayerCompass` Y-koridoru hizası ve `0 B/frame` takip (`F6`).
-
-### 5. Hikâye ve Sal Güvenli Çevre Hasadı — `HarvestEverything` (`v1.1.0`) _(Uygulandı)_
-- **Durum:** Uygulandı; `95` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/HarvestEverything](../mods/HarvestEverything/README.md)).
-- **Gerçekleştirilen Davranış (`v1.1.0`):**
-  - Sınırlı `Landmark` taraması (`InspectBoundedHierarchyCategories`), Layer `15` (`Tree`) ve `27` (`Debris`) ışın maskesi, `Shovel.ChannelItem` yaması, genişletilmiş sahne/tag güvenlik kuralları ve `PlayerCompass` kenarlıksız vignette `F9` HUD hapı (`0 B/frame`).
-
-### 6. Üst HUD Pusulası & Harita Pinleri — `PlayerCompass` (`v1.1.4`) _(Uygulandı)_
-- **Durum:** Uygulandı; `40` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/PlayerCompass](../mods/PlayerCompass/README.md)).
 - **Gerçekleştirilen Davranış (`v1.1.4`):**
-  - Temiz `CrewEmergencyBridge` (`EvaluateVanillaRemotePlayerEmergency`: uzak bayat `stat_health <= 0` nedeniyle sahte `⚠` uyarısı engellendi), `ResolveSafeCompassLayout` ve `SeaChart` modal / aktif `CraftingMenu` bastırması (`F7`).
+  - `CreatureCatalog` yaratık adları `TurkishLocalization v1.2.0` ile birebir eşitlendi (`Çığlıkçı`, `Beyaz Çığlıkçı`, `Balon Balığı`, `Deney Sıçanı`); paylaşılan `RaftTurkishFallback_DynamicSDF` + vanilla ahşap/terakota stil ve `0 B/frame` takip (`F6`) korunur.
 
-### 7. Yarı-3D Dinamik Minimap, 3D Su Yüzeyi & Parşömen Deniz Haritası — `SeaChart` (`v1.3.0`) _(Uygulandı)_
+### 5. Hikâye ve Sal Güvenli Çevre Hasadı — `HarvestEverything` (`v1.1.1`) _(Uygulandı)_
+- **Durum:** Uygulandı; `95` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/HarvestEverything](../mods/HarvestEverything/README.md)).
+- **Gerçekleştirilen Davranış (`v1.1.1`):**
+  - `Çevre Hasadı: Kapalı` ve tek kelimelik kategori etiketleriyle HUD sadeleştirildi, paylaşılan SDF ön ısıtması eklendi; sınırlı `Landmark` taraması, Layer `15/27` (`Tree`/`Debris`), `Shovel.ChannelItem` ve `0 B/frame` takip korunur.
+
+### 6. Üst HUD Pusulası & Harita Pinleri — `PlayerCompass` (`v1.1.5`) _(Uygulandı)_
+- **Durum:** Uygulandı; `40` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/PlayerCompass](../mods/PlayerCompass/README.md)).
+- **Gerçekleştirilen Davranış (`v1.1.5`):**
+  - 15/15 radar ve konum etiketi `SeaChart v1.3.1` ile %100 eşitlendi (`Enkaz Sal`, `Sahipsiz Tekne`, `Balboa Adası`, `Karavan Kasabası`, `Varuna Noktası`, `Radar Sinyali`/`Radar Hedefi`); boş oyuncu yedeği `Oyuncu` olarak hizalandı.
+
+### 7. Yarı-3D Dinamik Minimap, 3D Su Yüzeyi & Deniz Haritası — `SeaChart` (`v1.3.1`) _(Uygulandı)_
 - **Durum:** Uygulandı; `38` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/SeaChart](../mods/SeaChart/README.md)).
-- **Gerçekleştirilen Davranış (`v1.3.0`):**
-  - `SaveAndLoad.WorldGuid` (`world_<guid>.chart`) kalıcı co-op kilit deposu + `SaveWorld`/`RestoreWorld` kancaları + `[RSM|1|REQ]`/`[RSM|1|STATE]` çift yönlü el sıkışması, `SeaChartTelemetryKinematics` + `[RSM|1|TELEM]` Host↔Client birebir hız/saat/çapa eşitliği, 3B `+ deltaY * cos(pitch)` yükseklik projeksiyonu + 3B ışın pin tıklaması, tam `BakedBlocks`/`Tree`/`Debris`/`RaycastInteractable`/`LocalPlayer` katman + `lodBias` onarımı, yalnızca `Camera.Render()` içinde etkinleşen 3D su yüzeyi düzlemi, `<= 6 Hz` boşta GPU tasarrufu ve `[M]` içi 6 canlı katman anahtarı.
+- **Gerçekleştirilen Davranış (`v1.3.1`):**
+  - Eşya ve pencere başlığı `Deniz Haritası`, üretim sekmesi `Seyir` (`Crafting/Navigation`), 15/15 konum adı `PlayerCompass` ile %100 eşitlendi; `[M]` yan panelinde taşmayan 99 px katman anahtarları (`Yarı-3D`, `Su`, `Detay`, `Izgara`, `Akıntı`, `Bilgi`), Türkçe ipuçları, sabit 70 px `Pusula ✓`/`Pusula —` düğmesi ve genişletilmiş SDF ön ısıtması eklendi. `WorldGuid` co-op kalıcılığı, 3D su yüzeyi ve `%100` senkron hız korunur.
 
-### 8. Bildirim Birleştirici, 2x Zırh Savunması & Envanter Sırala — `RaftQoL` (`v1.3.2`) _(Uygulandı)_
+### 8. Bildirim Birleştirici, 2x Zırh Savunması & Envanter Sırala — `RaftQoL` (`v1.3.3`) _(Uygulandı)_
 - **Durum:** Uygulandı; `21` C# xUnit testi (`InventoryHeaderLayoutMathTests` dâhil) + Python sözleşme testleriyle doğrulandı ([mods/RaftQoL](../mods/RaftQoL/README.md)).
-- **Gerçekleştirilen Davranış (`v1.3.2`):**
-  - Raycaster'sız `BrownBackground` alt `Canvas`'ı yerine `Inventory_Player` içinde korunan ve yerel sınır dönüşümüyle `"Envanter"` başlığına ortalanan tıklanabilir Sırala (`[↓≡]`) butonu, vanilla ahşap fallback stil ve `BarrelLoot` kapalıyken de çalışan `[RSG|1|ATTACK|...]` uyarısı.
+- **Gerçekleştirilen Davranış (`v1.3.3`):**
+  - `[RSG|1|ATTACK|...]` zırhlı temel saldırı uyarıları `BarrelLootBoost v3.1.4` ile %100 birleştirildi (`SAL SAVUNMASI` / `[Sal Savunması]`), `AsciiText` tam sembol eşlemesi eklendi; raycaster'lı `Inventory_Player` Sırala (`[↓≡]`) butonu ve `+N` birleştirme korunur.
 
-### 9. Güvenli Envanter & Sandık Yığın Limiti — `StackSizeBoost` (`v1.3.5`) _(Uygulandı)_
+### 9. Güvenli Envanter & Sandık Yığın Limiti — `StackSizeBoost` (`v1.3.6`) _(Uygulandı)_
 - **Durum:** Uygulandı; `44` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/StackSizeBoost](../mods/StackSizeBoost/README.md)).
-- **Gerçekleştirilen Davranış (`v1.3.5`):**
-  - Vanilla uyumlu sıcak `#E6B86A` sohbet etiketi, `CachedEnabled`/`CachedLogModifiedSummary` önbelleği ve `ClearCacheOnQuit` yaşam döngüsü temizliği.
+- **Gerçekleştirilen Davranış (`v1.3.6`):**
+  - Türkçe `yığın` / `Eldeki: Yok` terminolojisi, yerelleştirilmiş `DisplayName` önceliği ve `StackSizeEngine` tam sembol eşlemesi eklendi; `CachedEnabled`/`CachedLogModifiedSummary` ve `ClearCacheOnQuit` korunur.
 
 ---
 
