@@ -77,7 +77,7 @@ internal static class CrewEmergencyBridge
 
     public static string GetCachedEmergencyLabel(ulong steamId, string? baseName, bool supportsWarningGlyph)
     {
-        string safeName = string.IsNullOrWhiteSpace(baseName) ? "Arkadaş" : baseName!;
+        string safeName = string.IsNullOrWhiteSpace(baseName) ? "Oyuncu" : baseName!;
         for (int i = 0; i < _labelCacheCount; i++)
         {
             ref CachedEmergencyLabelSlot slot = ref LabelCache[i];

@@ -2,8 +2,8 @@
   <PropertyGroup>
     <AssemblyName>SeaChart</AssemblyName>
     <RootNamespace>RaftSimplified.SeaChart</RootNamespace>
-    <Version>1.3.0</Version>
-    <Description>Araştırma Masasından öğrenilip üretilebilen, entegre yarı-3D HUD minimap (F10) ve tam ekran etkileşimli denizci parşömen haritası (M); keşif sisi, pinler ve PlayerCompass entegrasyonu.</Description>
+    <Version>1.3.1</Version>
+    <Description>Araştırma Masasından öğrenilip üretilebilen, entegre yarı-3D mini harita (F10) ve tam ekran etkileşimli Deniz Haritası (M); keşif sisi, işaretler ve PlayerCompass entegrasyonu.</Description>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 

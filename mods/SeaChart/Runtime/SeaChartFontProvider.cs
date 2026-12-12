@@ -16,7 +16,7 @@ internal static class SeaChartFontProvider
     private const string SharedTurkishSdfAssetName = "RaftTurkishFallback_DynamicSDF";
     private const string PrewarmChars =
         " ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZabcçdefgğhıijklmnoöprsştuüvyz" +
-        "0123456789.,:;!?+-*/=()[]{}<>%#|'\"°•–—…";
+        "âîûÂÎÛ0123456789.,:;!?+-*/=()[]{}<>%#|'\"°±•→✓–—…";
 
     private static TMP_FontAsset? _fontAsset;
     private static TMP_FontAsset? _ownedDynamicFont;

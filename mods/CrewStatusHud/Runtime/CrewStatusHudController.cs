@@ -30,7 +30,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
     private static CrewStatusHudController? _instance;
 
     private static bool _seaChartChecked;
-    private static PropertyInfo? _seaChartModalOpenProp;
+    private static Func<bool>? _seaChartModalOpenFn;
 
     private readonly CrewWidgetSlotPool _slotPool = new(CrewStatusHudConfig.AbsoluteMaxPoolSize);
     private readonly CrewStatusWidget[] _widgets = new CrewStatusWidget[CrewStatusHudConfig.AbsoluteMaxPoolSize];
@@ -989,27 +989,25 @@ internal sealed class CrewStatusHudController : MonoBehaviour
             try
             {
                 Type? t = AccessTools.TypeByName("RaftSimplified.SeaChart.Runtime.SeaChartHudAndModalController");
-                _seaChartModalOpenProp = t?.GetProperty("IsMapModalOpen", BindingFlags.Public | BindingFlags.Static);
+                MethodInfo? getter = t?.GetProperty(
+                    "IsMapModalOpen",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+                    ?.GetGetMethod(nonPublic: true);
+                if (getter != null)
+                {
+                    _seaChartModalOpenFn = Delegate.CreateDelegate(
+                        typeof(Func<bool>),
+                        getter,
+                        throwOnBindFailure: false) as Func<bool>;
+                }
             }
             catch
             {
-                _seaChartModalOpenProp = null;
+                _seaChartModalOpenFn = null;
             }
         }
 
-        if (_seaChartModalOpenProp == null)
-        {
-            return false;
-        }
-
-        try
-        {
-            return _seaChartModalOpenProp.GetValue(null) is bool open && open;
-        }
-        catch
-        {
-            return false;
-        }
+        return _seaChartModalOpenFn != null && _seaChartModalOpenFn();
     }
 
     private static Network_Player? ResolveLocalPlayer()

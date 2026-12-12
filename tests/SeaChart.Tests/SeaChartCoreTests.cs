@@ -517,7 +517,7 @@ public sealed class SeaChartCoreTests
 
         Assert.Equal("⚠ Ahmet", SeaChartAtmosphereMath.FormatEmergencyPlayerLabel("Ahmet", supportsWarningGlyph: true));
         Assert.Equal("[!] Ahmet", SeaChartAtmosphereMath.FormatEmergencyPlayerLabel("Ahmet", supportsWarningGlyph: false));
-        Assert.Equal("⚠ Arkadaş", SeaChartAtmosphereMath.FormatEmergencyPlayerLabel("  ", supportsWarningGlyph: true));
+        Assert.Equal("⚠ Oyuncu", SeaChartAtmosphereMath.FormatEmergencyPlayerLabel("  ", supportsWarningGlyph: true));
 
         Assert.Equal("14:05 • Çapa • Alıcı 640m", SeaChartAtmosphereMath.FormatTelemetryText(true, 14, 5, true, -1, true, 640));
         Assert.Equal("06:30 • 2.4 m/s • Alıcı 1.4km", SeaChartAtmosphereMath.FormatTelemetryText(true, 6, 30, false, 24, true, 1400));

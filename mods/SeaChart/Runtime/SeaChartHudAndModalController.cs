@@ -36,6 +36,27 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
 
     private static readonly float[] MinimapRangePresets = { 90f, 200f, 420f };
     private static readonly float[] ClientHandshakeRetryDelays = { 0.4f, 1.8f, 4.5f, 9.0f };
+    private static readonly string[] LayerToggleNames = { "Yarı-3D", "Su", "Detay", "Izgara", "Akıntı", "Bilgi" };
+    private static readonly string[] LayerToggleOnTexts =
+    {
+        "Yarı-3D: Açık",
+        "Su: Açık",
+        "Detay: Açık",
+        "Izgara: Açık",
+        "Akıntı: Açık",
+        "Bilgi: Açık",
+    };
+    private static readonly string[] LayerToggleOffTexts =
+    {
+        "Yarı-3D: Kapalı",
+        "Su: Kapalı",
+        "Detay: Kapalı",
+        "Izgara: Kapalı",
+        "Akıntı: Kapalı",
+        "Bilgi: Kapalı",
+    };
+    private const string CompassPinOnText = "Pusula ✓";
+    private const string CompassPinOffText = "Pusula —";
 
     private sealed class MarkerDotSlot
     {
@@ -341,9 +362,9 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         {
             _unlockedToastShownThisWorld = true;
             SeaChartBridge.PushToast(
-                categoryTag: "DENİZCİ HARİTASI HAZIR",
-                title: "Parşömen Harita & Yarı-3D Minimap Açıldı",
-                body: "[M] tam ekran harita (pin + keşif sisi) • [F10] HUD minimap menzil/gizle",
+                categoryTag: "DENİZ HARİTASI HAZIR",
+                title: "Deniz Haritası Açıldı",
+                body: "[M] Deniz haritası • [F10] Mini harita",
                 accentHex: "#F2C66D",
                 iconKind: 4,
                 durationSeconds: 7.5f,
@@ -722,11 +743,11 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             if (!isUnlocked)
             {
                 string statusHint = state.RecipeLearned
-                    ? "Tarif öğrenildi! Envanter [Tab] -> Navigasyon sekmesinden üret (2 Yosun Yapışkanı, 1 Bakır Külçe, 2 Tüy, 4 Halat)."
-                    : "Önce Araştırma Masasında Yosun Yapışkanı, Bakır Külçe, Tüy ve Halat araştırarak tarifi aç.";
+                    ? "Tarif hazır! Üretim [Tab] → Seyir sekmesinden üret (2 Yosun Yapışkanı, 1 Bakır Külçe, 2 Tüy, 4 Halat)."
+                    : "Önce Araştırma Masasında Yosun Yapışkanı, Bakır Külçe, Tüy ve Halat araştır.";
                 SeaChartBridge.PushToast(
-                    categoryTag: "DENİZCİ HARİTASI KİLİTLİ",
-                    title: "Denizci Parşömen Haritası Henüz Üretilmedi",
+                    categoryTag: "DENİZ HARİTASI KİLİTLİ",
+                    title: "Deniz Haritası Üretilmedi",
                     body: statusHint,
                     accentHex: "#6BE3FF",
                     iconKind: 4,
@@ -1162,7 +1183,9 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                     SeaChartAtmosphereMath.EvaluateEmergencyPulseColor(now, isDowned, isCritical, out byte pr, out byte pg, out byte pb, out float pAlpha);
                     string? baseName = !string.IsNullOrEmpty(remote.visualName)
                         ? remote.visualName
-                        : (remote.characterSettings != null ? remote.characterSettings.Name : "Arkadaş");
+                        : (remote.characterSettings != null && !string.IsNullOrEmpty(remote.characterSettings.Name)
+                            ? remote.characterSettings.Name
+                            : "Oyuncu");
                     string emergencyLabel = CrewEmergencyBridge.GetCachedEmergencyLabel(
                         remote.steamID.Id,
                         baseName,
@@ -1740,8 +1763,8 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                 _renderedHintPitch = pitchBucket;
                 _renderedHintZoom = zoomBucket;
                 _modalYawPitchText.text = _modalSemi3DMode
-                    ? $"Sol Sürükle: Döndür ({_modal3DYaw:0}°) & Eğim ({_modal3DPitch:0}°) • Orta Sürükle: Gez • ±{_modalZoomMeters:0}m"
-                    : $"Sürükle: Gez • Tekerlek: Zoom (±{_modalZoomMeters:0}m) • Sol Tık: Pin • Sağ Tık: Sil";
+                    ? $"Sol Sürükle: Döndür ({_modal3DYaw:0}°) • Eğim ({_modal3DPitch:0}°) • Orta: Gez • ±{_modalZoomMeters:0}m"
+                    : $"Sürükle: Gez • Tekerlek: Yakınlaş (±{_modalZoomMeters:0}m) • Sol Tık: İşaret • Sağ Tık: Sil";
             }
         }
 
@@ -1909,7 +1932,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                 state.Coordinates.UnityToAbsolute(rPos.x, rPos.z, out double rAbsX, out double rAbsZ);
                 string baseName = !string.IsNullOrEmpty(remote.visualName)
                     ? remote.visualName
-                    : (remote.characterSettings != null && !string.IsNullOrEmpty(remote.characterSettings.Name) ? remote.characterSettings.Name : "Arkadaş");
+                    : (remote.characterSettings != null && !string.IsNullOrEmpty(remote.characterSettings.Name) ? remote.characterSettings.Name : "Oyuncu");
 
                 CrewEmergencyBridge.TryResolveRemotePlayerState(remote, out _, out bool isDowned, out bool isCritical);
                 float remoteDy = _modalSemi3DMode ? rPos.y : 0f;
@@ -1983,7 +2006,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             _modalRaftStatsText.text =
                 $"<b>Konum:</b> {AbsoluteSeaCoordinates.FormatNauticalCoordinate(playerAbsX, playerAbsZ)}\n" +
                 $"<b>Durum:</b> {anchorStr} • Blok: {blockCount}\n" +
-                $"<b>Keşif:</b> {state.Fog.RevealedCellCount} deniz sektörü • Pin: {pins.Count}/{state.Waypoints.MaxPins}";
+                $"<b>Keşif:</b> {state.Fog.RevealedCellCount} sektör • İşaret: {pins.Count}/{state.Waypoints.MaxPins}";
         }
     }
 
@@ -2176,7 +2199,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             row.Title.text = p.Label;
             double dist = AbsoluteSeaCoordinates.Distance2D(pAbsX, pAbsZ, p.AbsX, p.AbsZ);
             row.Distance.text = $"{dist:0}m";
-            row.CompassToggleText.text = p.ShowOnCompass ? "Pusula: Açık" : "Pusula: Kapalı";
+            row.CompassToggleText.text = p.ShowOnCompass ? CompassPinOnText : CompassPinOffText;
         }
 
         if (_pinListContentRect != null)
@@ -2524,7 +2547,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         TextMeshProUGUI titleTmp = CreateTmp("ChartTitle", _headerBarRect, 19f, FontStyles.Bold,
             new Color(0.24f, 0.14f, 0.07f, 1f), TextAlignmentOptions.MidlineLeft, useUnderlay: false);
         titleTmp.rectTransform.sizeDelta = new Vector2(220f, 36f);
-        titleTmp.text = "Denizci Parşömen Haritası & Seyir Defteri";
+        titleTmp.text = "Deniz Haritası";
         var titleLe = titleTmp.gameObject.AddComponent<LayoutElement>();
         titleLe.minWidth = 140f;
         titleLe.flexibleWidth = 1f;
@@ -2538,7 +2561,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                     SeaChartBridge.PushToast(
                         categoryTag: "YARI-3D KAPALI",
                         title: "Yarı-3D Kabartma Katmanı Kapalı",
-                        body: "Sağ paneldeki [3D] anahtarını açarak canlı yarı-3D görünümü etkinleştirebilirsin.",
+                        body: "Sağ paneldeki [Yarı-3D] anahtarını açarak canlı yarı-3D görünümü etkinleştirebilirsin.",
                         accentHex: "#E2B45A",
                         iconKind: 4,
                         durationSeconds: 3.8f,
@@ -2742,18 +2765,18 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
 
     private void BuildLayerToggleStrip(RectTransform sideRt)
     {
-        string[] labels = { "3D", "Su", "Detay", "Izgara", "Oklar", "Telemetri" };
-        const float btnW = 94f;
+        const float btnW = 99f;
         const float btnH = 24f;
-        const float gapX = 6f;
+        const float gapX = 4f;
         const float gapY = 4f;
+        const float startX = 10.5f;
 
         for (int i = 0; i < 6; i++)
         {
             int idx = i;
             int col = i % 3;
             int row = i / 3;
-            float x = 14f + (col * (btnW + gapX));
+            float x = startX + (col * (btnW + gapX));
             float y = -90f - (row * (btnH + gapY));
 
             Button btn = CreateUiButton(
@@ -2762,11 +2785,15 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                 new Vector2(0f, 1f),
                 new Vector2(x, y),
                 new Vector2(btnW, btnH),
-                labels[i],
+                LayerToggleNames[i],
                 out TextMeshProUGUI lbl,
                 () => ToggleLayerSetting(idx),
                 pivot: new Vector2(0f, 1f),
-                fontSize: 10.2f);
+                fontSize: 9.8f);
+
+            lbl.enableAutoSizing = true;
+            lbl.fontSizeMin = 8.2f;
+            lbl.fontSizeMax = 10.0f;
 
             _layerToggleBgs[i] = btn.targetGraphic as Image;
             _layerToggleLabels[i] = lbl;
@@ -2833,8 +2860,6 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             cfg.EnableWindAndDriftArrows,
             cfg.EnableTelemetryPill,
         };
-        string[] names = { "3D", "Su", "Detay", "Izgara", "Oklar", "Telemetri" };
-
         for (int i = 0; i < 6; i++)
         {
             bool on = states[i];
@@ -2847,7 +2872,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
 
             if (_layerToggleLabels[i] != null)
             {
-                _layerToggleLabels[i]!.text = on ? $"{names[i]}: Açık" : $"{names[i]}: Kapalı";
+                _layerToggleLabels[i]!.text = on ? LayerToggleOnTexts[i] : LayerToggleOffTexts[i];
                 _layerToggleLabels[i]!.color = on
                     ? new Color(1.00f, 0.98f, 0.90f, 1.0f)
                     : new Color(0.80f, 0.75f, 0.66f, 0.82f);
@@ -2863,7 +2888,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         hdr.rectTransform.anchorMax = new Vector2(1f, 1f);
         hdr.rectTransform.offsetMin = new Vector2(14f, -172f);
         hdr.rectTransform.offsetMax = new Vector2(-14f, -148f);
-        hdr.text = "Yeni Pin Ayarı (Haritaya Sol Tıkla)";
+        hdr.text = "Yeni İşaret (Sol Tıkla)";
 
         var inputBg = CreatePanel("PinNameBox", sideRt, ParchmentProceduralArt.WoodWellSprite,
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -176f), new Vector2(-28f, 30f), raycastTarget: true);
@@ -2884,7 +2909,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         if (_font != null) phText.font = _font;
         phText.fontSize = 12f;
         phText.color = new Color(0.84f, 0.77f, 0.64f, 0.70f);
-        phText.text = "Pin adı yaz (isteğe bağlı)...";
+        phText.text = "İşaret adı (isteğe bağlı)...";
         phText.raycastTarget = false;
 
         _pinNameInput = inputBg.AddComponent<TMP_InputField>();
@@ -3034,14 +3059,14 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             titleTmp.rectTransform.anchorMin = new Vector2(0f, 0f);
             titleTmp.rectTransform.anchorMax = new Vector2(1f, 1f);
             titleTmp.rectTransform.offsetMin = new Vector2(26f, 0f);
-            titleTmp.rectTransform.offsetMax = new Vector2(-144f, 0f);
+            titleTmp.rectTransform.offsetMax = new Vector2(-156f, 0f);
 
             TextMeshProUGUI distTmp = CreateTmp("PinDist", rowGo.transform, 10.6f, FontStyles.Normal,
                 new Color(0.88f, 0.84f, 0.72f, 0.95f), TextAlignmentOptions.MidlineRight, useUnderlay: true);
             distTmp.rectTransform.anchorMin = new Vector2(1f, 0f);
             distTmp.rectTransform.anchorMax = new Vector2(1f, 1f);
-            distTmp.rectTransform.offsetMin = new Vector2(-142f, 0f);
-            distTmp.rectTransform.offsetMax = new Vector2(-96f, 0f);
+            distTmp.rectTransform.offsetMin = new Vector2(-154f, 0f);
+            distTmp.rectTransform.offsetMax = new Vector2(-108f, 0f);
 
             int capturedIdx = i;
             Button focusBtn = rowGo.AddComponent<Button>();
@@ -3062,8 +3087,8 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                 }
             });
 
-            Button compBtn = CreateUiButton("CompassBtn", rowGo.transform, new Vector2(1f, 0.5f), new Vector2(-34f, 0f), new Vector2(60f, 22f),
-                "Pusula", out TextMeshProUGUI compLbl, () =>
+            Button compBtn = CreateUiButton("CompassBtn", rowGo.transform, new Vector2(1f, 0.5f), new Vector2(-34f, 0f), new Vector2(70f, 22f),
+                CompassPinOnText, out TextMeshProUGUI compLbl, () =>
                 {
                     int pinId = _pinRows[capturedIdx].BoundPinId;
                     if (pinId > 0)
@@ -3073,7 +3098,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                         SeaChartWorldStore.SaveCurrentWorld();
                         SeaChartBridge.SyncAllPinsToCompass(SeaChartWorldStore.ActiveState);
                     }
-                }, pivot: new Vector2(1f, 0.5f), fontSize: 9.2f);
+                }, pivot: new Vector2(1f, 0.5f), fontSize: 9.4f);
 
             Button delBtn = CreateUiButton("DelBtn", rowGo.transform, new Vector2(1f, 0.5f), new Vector2(-6f, 0f), new Vector2(24f, 22f),
                 "X", out _, () =>
@@ -3472,21 +3497,22 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
     {
         return (int)type switch
         {
+            0 => "Radar Sinyali",
             1 => "Küçük Ada",
             2 => "Büyük Ada",
             3 => "Kaptan Adası",
             4 => "Radyo Kulesi",
-            5 => "Terk Sal",
-            6 => "Tekne",
+            5 => "Enkaz Sal",
+            6 => "Sahipsiz Tekne",
             7 => "Radar Hedefi",
             8 => "Vasagatan",
-            9 => "Balboa",
-            10 => "Karavan Adası",
+            9 => "Balboa Adası",
+            10 => "Karavan Kasabası",
             11 => "Tangaroa",
             12 => "Varuna Noktası",
             13 => "Temperance",
             14 => "Utopia",
-            _ => "Ada",
+            _ => "Radar Sinyali",
         };
     }
 

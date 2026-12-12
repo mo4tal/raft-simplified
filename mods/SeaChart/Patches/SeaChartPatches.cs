@@ -216,8 +216,8 @@ internal static class SeaChartPatches
 
                 SeaChartBridge.PushToast(
                     categoryTag: "TARİF ÖĞRENİLDİ",
-                    title: "Denizci Parşömen Haritası Açıldı",
-                    body: "Artık Envanter [Tab] -> Navigasyon sekmesinden haritanı üretebilirsin!",
+                    title: "Deniz Haritası Tarifi Açıldı",
+                    body: "Üretim [Tab] → Seyir sekmesinden haritanı üretebilirsin!",
                     accentHex: "#E2B45A",
                     iconKind: 4,
                     durationSeconds: 6.2f,
@@ -325,9 +325,9 @@ internal static class SeaChartPatches
             {
                 ComponentManager<SoundManager>.Value?.PlayUI_Click();
                 SeaChartBridge.PushToast(
-                    categoryTag: "DENİZCİ HARİTASI HAZIR",
-                    title: "Parşömen Harita Zaten Üretildi",
-                    body: "Denizci Parşömen Haritası zaten üretildi ve kullanıma açık! [M] ile haritayı açabilirsin.",
+                    categoryTag: "DENİZ HARİTASI HAZIR",
+                    title: "Deniz Haritası Zaten Üretildi",
+                    body: "Deniz Haritası kullanıma açık! [M] Deniz haritası • [F10] Mini harita",
                     accentHex: "#E2B45A",
                     iconKind: 4,
                     durationSeconds: 5.0f,

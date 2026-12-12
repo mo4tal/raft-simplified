@@ -9,7 +9,7 @@ namespace RaftSimplified.SeaChart.Runtime;
 
 /// <summary>
 /// Oyunun yerleşik <c>Compass</c> öğesini şablon alarak sıfır null alt bileşen garantisiyle
-/// Araştırma Masası ve Üretim Menüsüne (Navigation) "Denizci Parşömen Haritası" tarifini ekler,
+/// Araştırma Masası ve Üretim Menüsüne (Seyir) "Deniz Haritası" tarifini ekler,
 /// mevcut kayıtlardaki araştırılmış malzemelerle yeşil onay kutularını (<see cref="BingoMenuItem"/>)
 /// birebir senkronize tutar.
 /// <para>
@@ -571,8 +571,8 @@ internal static class SeaChartRecipeRegistrar
 
     private static void ApplyLocalizedItemText(Item_Base item)
     {
-        string defaultName = "Sea Chart Parchment";
-        string defaultDesc = "Unlocks the Semi-3D HUD Minimap (F10) and Interactive World Sea Chart (M) with persistent compass pins.";
+        string defaultName = "Sea Chart";
+        string defaultDesc = "Unlocks the Semi-3D HUD Minimap (F10) and full-screen Sea Chart (M).";
 
         string? rawLang = null;
         try
@@ -609,8 +609,8 @@ internal static class SeaChartRecipeRegistrar
                          string.Equals(rawLang, "Türkçe", StringComparison.OrdinalIgnoreCase);
         if (isTurkish)
         {
-            item.settings_Inventory.DisplayName = "Denizci Parşömen Haritası";
-            item.settings_Inventory.Description = "Yarı-3D mini harita (F10) ve tam ekran keşif haritası (M) açar; kalıcı pinlerle pusulana yön verir.";
+            item.settings_Inventory.DisplayName = "Deniz Haritası";
+            item.settings_Inventory.Description = "Yarı-3D mini haritayı (F10) ve tam ekran deniz haritasını (M) açar.";
         }
         else
         {
