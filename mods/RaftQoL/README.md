@@ -1,7 +1,7 @@
-# 🛡️ `RaftQoL` (`v1.1.0`) — Bildirim Birleştirici, 2x Zırh Savunması & Oyuncu Envanteri Sıralama
+# 🛡️ `RaftQoL` (`v1.1.1`) — Bildirim Birleştirici, 2x Zırh Savunması & Oyuncu Envanteri Sıralama
 
 Plugin GUID: `com.mo4tal.raft.raft-qol`  
-Sürüm: `1.1.0`  
+Sürüm: `1.1.1`  
 Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
 **RaftQoL**, Raft'ın vanilla görsel dilini ve kayıt dosyası (`.rgd`) uyumluluğunu hiç bozmadan üç temel oynanış iyileştirmesi sunar:

@@ -1,4 +1,5 @@
 using System;
+using HarmonyLib;
 using I2.Loc;
 using RaftSimplified.MobHealthBar.Configuration;
 using RaftSimplified.MobHealthBar.Core;
@@ -27,6 +28,12 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
     }
 
     private static MobHealthBarHudController? _instance;
+
+    private static readonly AccessTools.FieldRef<object, string?> CurrentLanguageFieldRef =
+        AccessTools.FieldRefAccess<string?>(typeof(LocalizationManager), "mCurrentLanguage");
+
+    private static readonly AccessTools.FieldRef<object, string?> CurrentLanguageCodeFieldRef =
+        AccessTools.FieldRefAccess<string?>(typeof(LocalizationManager), "mLanguageCode");
 
     private readonly WidgetSlotPool _slotPool = new(MobHealthBarConfig.AbsoluteMaxPoolSize);
     private readonly MobHealthBarWidget[] _widgets = new MobHealthBarWidget[MobHealthBarConfig.AbsoluteMaxPoolSize];
@@ -87,7 +94,14 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
     {
         gameObject.hideFlags |= HideFlags.HideAndDontSave;
         SceneManager.sceneUnloaded += OnSceneUnloaded;
-        BuildCanvasAndWidgetPool();
+        try
+        {
+            BuildCanvasAndWidgetPool();
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogWarning($"MobHealthBarHudController baslangic kurulumu atlandi: {ex.Message}");
+        }
     }
 
     private void OnDestroy()
@@ -746,13 +760,13 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
         if (now >= _nextLanguageCheckTime)
         {
             _nextLanguageCheckTime = now + 2.0f;
-            string? lang = LocalizationManager.CurrentLanguage;
-            string? code = LocalizationManager.CurrentLanguageCode;
+            string? lang = CurrentLanguageFieldRef(null!);
+            string? code = CurrentLanguageCodeFieldRef(null!);
 
             bool isTurkish =
-                (!string.IsNullOrEmpty(code) && code.StartsWith("tr", StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrEmpty(code) && code!.StartsWith("tr", StringComparison.OrdinalIgnoreCase)) ||
                 (!string.IsNullOrEmpty(lang) &&
-                 (lang.IndexOf("Turk", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 (lang!.IndexOf("Turk", StringComparison.OrdinalIgnoreCase) >= 0 ||
                   lang.IndexOf("Türk", StringComparison.OrdinalIgnoreCase) >= 0));
 
             _cachedEffectiveGameLanguage = isTurkish ? MobLanguageMode.Turkish : MobLanguageMode.English;

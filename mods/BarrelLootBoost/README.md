@@ -1,10 +1,10 @@
-# BarrelLootBoost (`v3.0.0`)
+# BarrelLootBoost (`v3.0.1`)
 
 **GUID:** `com.mo4tal.raft.barrel-loot-boost`  
-**Sürüm:** `3.0.0`  
+**Sürüm:** `3.0.1`  
 **Hedef:** Raft (`netstandard2.1`, BepInEx 5 + HarmonyX + TextMeshPro SDF)
 
-## Öne Çıkan Özellikler (`v3.0.0`)
+## Öne Çıkan Özellikler (`v3.0.1`)
 
 Denizdeki tüm yüzen variller (`Pickup_Floating_Barrel`), yüzen kasalar (`Pickup_Floating_Box`) ve ada/kule/sal kasaları (`LandmarkCrate*`) toplandığında **elle toplama**, **basılı tutma (`PickupChanneling`)**, **kanca (`Hook`)** ve **toplama ağı (`ItemCollector`)** yollarının tamamında **%100 Saf ADD (Üstüne Ekleme)** mantığıyla çalışır.
 

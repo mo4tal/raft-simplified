@@ -9,11 +9,12 @@ using UnityEngine;
 namespace RaftSimplified.MobHealthBar;
 
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+[BepInDependency("com.mo4tal.raft.turkish-localization", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.mob-health-bar";
     public const string PluginName = "MobHealthBar";
-    public const string PluginVersion = "1.0.0";
+    public const string PluginVersion = "1.0.1";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static MobHealthBarConfig Settings { get; private set; } = null!;

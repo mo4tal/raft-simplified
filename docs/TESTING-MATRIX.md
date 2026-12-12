@@ -1,25 +1,25 @@
 # Test ve Doğrulama Matrisi (`TESTING-MATRIX.md`)
 
-Bu belge, **Raft Simplified (`v3.0.0`)** platformunun **393 otomatik testten** oluşan doğrulama mimarisini, çakışmasız kısayol matrisini, oyun içi arayüz/komut referansını ve doğrulama sınırlarını tanımlar.
+Bu belge, **Raft Simplified (`v3.0.1`)** platformunun **405 otomatik testten** oluşan doğrulama mimarisini, çakışmasız kısayol matrisini, oyun içi arayüz/komut referansını ve doğrulama sınırlarını tanımlar.
 
 ---
 
-## 1. Otomatik Test Katmanları (`393` Otomatik Test)
+## 1. Otomatik Test Katmanları (`405` Otomatik Test)
 
 Hem yerel geliştirme ortamında (`make test`) hem de GitHub Actions CI (`ubuntu-latest` + `windows-latest`) üzerinde çalışan doğrulama katmanları:
 
 | Katman | Komut | Test Sayısı | Kapsam |
 | :--- | :--- | :---: | :--- |
-| **Python Platform, Paket & İkili Sözleşme Testleri** | `make test-py` | **`39`** | 7 modun kimlik/GUID/sürüm/xUnit eşliği, çakışmasız kısayol sözleşmesi (`pack-windows.py` ve C# `ConfigEntry` çapraz denetimi), bağımlılık/ara çıktı sızdırmayan DLL keşfi, `Full` + `ModOnly` ZIP ve `SHA256SUMS.txt` bütünlüğü, Linux `install-linux.sh` uçtan uca kurulum/kaldırma, `BepInEx.cfg` cerrahi sertleştirme, ASCII ağ protokolü + Türkçe sohbet geri dönüşü ve yerel `Assembly-CSharp.dll` hedef sınıf/metod sözleşmesi. |
+| **Python Platform, Paket & İkili Sözleşme Testleri** | `make test-py` | **`40`** | 7 modun kimlik/GUID/sürüm/xUnit eşliği, `SoftDependency` yükleme sırası ve SDF font yüzü (`Noto` / `RaftTurkishFallback_DynamicSDF`) güvenlik sözleşmesi, çakışmasız kısayol sözleşmesi (`pack-windows.py` ve C# `ConfigEntry` çapraz denetimi), bağımlılık/ara çıktı sızdırmayan DLL keşfi, `Full` + `ModOnly` ZIP ve `SHA256SUMS.txt` bütünlüğü, Linux `install-linux.sh` uçtan uca kurulum/kaldırma, `BepInEx.cfg` cerrahi sertleştirme, ASCII ağ protokolü + Türkçe sohbet geri dönüşü ve yerel `Assembly-CSharp.dll` hedef sınıf/metod sözleşmesi. |
 | **`BarrelLootBoost.Tests`** | `dotnet test` | **`81`** | Saf ADD ganimet garantisi (`5 + 5 = 10`), 4 katmanlı olasılık + Soft Pity yakınsaması, 15 seviye/evre kapısı, 15 bölüm sıralı Türkçe Konvoy seyir defteri, `BarrelUiFormatter` ve ASCII `[RSG|1|...]` tel protokolü. |
 | **`HarvestEverything.Tests`** | `dotnet test` | **`93`** | `HarvestSafetyClassifier` koruma matrisi (sal, bloklar, makineler, oyuncular, yaratıklar, `Terrain`, 38+ hikâye/görev/bulmaca ailesi, `tr-TR` büyük/küçük harf güvenliği), hacim tabanlı `2..8` vuruş ölçekleme, kayıpsız yığın-parçalı (`SplitIntoStackChunks`) verim dağıtımı, FIFO oturum izleyici ve `[RSH|1|BREAK|...]` protokolü. |
 | **`MobHealthBar.Tests`** | `dotnet test` | **`60`** | `AI_NetworkBehaviourType` (`0..47`) Türkçe yaratık kataloğu ve hariç tutulan sürü/dekor tipleri, `DamageChipState` tutunma ve yumuşak kayma matematiği, görüş konisi/mesafe/evcil hayvan görünürlük değerlendiricisi, `ScreenOverlapSolver` dikey ayrıştırma ve sabit boyutlu `WidgetSlotPool`. |
 | **`PlayerCompass.Tests`** | `dotnet test` | **`30`** | `+Z = 0°` kerteriz ve açı farkı matematiği, Hermite smoothstep kenar sönümlemesi, `"0".."359"` ve `"0m".."9.9km"` önbellekli metin tabloları, `20 m / 16 m` çift eşikli Sal histerezisi ve 3 satırlı çakışma önleyici işaretleyici yerleşim çözücüsü. |
 | **`RaftQoL.Tests`** | `dotnet test` | **`17`** | `+N` bildirim birleştirme durumu, kesirli hasar biriktirici ile `2.0x` zırhlı zeminin `5` hasarlık ısırıklarda tam `40` ısırığa dayanması ve `200` rastgele envanter üzerinde sıfır eşya/dayanıklılık kaybı fuzz testi. |
 | **`StackSizeBoost.Tests`** | `dotnet test` | **`44`** | `2.5x` çarpan + 5'in katına yuvarlama + tavan `250`, alet/ekipman/plan koruma kuralları, eşya bazlı geçersiz kılma ayrıştırıcısı ve Türkçe Unicode / ASCII görüntü biçimlendiricisi. |
-| **`TurkishLocalization.Tests`** | `dotnet test` | **`29`** | `1.179` `I2.Loc` terim kataloğu bütünlüğü (`%100` `@` ayracı ve `{[ItemX]}` yer tutucu eşliği), global kültürü değiştirmeyen `TurkishTextCasing` (`i → İ`, `ı → I`, RichText ve yer tutucu koruma) ve `.tsv` / `.json` kullanıcı çeviri geçersiz kılma serileştiricisi. |
+| **`TurkishLocalization.Tests`** | `dotnet test` | **`40`** | `1.179` `I2.Loc` terim kataloğu bütünlüğü (`%100` `@` ayracı ve `{[ItemX]}` yer tutucu eşliği), `LocalizationLifecycleGuard` ile `null` dil başlangıç durumunda sıfır `UpdateSources` özyinelemesi (`StackOverflowException` önleme), global kültürü değiştirmeyen `TurkishTextCasing` (`i → İ`, `ı → I`, RichText ve yer tutucu koruma) ve `.tsv` / `.json` kullanıcı çeviri geçersiz kılma serileştiricisi. |
 | **Shell & PowerShell Doğrulaması** | `bash -n` + Windows CI AST/duman testi | **CI** | `scripts/setup-toolchain.sh` ve `scripts/install-linux.sh` sözdizimi; Windows runner üzerinde UTF-8 BOM + PowerShell Parser AST kontrolü ve 7 DLL ile `KUR-WINDOWS.bat` / `KALDIR-WINDOWS.bat` gerçek kurulum/kaldırma testi. |
-| **Toplam Otomatik Birim Testi** | `make test` | **`393`** | **`39` Python + `354` C# xUnit (`0` uyarı, `0` hata)** |
+| **Toplam Otomatik Birim Testi** | `make test` | **`405`** | **`40` Python + `365` C# xUnit (`0` uyarı, `0` hata)** |
 
 ---
 
@@ -59,8 +59,8 @@ make doctor
 make clean && make build
 make test
 bash -n scripts/setup-toolchain.sh scripts/install-linux.sh
-make pack-release VERSION=3.0.0
+make pack-release VERSION=3.0.1
 ```
 
-- **Otomatik Olarak Doğrulananlar:** 7 modun `Release` derlemesi (`0` uyarı / `0` hata), `393` birim ve ikili sözleşme testi, yerel `Assembly-CSharp.dll` hedef sınıf/alan/metod imzaları, yerel `BepInEx/plugins/RaftSimplified/` dağıtımı ve Windows/Linux `Full` + `ModOnly` ZIP paketlerinin `SHA256SUMS` bütünlüğü.
+- **Otomatik Olarak Doğrulananlar:** 7 modun `Release` derlemesi (`0` uyarı / `0` hata), `405` birim ve ikili sözleşme testi, yerel `Assembly-CSharp.dll` hedef sınıf/alan/metod imzaları, yerel `BepInEx/plugins/RaftSimplified/` dağıtımı ve Windows/Linux `Full` + `ModOnly` ZIP paketlerinin `SHA256SUMS` bütünlüğü.
 - **Canlı Oyun Oturumu Gerektirenler:** Grafiksel HUD yerleşiminin farklı ekran oranlarında görsel incelemesi, Steam P2P üzerinden çok oyunculu canlı oturum testi ve oyun başlatıldığında üretilen çalışma zamanı `BepInEx/LogOutput.log` çıktısı yalnızca etkileşimli Raft oturumu açıldığında gözlemlenir.

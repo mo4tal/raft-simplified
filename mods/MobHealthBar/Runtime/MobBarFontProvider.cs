@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using I2.Loc;
 using TMPro;
 using UnityEngine;
 using UnityEngine.TextCore.LowLevel;
@@ -10,31 +11,18 @@ namespace RaftSimplified.MobHealthBar.Runtime;
 /// Windows ve Linux/Proton üzerinde Türkçe karakterleri (<c>ç, ğ, ı, İ, ö, ş, ü, Ç, Ğ, Ö, Ş, Ü</c>)
 /// ve küçük puntolu metinleri bulanıklık olmadan jilet keskinliğinde çizen dinamik SDF
 /// <see cref="TMP_FontAsset"/> sağlayıcısı.
-/// Raft'ın tamamı büyük harfli, küçük boyutta dağılan başlık fontunu ASLA kullanmaz.
 /// </summary>
 internal static class MobBarFontProvider
 {
+    private const string SharedTurkishSdfAssetName = "RaftTurkishFallback_DynamicSDF";
+    private const string RequiredTurkishGlyphs = "çÇğĞıİöÖşŞüÜ";
+
     private const string PrewarmGlyphSet =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 /%+-().,:'\"!?" +
         "çğıİöşüÇĞÖŞÜ";
 
-    private static readonly string[] PreferredSansFonts =
-    {
-        "Segoe UI",
-        "Segoe UI Semibold",
-        "Noto Sans",
-        "Liberation Sans",
-        "DejaVu Sans",
-        "Arial",
-        "Calibri",
-        "Ubuntu",
-        "Cantarell",
-        "Tahoma",
-        "FreeSans",
-    };
-
     private static TMP_FontAsset? _primaryFontAsset;
-    private static Font? _underlyingFont;
+    private static bool _isEnsuringI2Sources;
 
     public static TMP_FontAsset? GetOrCreateCrispFont()
     {
@@ -43,95 +31,87 @@ internal static class MobBarFontProvider
             return _primaryFontAsset;
         }
 
-        _underlyingFont = ResolveCleanSystemOrBuiltinFont();
-        if (_underlyingFont == null)
+        // Oncelik 1: TurkishLocalization tarafindan olusturulan RaftTurkishFallback_DynamicSDF varsa dogrudan paylas
+        TMP_FontAsset? sharedFallback = TryFindSharedTurkishTmpFallback();
+        if (sharedFallback != null)
         {
-            return TMP_Settings.defaultFontAsset;
+            sharedFallback.TryAddCharacters(PrewarmGlyphSet, out _);
+            _primaryFontAsset = sharedFallback;
+            return _primaryFontAsset;
         }
 
-        try
+        // Oncelik 2: Raft'in gomulu font verisi ("Include Font Data") tasiyan Noto/Roboto TTF fontundan SDF uret.
+        // ASLA Font.CreateDynamicFontFromOSFont(...) veya builtin Arial.ttf uzerinde CreateFontAsset cagrilmaz!
+        Font? bundledSource = TryFindBundledRaftDynamicFont();
+        if (bundledSource != null)
         {
-            _primaryFontAsset = TMP_FontAsset.CreateFontAsset(
-                _underlyingFont,
-                samplingPointSize: 44,
-                atlasPadding: 5,
-                renderMode: GlyphRenderMode.SDFAA,
-                atlasWidth: 1024,
-                atlasHeight: 1024,
-                atlasPopulationMode: AtlasPopulationMode.Dynamic,
-                enableMultiAtlasSupport: true);
+            try
+            {
+                TMP_FontAsset? created = TMP_FontAsset.CreateFontAsset(
+                    bundledSource,
+                    samplingPointSize: 44,
+                    atlasPadding: 5,
+                    renderMode: GlyphRenderMode.SDFAA,
+                    atlasWidth: 1024,
+                    atlasHeight: 1024,
+                    atlasPopulationMode: AtlasPopulationMode.Dynamic,
+                    enableMultiAtlasSupport: true);
+
+                if (created != null)
+                {
+                    created.name = "MobHealthBar_CrispTurkishSDF";
+                    created.atlasPopulationMode = AtlasPopulationMode.Dynamic;
+                    ProtectTmpFontAsset(created);
+                    created.TryAddCharacters(PrewarmGlyphSet, out _);
+                    _primaryFontAsset = created;
+                    return _primaryFontAsset;
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log?.LogDebug($"MobHealthBar SDF font olusturma uyarisi: {ex.Message}");
+            }
         }
-        catch (Exception)
-        {
-            _primaryFontAsset = TMP_FontAsset.CreateFontAsset(_underlyingFont);
-        }
 
-        if (_primaryFontAsset == null)
-        {
-            return TMP_Settings.defaultFontAsset;
-        }
-
-        _primaryFontAsset.name = "MobHealthBar_CrispTurkishSDF";
-        _primaryFontAsset.atlasPopulationMode = AtlasPopulationMode.Dynamic;
-        ProtectTmpFontAsset(_primaryFontAsset);
-
-        // İlk çatışma karesinde glif rasterizasyon takılması olmaması için Türkçe karakter setini önceden ısıt
-        _primaryFontAsset.TryAddCharacters(PrewarmGlyphSet, out _);
-
+        // Oncelik 3: Raft'in paketli TMP_FontAsset varligi (NotoSans-ExtraCondensedSemiBold SDF / calibrib SDF 2 / default)
+        _primaryFontAsset = TryFindBundledRaftTmpFontAsset();
         return _primaryFontAsset;
     }
 
-    private static Font? ResolveCleanSystemOrBuiltinFont()
+    private static TMP_FontAsset? TryFindSharedTurkishTmpFallback()
     {
         try
         {
-            string[] installed = Font.GetOSInstalledFontNames();
-            if (installed != null && installed.Length > 0)
+            List<TMP_FontAsset>? globalFallbacks = TMP_Settings.fallbackFontAssets;
+            if (globalFallbacks != null)
             {
-                var matchedCandidates = new List<string>(6);
-                for (int p = 0; p < PreferredSansFonts.Length; p++)
+                for (int i = 0; i < globalFallbacks.Count; i++)
                 {
-                    string wanted = PreferredSansFonts[p];
-                    for (int i = 0; i < installed.Length; i++)
+                    TMP_FontAsset candidate = globalFallbacks[i];
+                    if (candidate != null &&
+                        string.Equals(candidate.name, SharedTurkishSdfAssetName, StringComparison.Ordinal))
                     {
-                        if (string.Equals(installed[i], wanted, StringComparison.OrdinalIgnoreCase))
-                        {
-                            matchedCandidates.Add(installed[i]);
-                            break;
-                        }
-                    }
-                }
-
-                if (matchedCandidates.Count > 0)
-                {
-                    Font osFont = Font.CreateDynamicFontFromOSFont(matchedCandidates.ToArray(), 24);
-                    if (osFont != null)
-                    {
-                        osFont.name = "MobHealthBar_DynamicOSFont";
-                        osFont.hideFlags |= HideFlags.HideAndDontSave;
-                        return osFont;
+                        return candidate;
                     }
                 }
             }
         }
-        catch (Exception ex)
+        catch
         {
-            Plugin.Log?.LogDebug($"Sistem font taramasi atlandi, yerlesik Arial.ttf kullanilacak: {ex.Message}");
-        }
-
-        Font? builtin = Resources.GetBuiltinResource<Font>("Arial.ttf");
-        if (builtin != null)
-        {
-            return builtin;
+            // Resources taramasina gec
         }
 
         try
         {
-            Font fallbackOs = Font.CreateDynamicFontFromOSFont(PreferredSansFonts, 24);
-            if (fallbackOs != null)
+            TMP_FontAsset[] loadedTmp = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
+            for (int i = 0; i < loadedTmp.Length; i++)
             {
-                fallbackOs.hideFlags |= HideFlags.HideAndDontSave;
-                return fallbackOs;
+                TMP_FontAsset candidate = loadedTmp[i];
+                if (candidate != null &&
+                    string.Equals(candidate.name, SharedTurkishSdfAssetName, StringComparison.Ordinal))
+                {
+                    return candidate;
+                }
             }
         }
         catch
@@ -140,6 +120,161 @@ internal static class MobBarFontProvider
         }
 
         return null;
+    }
+
+    private static void EnsureI2SourcesInitializedSafely()
+    {
+        if (_isEnsuringI2Sources)
+        {
+            return;
+        }
+
+        if (LocalizationManager.Sources == null || LocalizationManager.Sources.Count == 0)
+        {
+            _isEnsuringI2Sources = true;
+            try
+            {
+                LocalizationManager.InitializeIfNeeded();
+            }
+            catch
+            {
+                // Kaynaklar hazir degilse Resources taramasi ile devam et
+            }
+            finally
+            {
+                _isEnsuringI2Sources = false;
+            }
+        }
+    }
+
+    private static Font? TryFindBundledRaftDynamicFont()
+    {
+        string[] bundledNames =
+        {
+            "NotoSemiCondensedRussianRegular",
+            "NotoSemiCondensedRussianBold",
+            "Roboto-Regular",
+        };
+
+        try
+        {
+            EnsureI2SourcesInitializedSafely();
+
+            List<LanguageSourceData>? sources = LocalizationManager.Sources;
+            if (sources != null)
+            {
+                for (int n = 0; n < bundledNames.Length; n++)
+                {
+                    string wanted = bundledNames[n];
+                    for (int i = 0; i < sources.Count; i++)
+                    {
+                        LanguageSourceData? src = sources[i];
+                        if (src != null && src.FindAsset(wanted) is Font found && SupportsTurkish(found))
+                        {
+                            return found;
+                        }
+                    }
+                }
+            }
+
+            Font[] fonts = Resources.FindObjectsOfTypeAll<Font>();
+            for (int n = 0; n < bundledNames.Length; n++)
+            {
+                string wanted = bundledNames[n];
+                for (int i = 0; i < fonts.Length; i++)
+                {
+                    Font f = fonts[i];
+                    if (f != null &&
+                        f.dynamic &&
+                        string.Equals(f.name, wanted, StringComparison.OrdinalIgnoreCase) &&
+                        SupportsTurkish(f))
+                    {
+                        return f;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Hazir TMP_FontAsset yedegine gec
+        }
+
+        return null;
+    }
+
+    private static TMP_FontAsset? TryFindBundledRaftTmpFontAsset()
+    {
+        string[] preferredTmpNames =
+        {
+            "NotoSans-ExtraCondensedSemiBold SDF",
+            "calibrib SDF 2",
+        };
+
+        try
+        {
+            List<LanguageSourceData>? sources = LocalizationManager.Sources;
+            if (sources != null)
+            {
+                for (int n = 0; n < preferredTmpNames.Length; n++)
+                {
+                    string wanted = preferredTmpNames[n];
+                    for (int i = 0; i < sources.Count; i++)
+                    {
+                        LanguageSourceData? src = sources[i];
+                        if (src != null && src.FindAsset(wanted) is TMP_FontAsset foundTmp)
+                        {
+                            return foundTmp;
+                        }
+                    }
+                }
+            }
+
+            TMP_FontAsset[] allTmp = Resources.FindObjectsOfTypeAll<TMP_FontAsset>();
+            for (int n = 0; n < preferredTmpNames.Length; n++)
+            {
+                string wanted = preferredTmpNames[n];
+                for (int i = 0; i < allTmp.Length; i++)
+                {
+                    TMP_FontAsset candidate = allTmp[i];
+                    if (candidate != null &&
+                        string.Equals(candidate.name, wanted, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+
+            return TMP_Settings.defaultFontAsset;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool SupportsTurkish(Font font)
+    {
+        try
+        {
+            if (font.dynamic)
+            {
+                font.RequestCharactersInTexture(RequiredTurkishGlyphs, 16, FontStyle.Normal);
+            }
+
+            for (int i = 0; i < RequiredTurkishGlyphs.Length; i++)
+            {
+                if (!font.HasCharacter(RequiredTurkishGlyphs[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static void ProtectTmpFontAsset(TMP_FontAsset fontAsset)

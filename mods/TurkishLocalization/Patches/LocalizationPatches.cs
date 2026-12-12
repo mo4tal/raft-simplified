@@ -26,24 +26,34 @@ internal static class LocalizationPatches
         }
     }
 
+    private static bool _isUpdatingSources;
+
     /// <summary>
     /// I2.Loc kaynaklari her guncellendiginde Türkçe sutununu ve font eslemelerini otomatik ekler.
+    /// InitializeIfNeeded() -> UpdateSources() sirasinda mCurrentLanguage henuz null oldugundan
+    /// cift katmanli yeniden-giris (re-entrancy) kilidi ile StackOverflowException kesin olarak onlenir.
     /// </summary>
     [HarmonyPatch(typeof(LocalizationManager), nameof(LocalizationManager.UpdateSources), new Type[0])]
     [HarmonyPostfix]
     private static void UpdateSourcesPostfix()
     {
+        if (_isUpdatingSources || I2IntegrationManager.IsUpdatingSources)
+        {
+            return;
+        }
+
+        _isUpdatingSources = true;
         try
         {
-            if (Plugin.Settings != null && Plugin.Settings.Enabled.Value)
-            {
-                I2IntegrationManager.RegisterTurkishIntoAllSources();
-                FontFallbackManager.RefreshAfterSourceUpdate();
-            }
+            I2IntegrationManager.HandleUpdateSourcesPostfix();
         }
         catch (Exception ex)
         {
             Plugin.Log?.LogDebug($"UpdateSources Postfix hatasi: {ex.Message}");
+        }
+        finally
+        {
+            _isUpdatingSources = false;
         }
     }
 

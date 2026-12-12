@@ -25,15 +25,15 @@ import config  # noqa: E402
 
 HAS_RAFT_INSTALL = config.RAFT_ASSEMBLY_CSHARP.is_file()
 
-# v3.0.0 paketindeki 7 mod: ad -> (GUID, sürüm)
+# v3.0.1 paketindeki 7 mod: ad -> (GUID, sürüm)
 EXPECTED_MODS: dict[str, tuple[str, str]] = {
-    "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.0.0"),
-    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.0.0"),
-    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.0.0"),
-    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.0.0"),
-    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.1.0"),
-    "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.0"),
-    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.0.0"),
+    "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.0.1"),
+    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.0.1"),
+    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.0.1"),
+    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.0.1"),
+    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.1.1"),
+    "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.1"),
+    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.0.1"),
 }
 
 # Varsayılan kısayollar: mod -> KeyCode (KeyCode.None olanlar hariç)
@@ -874,13 +874,20 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
             ("Inventory", "allSlots"),
             ("PlayerInventory", "Start"),
             ("PlayerInventory", "Update"),
-            # v3.0.0 — TurkishLocalization (I2.Loc)
+            # v3.0.1 — TurkishLocalization (I2.Loc)
+            ("I2.Loc.LocalizationManager", "mCurrentLanguage"),
+            ("I2.Loc.LocalizationManager", "mLanguageCode"),
+            ("I2.Loc.LocalizationManager", "InitializeIfNeeded"),
+            ("I2.Loc.LocalizationManager", "UpdateSources"),
             ("I2.Loc.LocalizationManager", "EnableChangingCultureInfo"),
             ("I2.Loc.LocalizationManager", "TryGetTranslation"),
             ("I2.Loc.LocalizationManager", "ApplyLocalizationParams"),
             ("I2.Loc.Localize", "OnLocalize"),
             ("I2.Loc.Localize", "CurrentLocalizeComponent"),
             ("Settings", "Start"),
+            ("PauseMenu", "network"),
+            ("PauseMenu", "OnLocalizeEvent"),
+            ("BlueprintComponent", "OnLocalizeEvent"),
             # v3.0.0 — MobHealthBar
             ("Network_Entity", "Damage"),
             ("Raft_Network", "WorldHasBeenRecieved"),
@@ -927,7 +934,7 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
     def test_all_seven_mods_have_expected_identity_versions_and_tests(self) -> None:
         projects = {p.stem: p for p in config.list_mod_projects()}
-        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.0.0 listesiyle uyuşmuyor")
+        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.0.1 listesiyle uyuşmuyor")
 
         seen_guids: set[str] = set()
         for name, (guid, version) in EXPECTED_MODS.items():
@@ -996,9 +1003,9 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
             for kind, extra in (("Full", ["--bepinex-zip", str(bep_zip)]), ("ModOnly", [])):
                 with self.subTest(kind=kind):
-                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.0.0-{kind}.zip"
+                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.0.1-{kind}.zip"
                     proc = run_script(
-                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.0.0", *extra, "--out", str(out_zip)
+                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.0.1", *extra, "--out", str(out_zip)
                     )
                     self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                     with zipfile.ZipFile(out_zip, "r") as zf:
@@ -1029,7 +1036,7 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
                         for readme in ("KURULUM-WINDOWS.txt", "KURULUM-LINUX.txt"):
                             text = zf.read(readme).decode("utf-8")
-                            self.assertIn("v3.0.0", text)
+                            self.assertIn("v3.0.1", text)
                             self.assertIn("Mod DLL'leri (7)", text)
                             for name in EXPECTED_MODS:
                                 self.assertIn(f"{name}.dll", text)
@@ -1090,14 +1097,14 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
     def test_makefile_version_and_release_targets(self) -> None:
         makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.0\.0$")
+        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.0\.1$")
         self.assertIn("RaftSimplified-v$(VERSION)-Full.zip", makefile)
         self.assertIn("RaftSimplified-v$(VERSION)-ModOnly.zip", makefile)
         self.assertIn("SHA256SUMS-v$(VERSION).txt", makefile)
 
     def test_readme_documents_all_seven_mods_and_hotkeys(self) -> None:
         readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("v3.0.0", readme)
+        self.assertIn("v3.0.1", readme)
         for name in EXPECTED_MODS:
             self.assertIn(name, readme)
         for code in EXPECTED_DEFAULT_HOTKEYS.values():
@@ -1105,6 +1112,67 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
         mods_readme = (PROJECT_ROOT / "mods" / "README.md").read_text(encoding="utf-8")
         for name in EXPECTED_MODS:
             self.assertIn(name, mods_readme)
+
+    def test_v301_startup_recursion_and_sdf_font_safety_contracts(self) -> None:
+        # 1) TurkishLocalization: mCurrentLanguage doğrudan FieldRefAccess ile okunmalı; CurrentLanguage getter ASLA çağrılmamalı.
+        i2_src = (PROJECT_ROOT / "mods" / "TurkishLocalization" / "Runtime" / "I2IntegrationManager.cs").read_text(
+            encoding="utf-8"
+        )
+        patches_src = (PROJECT_ROOT / "mods" / "TurkishLocalization" / "Patches" / "LocalizationPatches.cs").read_text(
+            encoding="utf-8"
+        )
+        font_src = (PROJECT_ROOT / "mods" / "TurkishLocalization" / "Runtime" / "FontFallbackManager.cs").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('"mCurrentLanguage"', i2_src)
+        self.assertIn("FieldRefAccess", i2_src)
+        for guard in ("_isUpdatingSources", "_isHandlingLocalizeEvent", "_isActivatingLanguage", "_isRegisteringSources"):
+            self.assertIn(guard, i2_src)
+        self.assertIn("_isUpdatingSources", patches_src)
+        self.assertIn("_isScanningFonts", font_src)
+        i2_active_code = "\n".join(line for line in i2_src.splitlines() if not line.lstrip().startswith("//"))
+        self.assertNotIn("Helper.BroadCastLocalizeEvent(", i2_active_code)
+
+        for cs_path in sorted((PROJECT_ROOT / "mods").glob("*/**/*.cs")):
+            code_lines = [
+                line for line in cs_path.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("//")
+            ]
+            active_code = "\n".join(code_lines)
+            self.assertNotIn(
+                "LocalizationManager.CurrentLanguage",
+                active_code,
+                f"LocalizationManager.CurrentLanguage/Code getter çağrısı yasak (StackOverflow riski): {cs_path}",
+            )
+
+        # 2) Diğer 6 modun tamamı TurkishLocalization için SoftDependency tanımlamalı (deterministik yükleme sırası).
+        for mod_name in EXPECTED_MODS:
+            if mod_name == "TurkishLocalization":
+                continue
+            plugin_src = (PROJECT_ROOT / "mods" / mod_name / "Plugin.cs").read_text(encoding="utf-8")
+            self.assertIn(
+                '[BepInDependency("com.mo4tal.raft.turkish-localization", BepInDependency.DependencyFlags.SoftDependency)]',
+                plugin_src,
+                f"{mod_name}/Plugin.cs içinde TurkishLocalization SoftDependency eksik",
+            )
+
+        # 3) TMP_FontAsset sağlayıcıları ASLA OS dinamik fontu veya Arial.ttf üzerinde CreateFontAsset çağırmamalı.
+        for rel in (
+            "mods/BarrelLootBoost/Runtime/BarrelUiStyle.cs",
+            "mods/HarvestEverything/Runtime/HarvestHudController.cs",
+            "mods/MobHealthBar/Runtime/MobBarFontProvider.cs",
+            "mods/PlayerCompass/Runtime/CompassFontManager.cs",
+        ):
+            code_lines = [
+                line
+                for line in (PROJECT_ROOT / rel).read_text(encoding="utf-8").splitlines()
+                if not line.lstrip().startswith("//")
+            ]
+            active_code = "\n".join(code_lines)
+            self.assertIn("RaftTurkishFallback_DynamicSDF", active_code, rel)
+            self.assertIn("NotoSemiCondensedRussianRegular", active_code, rel)
+            self.assertNotIn("CreateDynamicFontFromOSFont", active_code, rel)
+            self.assertNotIn("Arial.ttf", active_code, rel)
+            self.assertNotIn("GetPathsToOSFonts", active_code, rel)
 
 
 if __name__ == "__main__":

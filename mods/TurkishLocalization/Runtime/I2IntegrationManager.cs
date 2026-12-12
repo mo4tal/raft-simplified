@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Text;
 using BepInEx;
+using HarmonyLib;
 using I2.Loc;
 using RaftSimplified.TurkishLocalization.Core;
+using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace RaftSimplified.TurkishLocalization.Runtime;
 
@@ -16,39 +18,72 @@ namespace RaftSimplified.TurkishLocalization.Runtime;
 /// </summary>
 internal static class I2IntegrationManager
 {
+    /// <summary>
+    /// LocalizationManager.CurrentLanguage property getter'i mCurrentLanguage henuz null/bos iken
+    /// InitializeIfNeeded() -> UpdateSources() tetikledigi icin sonsuz ozyineleme (StackOverflowException)
+    /// yaratir. Bu nedenle aktif dil yalnizca mCurrentLanguage statik alanindan O(1) okunur.
+    /// </summary>
+    private static readonly AccessTools.FieldRef<object, string?> CurrentLanguageFieldRef =
+        AccessTools.FieldRefAccess<string?>(typeof(LocalizationManager), "mCurrentLanguage");
+
+    private static readonly AccessTools.FieldRef<PauseMenu, Raft_Network?> PauseMenuNetworkRef =
+        AccessTools.FieldRefAccess<PauseMenu, Raft_Network?>("network");
+
+    private static readonly LocalizationLifecycleGuard LifecycleGuard = new();
     private static readonly HashSet<int> RegisteredSourceHashes = new();
     private static string _previousNonTurkishLanguage = "English";
+
+    private static bool _isUpdatingSources;
+    private static bool _isHandlingLocalizeEvent;
+    private static bool _isActivatingLanguage;
     private static bool _isRegisteringSources;
+    private static bool _isInitializingManager;
+
+    internal static bool IsUpdatingSources => _isUpdatingSources || LifecycleGuard.IsUpdatingSources;
+
+    public static string? ReadCurrentLanguageRaw()
+    {
+        return CurrentLanguageFieldRef(null!);
+    }
 
     public static bool IsTurkishCurrentlyActive()
     {
-        if (Plugin.Settings == null || !Plugin.Settings.Enabled.Value)
-        {
-            return false;
-        }
-
-        return TranslationCatalog.IsTurkishLanguageName(LocalizationManager.CurrentLanguage);
+        bool enabled = Plugin.Settings != null && Plugin.Settings.Enabled.Value;
+        return LocalizationLifecycleGuard.EvaluateIsTurkishActive(enabled, ReadCurrentLanguageRaw);
     }
 
     public static void Initialize()
     {
-        EnforceInvariantThreadCultureSafety();
-        LoadCustomOverridesFromDisk(logSummary: true);
-
-        LocalizationManager.OnLocalizeEvent -= OnGlobalLocalizeEvent;
-        LocalizationManager.OnLocalizeEvent += OnGlobalLocalizeEvent;
-
-        LocalizationManager.InitializeIfNeeded();
-        RegisterTurkishIntoAllSources();
-        FontFallbackManager.EnsureInitialized();
-
-        if (Plugin.Settings.AutoSelectTurkishOnStartup.Value)
+        if (_isInitializingManager)
         {
-            ActivateTurkishLanguage();
+            return;
         }
-        else if (IsTurkishCurrentlyActive())
+
+        _isInitializingManager = true;
+        try
         {
-            RefreshAllGameTexts();
+            EnforceInvariantThreadCultureSafety();
+            LoadCustomOverridesFromDisk(logSummary: true);
+
+            LocalizationManager.OnLocalizeEvent -= OnGlobalLocalizeEvent;
+            LocalizationManager.OnLocalizeEvent += OnGlobalLocalizeEvent;
+
+            EnsureSourcesInitializedOnce();
+            RegisterTurkishIntoAllSources();
+            FontFallbackManager.EnsureInitialized();
+
+            if (Plugin.Settings.AutoSelectTurkishOnStartup.Value)
+            {
+                ActivateTurkishLanguage();
+            }
+            else if (IsTurkishCurrentlyActive())
+            {
+                RefreshAllGameTexts();
+            }
+        }
+        finally
+        {
+            _isInitializingManager = false;
         }
     }
 
@@ -56,22 +91,80 @@ internal static class I2IntegrationManager
     {
         LocalizationManager.OnLocalizeEvent -= OnGlobalLocalizeEvent;
         RegisteredSourceHashes.Clear();
+        LifecycleGuard.Reset();
+        _isUpdatingSources = false;
+        _isHandlingLocalizeEvent = false;
+        _isActivatingLanguage = false;
+        _isRegisteringSources = false;
+        _isInitializingManager = false;
     }
 
-    private static void OnGlobalLocalizeEvent()
+    public static void HandleUpdateSourcesPostfix()
     {
-        if (Plugin.Settings == null || !Plugin.Settings.Enabled.Value)
+        if (_isUpdatingSources ||
+            !LifecycleGuard.TryEnterUpdateSources())
         {
             return;
         }
 
-        if (IsTurkishCurrentlyActive())
+        _isUpdatingSources = true;
+        try
         {
-            FontFallbackManager.RefreshAfterSourceUpdate();
+            if (Plugin.Settings != null && Plugin.Settings.Enabled.Value)
+            {
+                RegisterTurkishIntoAllSources();
+                FontFallbackManager.RefreshAfterSourceUpdate();
+            }
         }
-        else
+        finally
         {
-            FontFallbackManager.RestoreOriginalLegacyFonts();
+            _isUpdatingSources = false;
+            LifecycleGuard.ExitUpdateSources();
+        }
+    }
+
+    private static void EnsureSourcesInitializedOnce()
+    {
+        if (_isUpdatingSources || LifecycleGuard.IsUpdatingSources)
+        {
+            return;
+        }
+
+        List<LanguageSourceData>? sources = LocalizationManager.Sources;
+        string? rawLang = ReadCurrentLanguageRaw();
+        if (sources == null || sources.Count == 0 || string.IsNullOrEmpty(rawLang))
+        {
+            LocalizationManager.InitializeIfNeeded();
+        }
+    }
+
+    private static void OnGlobalLocalizeEvent()
+    {
+        if (_isHandlingLocalizeEvent ||
+            Plugin.Settings == null ||
+            !Plugin.Settings.Enabled.Value ||
+            !LifecycleGuard.TryEnterLocalizeEvent())
+        {
+            return;
+        }
+
+        _isHandlingLocalizeEvent = true;
+        try
+        {
+            if (IsTurkishCurrentlyActive())
+            {
+                FontFallbackManager.RefreshAfterSourceUpdate();
+                LocalizeLoadedItemsIfReady();
+            }
+            else
+            {
+                FontFallbackManager.RestoreOriginalLegacyFonts();
+            }
+        }
+        finally
+        {
+            _isHandlingLocalizeEvent = false;
+            LifecycleGuard.ExitLocalizeEvent();
         }
     }
 
@@ -91,7 +184,10 @@ internal static class I2IntegrationManager
 
     public static void RegisterTurkishIntoAllSources()
     {
-        if (_isRegisteringSources || Plugin.Settings == null || !Plugin.Settings.Enabled.Value)
+        if (_isRegisteringSources ||
+            Plugin.Settings == null ||
+            !Plugin.Settings.Enabled.Value ||
+            !LifecycleGuard.TryEnterRegisteringSources())
         {
             return;
         }
@@ -123,32 +219,60 @@ internal static class I2IntegrationManager
         finally
         {
             _isRegisteringSources = false;
+            LifecycleGuard.ExitRegisteringSources();
         }
     }
 
     public static void ToggleTurkishLanguage()
     {
-        if (!Plugin.Settings.Enabled.Value)
+        if (Plugin.Settings == null || !Plugin.Settings.Enabled.Value || _isActivatingLanguage)
         {
             return;
         }
 
+        EnsureSourcesInitializedOnce();
         RegisterTurkishIntoAllSources();
 
         if (IsTurkishCurrentlyActive())
         {
-            string fallbackLang = string.IsNullOrWhiteSpace(_previousNonTurkishLanguage)
-                ? "English"
-                : _previousNonTurkishLanguage;
-            if (!LocalizationManager.HasLanguage(fallbackLang))
+            if (!LifecycleGuard.TryEnterActivatingLanguage())
             {
-                fallbackLang = "English";
+                return;
             }
 
-            LocalizationManager.CurrentLanguage = fallbackLang;
-            FontFallbackManager.RestoreOriginalLegacyFonts();
-            RefreshAllGameTexts();
-            Plugin.Log?.LogInfo($"Oyun dili degistirildi -> {LocalizationManager.CurrentLanguage}");
+            _isActivatingLanguage = true;
+            try
+            {
+                string fallbackLang = string.IsNullOrWhiteSpace(_previousNonTurkishLanguage)
+                    ? "English"
+                    : _previousNonTurkishLanguage;
+                if (!LocalizationManager.HasLanguage(fallbackLang, AllowDiscartingRegion: true, Initialize: false))
+                {
+                    fallbackLang = "English";
+                }
+
+                string fallbackCode = LocalizationManager.GetLanguageCode(fallbackLang);
+                if (string.IsNullOrEmpty(fallbackCode))
+                {
+                    fallbackCode = "en";
+                }
+
+                EnforceInvariantThreadCultureSafety();
+                LocalizationManager.SetLanguageAndCode(
+                    fallbackLang,
+                    fallbackCode,
+                    RememberLanguage: true,
+                    Force: true);
+                EnforceInvariantThreadCultureSafety();
+                FontFallbackManager.RestoreOriginalLegacyFonts();
+                RefreshAllGameTexts();
+                Plugin.Log?.LogInfo($"Oyun dili degistirildi -> {ReadCurrentLanguageRaw() ?? fallbackLang}");
+            }
+            finally
+            {
+                _isActivatingLanguage = false;
+                LifecycleGuard.ExitActivatingLanguage();
+            }
         }
         else
         {
@@ -158,32 +282,45 @@ internal static class I2IntegrationManager
 
     public static void ActivateTurkishLanguage()
     {
-        if (!Plugin.Settings.Enabled.Value)
+        if (Plugin.Settings == null ||
+            !Plugin.Settings.Enabled.Value ||
+            _isActivatingLanguage ||
+            !LifecycleGuard.TryEnterActivatingLanguage())
         {
             return;
         }
 
-        EnforceInvariantThreadCultureSafety();
-        RegisterTurkishIntoAllSources();
-
-        string current = LocalizationManager.CurrentLanguage;
-        if (!string.IsNullOrWhiteSpace(current) && !TranslationCatalog.IsTurkishLanguageName(current))
+        _isActivatingLanguage = true;
+        try
         {
-            _previousNonTurkishLanguage = current;
-        }
+            EnsureSourcesInitializedOnce();
+            EnforceInvariantThreadCultureSafety();
+            RegisterTurkishIntoAllSources();
 
-        if (!TranslationCatalog.IsTurkishLanguageName(current))
+            string? current = ReadCurrentLanguageRaw();
+            if (!string.IsNullOrWhiteSpace(current) && !TranslationCatalog.IsTurkishLanguageName(current))
+            {
+                _previousNonTurkishLanguage = current!;
+            }
+
+            if (!TranslationCatalog.IsTurkishLanguageName(current))
+            {
+                LocalizationManager.SetLanguageAndCode(
+                    TranslationCatalog.TurkishLanguageName,
+                    TranslationCatalog.TurkishLanguageCode,
+                    RememberLanguage: true,
+                    Force: true);
+            }
+
+            EnforceInvariantThreadCultureSafety();
+            FontFallbackManager.RefreshAfterSourceUpdate();
+            RefreshAllGameTexts();
+        }
+        finally
         {
-            LocalizationManager.SetLanguageAndCode(
-                TranslationCatalog.TurkishLanguageName,
-                TranslationCatalog.TurkishLanguageCode,
-                RememberLanguage: true,
-                Force: true);
+            _isActivatingLanguage = false;
+            LifecycleGuard.ExitActivatingLanguage();
         }
-
-        EnforceInvariantThreadCultureSafety();
-        FontFallbackManager.RefreshAfterSourceUpdate();
-        RefreshAllGameTexts();
     }
 
     public static void ReloadOverridesAndRefresh()
@@ -201,11 +338,77 @@ internal static class I2IntegrationManager
             EnforceInvariantThreadCultureSafety();
             LocalizationManager.LocalizeAll(Force: true);
             LocalizeLoadedItemsIfReady();
-            Helper.BroadCastLocalizeEvent();
+            BroadcastLocalizeEventSafely();
         }
         catch (Exception ex)
         {
             Plugin.Log?.LogDebug($"Tum metinler yenilenirken hata: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Vanilla Helper.BroadCastLocalizeEvent(), BepInEx Chainloader Awake sirasinda henuz yuklenmemis
+    /// Scene 0 uzerinde GetRootGameObjects cagirip ArgumentException firlatabilir veya Start() calismamis
+    /// PauseMenu.OnLocalizeEvent() icinde null Raft_Network referansina carpabilir.
+    /// Assembly-CSharp.dll icindeki LocalizeEventInterface uygulayicilari (PauseMenu ve BlueprintComponent)
+    /// yalnizca aktif dunya sahnesinde ve alanlari baslatildiktan sonra O(1) guvenle guncellenir.
+    /// </summary>
+    private static void BroadcastLocalizeEventSafely()
+    {
+        if (Raft_Network.InMenuScene ||
+            !Raft_Network.WorldHasBeenRecieved ||
+            ComponentManager<Raft_Network>.Value == null)
+        {
+            return;
+        }
+
+        try
+        {
+            Scene activeScene = SceneManager.GetActiveScene();
+            if (!activeScene.IsValid() || !activeScene.isLoaded)
+            {
+                return;
+            }
+
+            PauseMenu? pauseMenu = ComponentManager<PauseMenu>.Value;
+            if (pauseMenu != null && PauseMenuNetworkRef(pauseMenu) != null)
+            {
+                try
+                {
+                    pauseMenu.OnLocalizeEvent();
+                }
+                catch (Exception pauseEx)
+                {
+                    Plugin.Log?.LogDebug($"PauseMenu yerellestirme guncellemesi atlandi: {pauseEx.Message}");
+                }
+            }
+
+            Network_Player? localPlayer = ComponentManager<Network_Player>.Value;
+            if (localPlayer != null)
+            {
+                BlueprintComponent[] blueprints = localPlayer.GetComponentsInChildren<BlueprintComponent>(includeInactive: true);
+                for (int i = 0; i < blueprints.Length; i++)
+                {
+                    BlueprintComponent bp = blueprints[i];
+                    if (bp == null)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        bp.OnLocalizeEvent();
+                    }
+                    catch (Exception bpEx)
+                    {
+                        Plugin.Log?.LogDebug($"BlueprintComponent yerellestirme guncellemesi atlandi: {bpEx.Message}");
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"Guvenli LocalizeEvent yayini atlandi: {ex.Message}");
         }
     }
 

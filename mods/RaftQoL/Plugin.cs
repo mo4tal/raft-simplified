@@ -11,11 +11,12 @@ using UnityEngine;
 namespace RaftSimplified.RaftQoL;
 
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+[BepInDependency("com.mo4tal.raft.turkish-localization", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.raft-qol";
     public const string PluginName = "RaftQoL";
-    public const string PluginVersion = "1.1.0";
+    public const string PluginVersion = "1.1.1";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static RaftQoLConfig Settings { get; private set; } = null!;

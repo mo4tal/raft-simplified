@@ -1,7 +1,7 @@
-# 🧭 `PlayerCompass` (`v1.0.0`) — Vanilla Uyumlu SDF HUD Pusulası & Dinamik Hedef İşaretleyicileri
+# 🧭 `PlayerCompass` (`v1.0.1`) — Vanilla Uyumlu SDF HUD Pusulası & Dinamik Hedef İşaretleyicileri
 
 Plugin GUID: `com.mo4tal.raft.player-compass`  
-Sürüm: `1.0.0`  
+Sürüm: `1.0.1`  
 Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
 **PlayerCompass**, ekranın üst-ortasına Raft'ın sıcak ahşap/fildişi görsel diliyle %100 uyumlu, her çözünürlükte (`800p` Steam Deck, `1080p`, `1440p`, `4K`) jilet netliğinde SDF `TextMeshProUGUI` tipografisiyle çizilen ve kare başına **sıfır bellek tahsisi (`0 B/frame`)** yapan modern bir pusula şeridi ekler.

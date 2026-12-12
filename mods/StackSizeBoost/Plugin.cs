@@ -11,11 +11,12 @@ using UnityEngine;
 namespace RaftSimplified.StackSizeBoost;
 
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+[BepInDependency("com.mo4tal.raft.turkish-localization", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.stack-size-boost";
     public const string PluginName = "StackSizeBoost";
-    public const string PluginVersion = "1.3.0";
+    public const string PluginVersion = "1.3.1";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static ConfigFile? InstanceConfig { get; private set; }

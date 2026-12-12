@@ -1,6 +1,7 @@
-# 🎯 `MobHealthBar` (`v1.0.0`) — Vanilla Raft Estetiğinde Yaratık Can Barı
+# 🎯 `MobHealthBar` (`v1.0.1`) — Vanilla Raft Estetiğinde Yaratık Can Barı
 
-Plugin GUID: `com.mo4tal.raft.mob-health-bar`
+Plugin GUID: `com.mo4tal.raft.mob-health-bar`  
+Sürüm: `1.0.1`
 
 **MobHealthBar**, Redbeet Interactive tarafından Raft'ın kendi kullanıcı arayüzü için tasarlanmış hissi veren, her mesafede sıfır bulanıklıklı (`Screen-Space Overlay` projeksiyonlu), RPG gecikmeli hasar izli (`damage-chip`) ve kare başına **`0 B` GC tahsisatlı** baş üstü yaratık can barı eklentisidir.
 

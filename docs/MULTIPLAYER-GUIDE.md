@@ -1,6 +1,6 @@
 # Windows ↔ Linux (Proton) Multiplayer Rehberi (`MULTIPLAYER-GUIDE.md`)
 
-Bu rehber, **Windows (Steam)** ve **Linux / Steam Deck (Steam Proton)** oyuncuları arasında **Raft Simplified (`v3.0.0`)** 7 modluk koleksiyonunu güvenli, eşzamanlı ve desync veya kayıt bozulması olmadan çalıştırma kurallarını açıklar.
+Bu rehber, **Windows (Steam)** ve **Linux / Steam Deck (Steam Proton)** oyuncuları arasında **Raft Simplified (`v3.0.1`)** 7 modluk koleksiyonunu güvenli, eşzamanlı ve desync veya kayıt bozulması olmadan çalıştırma kurallarını açıklar.
 
 ---
 
@@ -10,8 +10,8 @@ Raft, Windows x64 Unity Mono (`2021.3.45f2`) ikilisidir. Linux ve Steam Deck tar
 
 | İşlem | Windows (Steam) | Linux / Steam Deck (Steam Proton) |
 | :--- | :--- | :--- |
-| İndirilecek İlk Kurulum Paketi | `RaftSimplified-v3.0.0-Full.zip` | **Aynı ZIP** (`RaftSimplified-v3.0.0-Full.zip`) |
-| Güncelleme Paketi (BepInEx varsa) | `RaftSimplified-v3.0.0-ModOnly.zip` | **Aynı ZIP** (`RaftSimplified-v3.0.0-ModOnly.zip`) |
+| İndirilecek İlk Kurulum Paketi | `RaftSimplified-v3.0.1-Full.zip` | **Aynı ZIP** (`RaftSimplified-v3.0.1-Full.zip`) |
+| Güncelleme Paketi (BepInEx varsa) | `RaftSimplified-v3.0.1-ModOnly.zip` | **Aynı ZIP** (`RaftSimplified-v3.0.1-ModOnly.zip`) |
 | Otomatik Kurucu | `KUR-WINDOWS.bat` (çift tık) | `bash install-linux.sh` |
 | Hızlı Kaldırma (Vanilla'ya Dönüş) | `KALDIR-WINDOWS.bat` | `bash install-linux.sh --uninstall` |
 | Kurulu 7 Mod DLL'i (`BepInEx/plugins/RaftSimplified/`) | `TurkishLocalization.dll`, `BarrelLootBoost.dll`, `MobHealthBar.dll`, `HarvestEverything.dll`, `PlayerCompass.dll`, `RaftQoL.dll`, `StackSizeBoost.dll` | **Aynı 7 DLL** |
@@ -23,23 +23,23 @@ Raft, Windows x64 Unity Mono (`2021.3.45f2`) ikilisidir. Linux ve Steam Deck tar
 
 ## 2. 7 Modun Otorite, Ağ ve Co-op Senkronizasyon Tablosu
 
-`v3.0.0` koleksiyonundaki hiçbir mod yeni ağ mesaj türü (`Message_*` alt sınıfı) veya özel blok/eşya ID'si tanımlamaz; böylece vanilla ağ serileştirmesi %100 uyumlu kalır. İsteğe bağlı ekip içi senkronizasyon, oyun içi sohbet arayüzünden gizlenen **saf ASCII tel protokolleri** üzerinden yürütülür:
+`v3.0.1` koleksiyonundaki hiçbir mod yeni ağ mesaj türü (`Message_*` alt sınıfı) veya özel blok/eşya ID'si tanımlamaz; böylece vanilla ağ serileştirmesi %100 uyumlu kalır. İsteğe bağlı ekip içi senkronizasyon, oyun içi sohbet arayüzünden gizlenen **saf ASCII tel protokolleri** üzerinden yürütülür:
 
 | Mod | Co-op Kapsamı | Ağ / Otorite Davranışı | Karşı Oyuncuda Kurulu Olmalı mı? |
 | :--- | :--- | :--- | :--- |
-| **`TurkishLocalization`** (`v1.0.0`) | Yalnızca yerel ekran | `I2.Loc` ve yerel SDF font katmanında çalışır; ağa hiçbir veri göndermez. Bir oyuncu Türkçe, diğeri İngilizce oynayabilir. | İsteğe bağlı |
-| **`MobHealthBar`** (`v1.0.0`) | Yalnızca yerel ekran | Hem Host hem Client'ta `AI_NetworkBehaviour`, `Seagull` ve `Network_Entity.Damage` üzerinden yerel `Stat_Health` okur; ağ trafiği üretmez. | İsteğe bağlı |
-| **`PlayerCompass`** (`v1.0.0`) | Yalnızca yerel ekran | `Raft_Network.remoteUsers`, `RaftBounds` ve aktif `Reciever` durumunu yerel sahneden okur; ağ trafiği üretmez. | İsteğe bağlı |
-| **`BarrelLootBoost`** (`v3.0.0`) | Yerel ADD ganimet + Global Evre/Lore | Ganimet yalnızca varili toplayan oyuncunun yerel istemcisinde (`player.IsLocalPlayer`) eklenir (çift tetiklenme olmaz). Yeni teknoloji evresi, Ufuk Konvoyu kaydı (`UFUK-01..15`) ve Tier 3 Efsanevi kasa olayları **`[RSG|1|...]`** ASCII protokolüyle tüm odaya duyurulur. | **Önerilir** (aynı `.cfg` oranlarıyla) |
-| **`RaftQoL`** (`v1.1.0`) | Yerel `+N` & `Sort` + Host Zırh/Uyarı | `+N` bildirim birleştirme ve envanter `Sort` yereldir. `2.0x` zırhlı temel hasar sönümlemesi otoriter `Block.Damage` üzerinde çalışır ve köpekbalığı saldırı uyarısını **`[RSG|1|ATTACK|...]`** paketiyle odaya yayınlar (`BarrelLootBoost` yüklüyse çift yazdırmayı otomatik önler). | **Evet** (Host + Client aynı sürüm) |
-| **`HarvestEverything`** (`v1.0.0`) | Yerel alet vuruşu + Opsiyonel Kırılma Eşleme | Hem Host hem Client kendi aletiyle (`player.IsLocalPlayer`) ada nesnelerini kırıp kaynak alabilir. `SyncPropBreakInMultiplayer = true` iken kırılan nesne koordinatları ayrı **`[RSH|1|BREAK|...]`** protokolüyle (`Physics.OverlapSphereNonAlloc` yerel konum eşleştirmesi ve Host rölesi ile) diğer modlu oyuncularla eşlenir ve sohbet penceresinden gizlenir. | **Önerilir** (kırılan ada nesnelerinin herkeste aynı anda kaybolması için) |
-| **`StackSizeBoost`** (`v1.3.0`) | Katalog & Envanter/Sandık Yuvaları | `ItemInstance_Inventory.stackSize` değerini (`20 → 50`) günceller. Ortak sandıklarda eşya bölünmesi veya yığın taşması yaşanmaması için odadaki **her oyuncuda aynı çarpan** bulunmalıdır. | **Zorunlu** (aynı `.cfg` değerleriyle) |
+| **`TurkishLocalization`** (`v1.0.1`) | Yalnızca yerel ekran | `I2.Loc` ve yerel SDF font katmanında çalışır; ağa hiçbir veri göndermez. Bir oyuncu Türkçe, diğeri İngilizce oynayabilir. | İsteğe bağlı |
+| **`MobHealthBar`** (`v1.0.1`) | Yalnızca yerel ekran | Hem Host hem Client'ta `AI_NetworkBehaviour`, `Seagull` ve `Network_Entity.Damage` üzerinden yerel `Stat_Health` okur; ağ trafiği üretmez. | İsteğe bağlı |
+| **`PlayerCompass`** (`v1.0.1`) | Yalnızca yerel ekran | `Raft_Network.remoteUsers`, `RaftBounds` ve aktif `Reciever` durumunu yerel sahneden okur; ağ trafiği üretmez. | İsteğe bağlı |
+| **`BarrelLootBoost`** (`v3.0.1`) | Yerel ADD ganimet + Global Evre/Lore | Ganimet yalnızca varili toplayan oyuncunun yerel istemcisinde (`player.IsLocalPlayer`) eklenir (çift tetiklenme olmaz). Yeni teknoloji evresi, Ufuk Konvoyu kaydı (`UFUK-01..15`) ve Tier 3 Efsanevi kasa olayları **`[RSG|1|...]`** ASCII protokolüyle tüm odaya duyurulur. | **Önerilir** (aynı `.cfg` oranlarıyla) |
+| **`RaftQoL`** (`v1.1.1`) | Yerel `+N` & `Sort` + Host Zırh/Uyarı | `+N` bildirim birleştirme ve envanter `Sort` yereldir. `2.0x` zırhlı temel hasar sönümlemesi otoriter `Block.Damage` üzerinde çalışır ve köpekbalığı saldırı uyarısını **`[RSG|1|ATTACK|...]`** paketiyle odaya yayınlar (`BarrelLootBoost` yüklüyse çift yazdırmayı otomatik önler). | **Evet** (Host + Client aynı sürüm) |
+| **`HarvestEverything`** (`v1.0.1`) | Yerel alet vuruşu + Opsiyonel Kırılma Eşleme | Hem Host hem Client kendi aletiyle (`player.IsLocalPlayer`) ada nesnelerini kırıp kaynak alabilir. `SyncPropBreakInMultiplayer = true` iken kırılan nesne koordinatları ayrı **`[RSH|1|BREAK|...]`** protokolüyle (`Physics.OverlapSphereNonAlloc` yerel konum eşleştirmesi ve Host rölesi ile) diğer modlu oyuncularla eşlenir ve sohbet penceresinden gizlenir. | **Önerilir** (kırılan ada nesnelerinin herkeste aynı anda kaybolması için) |
+| **`StackSizeBoost`** (`v1.3.1`) | Katalog & Envanter/Sandık Yuvaları | `ItemInstance_Inventory.stackSize` değerini (`20 → 50`) günceller. Ortak sandıklarda eşya bölünmesi veya yığın taşması yaşanmaması için odadaki **her oyuncuda aynı çarpan** bulunmalıdır. | **Zorunlu** (aynı `.cfg` değerleriyle) |
 
 ---
 
 ## 3. Desync Önleme ve `.rgd` Kayıt Dosyası Güvenliği Kuralları
 
-1. **Aynı Sürüm ve Aynı `.cfg` Oranları:** Co-op odasındaki tüm Windows ve Linux oyuncularının aynı `RaftSimplified-v3.0.0` paketini kurması ve özellikle `StackSizeBoost` ile `RaftQoL` zırh çarpanlarını değiştirdilerse aynı `.cfg` dosyasını paylaşması önerilir.
+1. **Aynı Sürüm ve Aynı `.cfg` Oranları:** Co-op odasındaki tüm Windows ve Linux oyuncularının aynı `RaftSimplified-v3.0.1` paketini kurması ve özellikle `StackSizeBoost` ile `RaftQoL` zırh çarpanlarını değiştirdilerse aynı `.cfg` dosyasını paylaşması önerilir.
 2. **Ayrık ve Saf ASCII Tel Protokolleri:**
    - `[RSG|1|...]` (`GlobalSyncProtocol` — `BarrelLootBoost` & `RaftQoL`) ve `[RSH|1|BREAK|...]` (`HarvestSyncProtocol` — `HarvestEverything`) önekleri birbirinden tamamen ayrıdır ve yalnızca ASCII karakterler içerir; Windows Türkçe yerel ayarı ile Linux UTF-8 ortamı arasında kodlama farkı oluşmaz.
 3. **%100 Vanilla `.rgd` Kayıt Uyumluluğu:**

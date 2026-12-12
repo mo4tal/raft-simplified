@@ -10,11 +10,12 @@ using UnityEngine;
 namespace RaftSimplified.PlayerCompass;
 
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+[BepInDependency("com.mo4tal.raft.turkish-localization", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.player-compass";
     public const string PluginName = "PlayerCompass";
-    public const string PluginVersion = "1.0.0";
+    public const string PluginVersion = "1.0.1";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static PlayerCompassConfig Settings { get; private set; } = null!;

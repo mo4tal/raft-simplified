@@ -148,7 +148,14 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
     {
         gameObject.hideFlags |= HideFlags.HideAndDontSave;
         hideFlags |= HideFlags.HideAndDontSave;
-        BuildCanvasHierarchy();
+        try
+        {
+            BuildCanvasHierarchy();
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogWarning($"BarrelStatusUiController baslangic kurulumu ertelendi: {ex.Message}");
+        }
     }
 
     private void OnDestroy()
