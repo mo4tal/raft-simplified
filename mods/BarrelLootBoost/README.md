@@ -1,58 +1,45 @@
-# BarrelLootBoost
+# BarrelLootBoost (`v2.0.0`)
 
 **GUID:** `com.mo4tal.raft.barrel-loot-boost`  
-**Sürüm:** `1.2.0`  
+**Sürüm:** `2.0.0`  
 **Hedef:** Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
-## Özellikler (`v1.2.0`)
+## Öne Çıkan Özellikler (`v2.0.0`)
 
-Tüm varil çeşitleri (yüzen variller `Pickup_Floating_Barrel`, yüzen kasalar `Pickup_Floating_Box` ve ada/sal kasaları `LandmarkCrate*` / `Pickup_Landmark_*`) toplandığında **elle toplama**, **basılı tutma (`PickupChanneling`)**, **kanca (`Hook`)** ve **toplama ağı (`ItemCollector`)** fark etmeksizin tek merkezde şans korumalı bonus ve öğrenim tabanlı seviyelendirilmiş ganimet uygular:
+Denizdeki tüm yüzen variller (`Pickup_Floating_Barrel`), yüzen kasalar (`Pickup_Floating_Box`) ve ada/kule/sal kasaları (`LandmarkCrate*`) toplandığında **elle toplama**, **basılı tutma (`PickupChanneling`)**, **kanca (`Hook`)** ve **toplama ağı (`ItemCollector`)** yollarının tamamında **%100 Saf ADD (Üstüne Ekleme)** mantığıyla çalışır:
 
-### 1. Şans Kademeleri ve Anti-Streak Koruması
-| Kademe | Varsayılan Şans (`ChancePercent`) | Normal Loot Çarpanı | Yiyecek | Deri / İlişkili Et *(Evre 1+)* | Ana İlerleme Malzemesi | Yardımcı Malzeme | Tahta / Plastik |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Kademe 1** | `%5.0` | `5x` | `+5` | — | `+1..2` | `+1` | `+2` / `+3` |
-| **Kademe 2** | `%3.0` | `7x` | `+5` | `+2` / `+3` | `+2..3` | `+1..2` | `+3` / `+5` |
-| **Kademe 3** | `%1.0` | `10x` | `+8` | `+5` / `+5` | `+5..8` | `+2..4` | `+5` / `+8` |
+### 1. Saf ADD Garantisi ("Set" Değil, Her Zaman Vanilla + Ek Bonus)
+- `BarrelLootContext` gözlem katmanı, vanilla `Pickup.AddItemToInventory` ve `PickupChanneling.RemoveYield` akışına **hiç müdahale etmez**; oyunun kendi vereceği ganimet (örneğin `5 Plank, 2 Plastic`) eksiksiz envantere girer.
+- Modun hesapladığı tüm olasılıklı ek eşyalar, kademe farkları (`+(Multiplier - 1) × Vanilla`) ve Lore yadigârları **vanilla ganimetin ÜSTÜNE (`+`)** eklenir. Örneğin varilden normalde `5` kalas çıkacaksa ve moddan `+5` kalas bonusu gelirse envantere **`10` kalas** girer (ve `RaftQoL` bildirim birleştiricisiyle ekranda tek seferde **`+10`** olarak görünür).
 
-- **Güvenli Yüzde Ayrıştırıcı (`ChancePercent`):** Hem nokta (`5.0`) hem Türkçe virgül (`0,5`) hem `%` işareti (`3%`) güvenle ayrıştırılır; `TomlTypeConverter` kaynaklı yanlışlıkla `%100` tetiklenme hatası oluşmaz.
-- **Anti-Streak Soğuma (`MinBarrelsBetweenTriggers = 3`):** Bir bonus tetiklendikten sonraki `3` varilde tekrar tetiklenmez (arka arkaya patlama hissini önler; `0` yapılarak kapatılabilir).
-- **Tek-Slot Taşmasız Dağıtım (`SafeInventoryGranter`):** Çarpılan veya ekstra eklenen eşyalar eşyanın `StackSize` sınırına göre otomatik dilimlenerek envanter slotlarına güvenle yerleştirilir; tek bir boş slotun stack limitini aşması önlenir.
-- **Çok Tıklı Kanal (`PickupChanneling`) Oturum Koruması:** Ada kasaları gibi basılı tutularak parça parça açılan konteynerlerde ilk etkileşimde tek bir oturum zarı atılır; `E` bırakılıp tekrar basılsa bile aynı oturum sonucu korunur ve konteyner tamamen boşaltıldığında bonuslar yalnızca bir kez verilir.
-- **İzole PRNG (`SystemRandomSource`) ve Telemetri:** Oyun içi rastgelelikle çakışmaz; `LogEveryBarrelRoll = true` açıldığında her varilin `roll` değerini ve gerçekleşen oturum oranını loglar.
-- **Oyun İçi Sohbet Bildirimi ve Komutlar:** Bonus tetiklendiğinde ve yeni evre açıldığında yerel sohbette renkli özet gösterir. Sohbet komutları:
-  - `/barrelstats` — Aktif evreyi ve oturum istatistiklerini gösterir.
-  - `/barrelstats test` — Gerçek sayacı ve envanteri bozmadan bellek içi `1000` varil simülasyonu çalıştırır.
-  - `/barrelstats reset` — Oturum varil istatistiklerini sıfırlar.
-- **Sahne Geçişi Yaşam Döngüsü Koruması:** `HideFlags.HideAndDontSave` ve `GameManager.IsQuittingApplication` kontrolü ile dünya/sahne değişimlerinde Harmony yamaları aktif tutulur.
+### 2. Her Varilde 4 Katmanlı Bağımsız Olasılık Motoru + Soft Pity
+Sadece nadir patlamalar değil, her varil açılışında aktif teknoloji evresine ve oyuncunun 15'li ustalık bereketine göre bağımsız olasılık zarları atılır:
 
-### 2. Öğrenim & İlerleme Tabanlı 5 Evreli Seviyelendirme
-`Inventory_ResearchTable` (araştırılan öğeler + öğrenilen tarifler), `CraftingMenu` ve `NoteBook.unlockedChunkPointType` verilerinden aktif evreyi otomatik tespit eder:
+| Katman | Varsayılan Şans | Miktar | Örnek İçerik (Evreye Göre Ölçeklenir) |
+| :--- | :---: | :---: | :--- |
+| **Temel Yapı Takviyesi** | `%42.0` | `+1..3` | `Plank`, `Plastic`, `Thatch`, `Rope`, `Nail`, `Stone`, `Clay`, `Sand` |
+| **Zanaat & Ara Bileşen** | `%22.0` | `+1..2` | `Scrap`, `VineGoo`, `Glass`, `Bolt`, `Hinge`, `Brick_Dry`, `MetalOre`, `CopperOre`, `CircuitBoard`, `Wool`, `HoneyComb`, `ExplosivePowder`, `TitaniumOre` |
+| **Taze Erzak & Mutfak** | `%16.0` | `+1..2` | `Coconut`, `Mango`, `Pineapple`, `Watermelon`, `Cooked_Potato`, `Cooked_Mackerel`, `Cooked_Salmon`, `Jar_Honey`, `HealingSalve`, `Claybowl_VegetableSoup`, `Claybowl_HeartyStew`, `ClayPlate_BBQ` |
+| **Nadir Okyanus Yadigârı** | `%5.0` | `+1` | `FishingBait_Simple/Advanced/Expert`, `HealingSalve/Good`, `SharkBait`, `MetalIngot`, `CopperIngot`, `Battery/Advanced`, `BioFuel`, `TitaniumIngot`, `TradeToken`, `Cassette_*` |
 
-| Evre | Adı | Örnek Açılış Kilometre Taşları | Yiyecek Havuzu | Ana Malzeme Havuzu | Yardımcı Malzeme Havuzu |
-| :---: | :--- | :--- | :--- | :--- | :--- |
-| **Evre 0** | **Erken Sal** | Başlangıç seviyesi | `Cooked_Potato`, `Cooked_Beet` | `Scrap`, `Rope`, `Nail` | `Thatch`, `Stone` |
-| **Evre 1** | **Fırın ve Metal** | `Smelter`, `CookingPot`, `MetalIngot`, `Glass` | `Cooked_Potato`, `Cooked_Beet`, `Cooked_GenericMeat` | `MetalIngot`, `MetalOre` | `Glass`, `VineGoo`, `Bolt`, `Hinge`, `Clay`, `Sand` |
-| **Evre 2** | **Navigasyon ve Bakır** | `Reciever`, `MotorWheel`, `CopperIngot`, `Vasagatan`, `Balboa` | `Cooked_GenericMeat`, `Cooked_Salmon`, `Cooked_Catfish` | `CopperIngot`, `MetalIngot` | `CircuitBoard`, `Battery`, `Arrow_Metal`, `Wool` |
-| **Evre 3** | **Biyoyakıt ve Endüstri** | `BiofuelExtractor`, `Recycler`, `BioFuel`, `CaravanIsland`, `Tangaroa` | `Claybowl_VegetableSoup`, `Claybowl_HeartyStew`, `Cooked_Shark` | `BioFuel`, `CopperIngot`, `MetalIngot` | `HoneyComb`, `ExplosivePowder`, `TrashCube`, `CircuitBoard`, `Dirt` |
-| **Evre 4** | **Titanyum ve Elektrik** | `Smelter_Electric`, `BatteryCharger`, `TitaniumIngot`, `VarunaPoint`, `Temperance`, `Utopia` | `ClayPlate_BBQ`, `ClayPlate_SharkDinner`, `Claybowl_HeartyStew` | `TitaniumIngot`, `TitaniumOre`, `BioFuel` | `Battery_Advanced`, `Arrow_Titanium`, `CircuitBoard`, `ExplosivePowder`, `TrashCube` |
+Ayrıca büyük **Konvoy İkramiye Kademeleri** (`%5.0` Bereketli Akıntı `+5x`, `%3.0` Konvoy Zulası `+7x`, `%1.0` Efsanevi Tufan Kasası `+10x`) hem `MinBarrelsBetweenTriggers = 3` ardışık patlama korumasına hem de `SoftPityThreshold = 16` şanssızlık korumasına sahiptir (16 boş varilden sonra her varilde kademe şansı `+%2.5` artar).
 
-> **Önemli Oyun Tasarımı Notları:**
-> - `RequireItemUnlockedForSpecialGrants = true` ile aynı evrede henüz araştırılmamış/önkoşulu açılmamış özel eşyalar erken düşmez; güvenli temel havuza düşülür.
-> - Plan (`Blueprint_*`), yemek tarifi (`Recipe_*`) ve şapka gibi istiflenemeyen (`StackSize = 1`) eşyalar varsayılan olarak `1` adet kalır (`MultiplyNonStackableItems = false`).
-> - Atılmış eşya kutuları (`Pickup_DropBox`), patlayıcı variller (`ExplosiveBarrel`), tüccar/pazar kasaları ve hikâye kasaları (`Briefcase`, `Safe`) hariç tutulur.
+### 3. 15 Detaylı Seviye (`Evre 0..4` × `Derece I..III`) ve Komutsuz Rehber UI
+- Varil (`+1 XP`), yüzen kasa (`+2 XP`) ve ada kasası (`+3 XP`) topladıkça **Kurtarma XP** kazanılır; her seviye `+%1.5` göreceli bereket bonusu sağlar (`Sv.15`'te `+%21`).
+- **Oyun İçi Kutu (`□`) Karakter Sorununa Kesin Çözüm (`AsciiTurkish`):** Raft'ın oyun içi fontlarının desteklemediği Türkçe harfler (`ğ, ü, ş, ı, İ, ö, ç`) tüm oyun içi UI ve sohbet mesajlarında temiz İngilizce/ASCII alfabesiyle (`g, u, s, i, I, o, c`) çizilir.
+- **Sade Sabit Global + Kişisel HUD Rozeti (Sağ Üst, `F8` ile aç/kapa):**
+  - Ortak Sal satırı: Aktif Evre, açılan Konvoy Lore sayısı (`X/15`) ve saldırı anında geçici savunma durumu.
+  - Kişisel satır: Aktif Seviye (`Sv.1..15`), unvan, XP hedefi ve bereket yüzdesi.
+- **Envanter (`Tab`) Rehber & Konvoy Günlüğü Kartı:** Envanter tek başına açıldığında (sandık/araştırma masası açık değilken) bir sonraki evre için hangi araştırma/tarif/hikâye adasının gerektiğini **komut yazmadan** gösterir ve açılan Lore bölümlerini `<` / `>` butonlarıyla okutur.
 
-## Multiplayer ve Platform Eşliği
+### 4. 15 Bölümlük "Ufuk Konvoyu" Lore Hikâyesi & Sıfır Sohbet Spam'i
+- Sıradan varillerde ve normal olasılıklı eşyalarda sohbet penceresi **asla kirletilmez** (`ChatNotificationLevel = MajorOnly`).
+- Seviye ve evre ilerledikçe varillerden sırayla **15 mühürlü Ufuk Konvoyu seyir kaydı (`UFUK-01` .. `UFUK-15`)** ve o hikâyeye özel yadigâr ödül paketleri çıkar.
+- Yeni Evre açılışı, yeni Lore kaydı keşfi ve Tier 3 Efsanevi Tufan Kasası `GlobalSyncProtocol` (`Message_IngameChat`) üzerinden odadaki **tüm co-op oyuncularına (Global)** duyurulur ve senkronize edilir.
+- Dünya bazlı ilerleme (`WorldProgressStore`) vanilla `.rgd` kayıt dosyalarına hiç dokunmadan `RaftSimplified_ConvoyProgress.tsv` yan dosyasında güvenle saklanır.
 
-- `PickupObjectManager.RemovePickupItem` toplama işlemini yalnızca toplayan oyuncunun yerel istemcisinde (`IsLocalPlayer`) `Pickup.AddItemToInventory` çağrısına yönlendirir.
-- `Inventory_ResearchTable` ve `NoteBook` ilerleme verileri Raft tarafından Host ↔ Client arasında zaten senkronlandığı için ekstra ağ paketi ve desync riski olmadan çalışır.
-
-## Yapılandırma (`BepInEx/config/com.mo4tal.raft.barrel-loot-boost.cfg`)
-
-- `[General]`: `Enabled`, `LogBonusTriggers`, `LogEveryBarrelRoll`, `MultiplyNonStackableItems`, `MaxSingleGrantAmount`, `MinBarrelsBetweenTriggers`
-- `[Feedback]`: `ShowInGameChatNotification`, `ShowStageUnlockNotification`, `BroadcastLegendaryToParty`
-- `[Scope]`: `IncludeFloatingBarrels`, `IncludeFloatingCrates`, `IncludeLandmarkCrates`, `ExtraBarrelNamePatterns`, konteyner şans çarpanları (`FloatingBarrelChanceMultiplier`, `FloatingCrateChanceMultiplier`, `LandmarkCrateChanceMultiplier`)
-- `[Progression]`: `EnableProgressionScaling`, `ProgressionMode` (`Hybrid`/`ResearchOnly`/`StoryOnly`), `ManualStageOverride` (`-1..4`), `RequireItemUnlockedForSpecialGrants`, `AllowLearnedCountFallback`, `CreativeModeStage`
-- `[Tier1_5x]`, `[Tier2_7x]`, `[Tier3_10x]`: `ChancePercent`, `Multiplier` ve miktar aralıkları
-- `[Stage0_EarlyRaft]` .. `[Stage4_TitaniumElectric]`: Her evreye özel `FoodPool`, `PrimaryMaterialPool`, `SecondaryMaterialPool`, `LeatherMeatPairs`
-- `[Pools]`: `EnableProgressionScaling = false` olduğunda klasik `v1.0.0` havuz ayarları
+## Sohbet Komutları (İsteğe Bağlı)
+- `/barrelstats` — Kişisel seviye, XP, bereket, Lore ilerlemesi ve oturum sayaçlarını gösterir.
+- `/barrelstats lore` — Son açılan Ufuk Konvoyu hikâye kaydını ve sıradaki hedefi gösterir.
+- `/barrelstats test` — Envanteri etkilemeden 1000 varillik bellek içi olasılık simülasyonu çalıştırır.
+- `/barrelstats reset` — Aktif dünya için varil/XP/Lore ilerlemesini sıfırlar.

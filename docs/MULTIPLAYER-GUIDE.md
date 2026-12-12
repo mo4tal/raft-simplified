@@ -10,38 +10,34 @@ Raft Windows x64 Unity Mono ikilisidir. Linux tarafında Steam Proton ile çalı
 
 | İşlem | Windows (Steam) | Linux / Steam Deck (Proton) |
 | :--- | :--- | :--- |
-| İndirilecek Release Paketi | `RaftSimplified-v1.3.0-Full.zip` | **Aynı ZIP** |
+| İndirilecek Release Paketi | `RaftSimplified-v2.0.0-Full.zip` | **Aynı ZIP** |
 | Otomatik Kurucu | `KUR-WINDOWS.bat` (çift tık) | `bash install-linux.sh` |
-| Mod DLL'leri | `Raft\BepInEx\plugins\RaftSimplified\*.dll` | `Raft/BepInEx/plugins/RaftSimplified/*.dll` |
+| Mod DLL'leri | `BarrelLootBoost.dll`, `RaftQoL.dll`, `StackSizeBoost.dll` | **Aynı 3 DLL** (`BepInEx/plugins/RaftSimplified/`) |
 | Yapılandırma | `Raft\BepInEx\config\BepInEx.cfg` & `com.mo4tal.raft.*.cfg` | `Raft/BepInEx/config/BepInEx.cfg` & `com.mo4tal.raft.*.cfg` |
 | Steam Launch Options | **Gerekmez** (boş bırakılır) | **Zorunlu:** `WINEDLLOVERRIDES="winhttp=n,b" %command%` |
 | Otomatik Kayıt Yedeği | `Belgeler\RaftSimplified-Backups\` | `~/.local/share/raft-simplified/backups/` |
-| Oyun Kayıt Klasörü | `%USERPROFILE%\AppData\LocalLow\Redbeet Interactive\Raft\User` | `<SteamLibrary>/steamapps/compatdata/648800/pfx/drive_c/users/steamuser/AppData/LocalLow/Redbeet Interactive/Raft/User` |
-| Log Dosyaları | `Raft\BepInEx\LogOutput.log` ve AppData `Player.log` | `Raft/BepInEx/LogOutput.log` ve Proton `Player.log` |
 
 ---
 
-## 2. Kurulum ve Güncelleme Akışı
+## 2. Kişisel vs Global (Ortak Sal) Senkronizasyon Mimarisi (`v2.0.0`)
 
-### Oyuncular İçin (Hazır Release ZIP ile)
-1. **İlk kurulumda:** [GitHub Releases](https://github.com/mo4tal/raft-simplified/releases/latest) üzerinden `RaftSimplified-v*-Full.zip` indirin ve çıkarın.
-   - **Windows:** `KUR-WINDOWS.bat` dosyasına çift tıklayın. Steam Başlatma Seçeneği eklemeyin.
-   - **Linux / Steam Deck:** Terminalde `bash install-linux.sh` çalıştırın ve Steam → Raft → Özellikler → Başlatma Seçenekleri alanına `WINEDLLOVERRIDES="winhttp=n,b" %command%` ekleyin.
-2. **Sonraki mod güncellemelerinde:** `RaftSimplified-v*-ModOnly.zip` indirip aynı kurucuyu çalıştırmanız yeterlidir; mevcut `.cfg` ayarlarınız otomatik korunur.
+`Raft Simplified v2.0.0`, standart vanilla `Message_IngameChat` kanalı üzerinden çalışan desync-korumalı **`GlobalSyncProtocol` (`[RSG|1|...]`)** katmanını kullanır:
 
-### Geliştiriciler İçin (Kaynaktan Paketleme)
-- Tüm modları derleyip hem `Full` hem `ModOnly` release paketlerini tek komutla üretmek için:
-  ```bash
-  make pack-release VERSION=1.3.0
-  ```
-- Yerel test için Linux'ta `make backup-saves && make deploy`, Windows'ta `python scripts/backup-saves.py && python scripts/deploy-local.py` çalıştırabilirsiniz.
+- **Global (Tüm Odaya Eşzamanlı Gösterilen & Senkronlanan Olaylar):**
+  - **Ortak Sal Teknoloji Evresi (`Evre 0..4`):** Herhangi bir oyuncu yeni bir tarif/araştırma/ada açtığında tüm ekibin sağ üst HUD rozeti ve sohbeti güncellenir.
+  - **Ufuk Konvoyu Lore Kayıtları (`#1..#15`):** Bir oyuncu varilden mühürlü konvoy şişesi bulduğunda hikâye metni ve kayıt kilidi tüm odadaki oyuncuların Konvoy Seyir Defteri'ne işlenir.
+  - **Efsanevi Tufan Kasası (`Tier 3`):** En nadir varil ikramiyesi tüm ekibe duyurulur.
+  - **Sal Savunma & 2x Zırh Uyarısı:** Köpekbalığı sal zeminini ısırmaya başladığında Host tüm ekibe soğuma korumalı (`22 sn`) savunma uyarısı ve `7.5 sn` süreli HUD göstergesi gönderir.
+- **Kişisel (Yalnızca Oyuncunun Kendisine Gösterilenler):**
+  - Normal olasılıklı varil kazançları sohbeti **hiç kirletmez**; sağ/sol eşya bildiriminde `RaftQoL` tarafından birleştirilmiş tek satırlık `+N` olarak görünür.
+  - Oyuncunun kendi `Sv.1..15` Kurtarma XP çubuğu, kişisel envanter `Sort` işlemi ve `/barrelstats` / `/stackstats` sorguları yalnızca kendisine gösterilir.
 
 ---
 
 ## 3. Multiplayer Güvenlik ve Desync Kuralları
 
-1. **İki tarafta da aynı sürüm ve aynı config:** Host ve client aynı `.dll` sürümünü ve aynı `.cfg` oranlarını kullanmalıdır.
-2. **Host vs Client otoritesini doğrulama:** Yeni bir mekaniği patch'lemeden önce `Assembly-CSharp.dll` içinde (`Raft_Network.IsHost` veya `Network_Player.IsLocalPlayer`) o işlemin kimin tarafında hesaplandığını kesin olarak doğrulayın.
-   - Örneğin oyuncunun kendi topladığı varil/kasa eşyaları yerel istemcide `Pickup` / `RandomDropper` / `Inventory.AddItem` üzerinden mi ekleniyor, yoksa yalnızca host'tan mı geliyor — her modda koddan kanıtlanmalıdır.
-3. **Özel ağ paketi gerekmedikçe vanilla protokole sadık kalın:** Yeni eşya/blok tanımlamak yerine oyunun mevcut `ItemManager` eşyalarını ve standart `Inventory.AddItem` / `PickupObjectManager` çağrılarını kullanmak desync ve kayıt bozulması riskini en aza indirir.
-4. **Vanilla'ya dönüş:** Modlar kayıt formatını bozmadığı sürece Windows'ta `KALDIR-WINDOWS.bat`, Linux'ta `bash install-linux.sh --uninstall` çalıştırmak (veya `BepInEx/plugins/RaftSimplified` klasörünü kaldırmak) oyunu anında vanilla hâline döndürür.
+1. **İki tarafta da aynı sürüm ve aynı config:** Host ve client aynı `.dll` sürümünü (`v2.0.0`) ve aynı `.cfg` oranlarını kullanmalıdır.
+2. **Kayıt Dosyası (`.rgd`) Saflığı:**
+   - Zırhlı blokların `2.0x` dayanıklılığı `RGD_Block.BlockMaxHealth` alanını değiştirmeden `Block.Damage` üzerinde kesirli hasar sönümleme ile uygulanır.
+   - Konvoy XP ve Lore ilerlemesi `.rgd` dosyasına dokunmadan `RaftSimplified_ConvoyProgress.tsv` yan dosyasında tutulur.
+   - Bu sayede modlar kaldırıldığında (`KALDIR-WINDOWS.bat` / `bash install-linux.sh --uninstall`) tüm dünyalar %100 vanilla olarak hatasız açılır.

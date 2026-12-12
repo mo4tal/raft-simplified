@@ -126,6 +126,20 @@ Bu rapor, yerel Steam Raft kurulumu (`~/.local/share/Steam/steamapps/common/Raft
   - Unity `2021.3.45f2` sahne geçişlerinde (`MainMenu` ↔ `Game`) `BepInEx` yönetici `GameObject`inin sahne temizliğiyle yok edilip `OnDestroy` tetiklemesini önlemek için `BepInEx/config/BepInEx.cfg` içinde `[Chainloader] HideManagerGameObject = true` ayarlanmalıdır.
   - Ek savunma katmanı olarak eklenti `Plugin.Awake()` içinde `HideFlags.HideAndDontSave` uygulanmalı ve `OnDestroy()` içinde `GameManager.IsQuittingApplication` kontrolü yapılmadan Harmony yamaları kaldırılmamalıdır.
 
+### 2.9. Bildirim Havuzu (`InventoryPickup`), Blok Zırhı (`Block` / `AI_State_Attack_Block_Shark`) ve Envanter Sıralama (`ilspycmd` Doğrulaması)
+
+- **Eşya Kazanım Bildirimi (`InventoryPickup` & `InventoryPickupMenuItem`):**
+  - `PlayerInventory.AddItem` her çağrıda `inventoryPickup.ShowItem(uniqueItemName, amount)` tetikler; `Pickup.AddItemToInventory` içinde `RandomDropper.GetRandomItems()` eşyaları tek tek `AddItem(name, 1)` döngüsüyle eklediğinden vanilla oyunda peş peşe `+1` satırları oluşur.
+  - `InventoryPickup.items` (`private List<InventoryPickupMenuItem>`) havuzundaki aktif (`activeInHierarchy`) ve henüz solmamış (`canvasGroup.alpha >= 0.08f`) aynı eşya satırı üzerinde `CancelInvoke("StartFade")` + `SetItem(item, mergedTotal)` çağrılarak tüm loot kaynaklarında tek satırda `+N` birleştirmesi sağlanır.
+- **Zırhlı ve Sağlam Sal Zeminleri (`Block`, `Block_Foundation`, `FoundationArmor`, `AI_State_Attack_Block_Shark`, `RGD_Block`):**
+  - `Block_Foundation.Reinforced` (`FoundationArmor`) metal zırh durumunu tutar; `UniqueIndex` `382` (`Foundation_Tier3`), `383`/`387` (`Foundation_Triangular_Tier3`) ve `503` (`CollectionNet` gelişmiş ağ) güçlendirilmiş zemin bloklarıdır.
+  - `RGD_Block.BlockMaxHealth` değeri kayıt dosyasına serileştirildiğinden `MaxHealth` değerini kalıcı çarpmak yerine `Block.Damage(int damage)` üzerinde kesirli hasar biriktirici (`incomingDamage / 2.0f + carry`) kullanmak hem tek sayılı köpekbalığı ısırıklarında (`5` hasar → `2, 3, 2, 3...` → `100` HP için tam `40` ısırık = `2.000x` efektif can) sıfır yuvarlama kayması sağlar hem de `.rgd` kayıt dosyalarını %100 vanilla uyumlu tutar.
+- **Oyuncu Envanteri Sıralama Güvenliği (`Inventory.Sort()` vs `PlayerInventory.Clear()`):**
+  - Vanilla `Inventory.Sort()` içeride `Clear()` çağırdığı ve `PlayerInventory.Clear()` kuşanılmış tüm `equipSlots` (sırt çantası, zırh, palet, kafa lambası) yuvalarını sıfırladığı için `PlayerInventory` üzerinde doğrudan `Sort()` **çağrılmamalıdır**.
+  - Bunun yerine `Storage_Small.inventoryPrefab` üzerindeki `sortButton` prefab'ı `PlayerInventory` üzerine klonlanıp `onClick` dinleyicisi sıfırlanarak yalnızca aktif (`slot.active && slot.gameObject.activeSelf`) çanta yuvalarını düzenleyen, `equipSlots` ve `Hotbar` dizilimini koruyan sıfır kayıplı sıralama motoruna bağlanır.
+- **Oyun İçi Font Atlası ve ASCII Türkçe:**
+  - `ChatMessagePanel.chatText` (`TextMeshProUGUI`) ve oyun içi UI font atlasları Türkçe özel harfleri (`ç, ğ, ı, İ, ö, ş, ü`) içermediğinden oyun içi arayüz ve sohbet metinleri ASCII Türkçe (`AsciiTurkish.Sanitize`) ile üretilmelidir.
+
 ---
 
 ## 3. Hızlı İnceleme Komutları

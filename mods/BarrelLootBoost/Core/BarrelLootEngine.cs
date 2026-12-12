@@ -40,6 +40,7 @@ public static class BarrelLootEngine
 
         return parsed / 100f;
     }
+
     public static IReadOnlyList<string> ParseCsvList(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -102,11 +103,33 @@ public static class BarrelLootEngine
             : (clampedMax, clampedMin);
     }
 
+    public static float ComputeSoftPityAdditiveBonus(
+        int barrelsSinceLastTrigger,
+        ProbabilisticLootOptions? options)
+    {
+        if (options == null || !options.EnableSoftPity)
+        {
+            return 0f;
+        }
+
+        int excess = barrelsSinceLastTrigger - options.SoftPityThreshold;
+        if (excess <= 0)
+        {
+            return 0f;
+        }
+
+        return Math.Clamp(excess * options.SoftPityBonusPerBarrel, 0f, 0.75f);
+    }
+
     /// <summary>
     /// Selects at most one loot tier from mutually exclusive probability bands.
     /// Tiers are evaluated from rarest/highest multiplier (Tier3 -> Tier2 -> Tier1).
     /// </summary>
-    public static LootTierDefinition? SelectTier(float roll01, BarrelLootSettings settings, float chanceMultiplier = 1.0f)
+    public static LootTierDefinition? SelectTier(
+        float roll01,
+        BarrelLootSettings settings,
+        float chanceMultiplier = 1.0f,
+        float additivePityBonus = 0.0f)
     {
         if (settings == null)
         {
@@ -117,18 +140,32 @@ public static class BarrelLootEngine
             ? 0f
             : chanceMultiplier;
 
+        float pity = (float.IsNaN(additivePityBonus) || float.IsInfinity(additivePityBonus) || additivePityBonus < 0f)
+            ? 0f
+            : additivePityBonus;
+
         float r = float.IsNaN(roll01) ? 1.0f : Math.Clamp(roll01, 0f, 0.9999999f);
 
         float c3 = Math.Clamp(settings.Tier3.Chance * mult, 0f, 1f);
         float c2 = Math.Clamp(settings.Tier2.Chance * mult, 0f, 1f);
         float c1 = Math.Clamp(settings.Tier1.Chance * mult, 0f, 1f);
 
-        float total = c3 + c2 + c1;
-        if (total <= 0f)
+        float baseTotal = c3 + c2 + c1;
+        if (baseTotal <= 0f)
         {
             return null;
         }
 
+        if (pity > 0f && mult > 0f)
+        {
+            // Soft pity tum aktif kademelere oransal olarak dagitilir.
+            float factor = (baseTotal + pity) / baseTotal;
+            c3 *= factor;
+            c2 *= factor;
+            c1 *= factor;
+        }
+
+        float total = c3 + c2 + c1;
         if (total > 1.0f)
         {
             float scale = 1.0f / total;
@@ -177,7 +214,9 @@ public static class BarrelLootEngine
         BarrelRollTracker? tracker,
         ProgressionEvaluation? progression,
         ProgressionOptions? progressionOptions,
-        IReadOnlyDictionary<ProgressionStage, StageLootPool>? stageCatalog = null)
+        IReadOnlyDictionary<ProgressionStage, StageLootPool>? stageCatalog = null,
+        float extraRelativeChanceBonus = 0f,
+        ProbabilisticLootOptions? pityOptions = null)
     {
         if (settings == null)
         {
@@ -193,6 +232,8 @@ public static class BarrelLootEngine
             ? progression.Stage
             : null;
 
+        int streakBeforeRoll = tracker?.BarrelsSinceLastTrigger ?? 0;
+
         if (tracker != null && !tracker.TryBeginRoll(out int cooldownRemaining))
         {
             return new BarrelLootRollResult(
@@ -205,9 +246,14 @@ public static class BarrelLootEngine
                 containerKind: containerKind);
         }
 
-        float chanceMultiplier = settings.GetChanceMultiplier(containerKind);
+        float safeExtraRel = (float.IsNaN(extraRelativeChanceBonus) || float.IsInfinity(extraRelativeChanceBonus) || extraRelativeChanceBonus < 0f)
+            ? 0f
+            : extraRelativeChanceBonus;
+        float chanceMultiplier = settings.GetChanceMultiplier(containerKind) * (1.0f + safeExtraRel);
+        float pityBonus = ComputeSoftPityAdditiveBonus(streakBeforeRoll + 1, pityOptions);
+
         float roll = rng.NextFloat01();
-        LootTierDefinition? tier = SelectTier(roll, settings, chanceMultiplier);
+        LootTierDefinition? tier = SelectTier(roll, settings, chanceMultiplier, pityBonus);
         if (tier == null)
         {
             return new BarrelLootRollResult(
@@ -234,6 +280,296 @@ public static class BarrelLootEngine
             cooldownRemaining: 0,
             progressionStage: activeStage,
             containerKind: containerKind);
+    }
+
+    /// <summary>
+    /// Saf ADD hesaplayici: Vanilla'nin verdigi esya miktarini asla ezmez ("set" etmez).
+    /// Vanilla esyalar envantere zaten eklendigi icin yalnizca uzerine eklenecek EK (+N) miktari uretir.
+    /// Ornek: Vanilla 5 Plank verdiyse ve Multiplier=5 ise buradan +20 doner (toplam 5 + 20 = 25);
+    /// ek olarak paket odulunde +5 Plank varsa toplam 5 + 20 + 5 = 30 Plank olur.
+    /// </summary>
+    public static IReadOnlyList<ItemGrant> ComputeAdditiveVanillaSurgeGrants(
+        IReadOnlyList<VanillaLootEntry>? observedVanillaLoot,
+        int multiplier,
+        bool multiplyNonStackableItems,
+        int maxSingleGrantAmount = 999)
+    {
+        if (observedVanillaLoot == null || observedVanillaLoot.Count == 0 || multiplier <= 1)
+        {
+            return Array.Empty<ItemGrant>();
+        }
+
+        int ceiling = Math.Max(1, maxSingleGrantAmount);
+        var additives = new List<ItemGrant>(observedVanillaLoot.Count);
+
+        for (int i = 0; i < observedVanillaLoot.Count; i++)
+        {
+            VanillaLootEntry entry = observedVanillaLoot[i];
+            if (entry.Amount <= 0 || string.IsNullOrWhiteSpace(entry.ItemName))
+            {
+                continue;
+            }
+
+            if (!entry.IsStackable && !multiplyNonStackableItems)
+            {
+                continue;
+            }
+
+            int targetTotal = SafeMultiplyAmount(entry.Amount, multiplier, ceiling);
+            int extraToAdd = targetTotal - entry.Amount;
+            if (extraToAdd > 0)
+            {
+                AddOrMergeGrant(additives, entry.ItemName, extraToAdd, ceiling);
+            }
+        }
+
+        return additives;
+    }
+
+    /// <summary>
+    /// Her varilde bagimsiz olasiliklarla calisan katmanli ek ganimet motoru:
+    /// 1) Temel yapi takviyesi, 2) Zanaat bileseni, 3) Taze erzak/mutfak, 4) Nadir okyanus yadigari.
+    /// </summary>
+    public static IReadOnlyList<ItemGrant> RollEverydayProbabilisticGrants(
+        ProbabilisticLootOptions options,
+        BarrelLootSettings settings,
+        IRandomSource rng,
+        ContainerKind containerKind,
+        ProgressionEvaluation? progression,
+        ProgressionOptions? progressionOptions,
+        DetailedMasteryInfo mastery,
+        IReadOnlyDictionary<ProgressionStage, StageLootPool>? stageCatalog,
+        out bool triggeredRareSalvage)
+    {
+        triggeredRareSalvage = false;
+
+        if (options == null || !options.EnableEverydayProbabilisticDrops)
+        {
+            return Array.Empty<ItemGrant>();
+        }
+
+        ProgressionEvaluation safeEval = progression ?? ProgressionEvaluator.Evaluate(ProgressionSnapshot.Empty, progressionOptions);
+        ProgressionOptions safeProgOpts = progressionOptions ?? ProgressionOptions.CreateDefault();
+        ProgressionStage effectiveStage = safeProgOpts.EnableProgressionScaling
+            ? safeEval.Stage
+            : ProgressionStage.Stage0_EarlyRaft;
+
+        StageLootPool pool = TieredLootCatalog.ResolveStagePool(effectiveStage, stageCatalog);
+        float luckMultiplier = settings.GetChanceMultiplier(containerKind) * (1.0f + mastery.RelativeLuckBonus);
+        var grants = new List<ItemGrant>(4);
+
+        // 1) Temel Yapi Takviyesi
+        float baseChance = Math.Clamp(options.BaseSupplyChance * luckMultiplier, 0f, 1.0f);
+        if (baseChance > 0f && rng.NextFloat01() < baseChance && options.BaseSupplyMax > 0)
+        {
+            int amt = rng.NextIntInclusive(options.BaseSupplyMin, options.BaseSupplyMax);
+            string? picked = PickEligibleItem(
+                pool.BaseSupplyPool,
+                pool.FallbackBasicPool,
+                pool.Stage,
+                safeEval,
+                safeProgOpts,
+                rng);
+            if (!string.IsNullOrEmpty(picked) && amt > 0)
+            {
+                AddOrMergeGrant(grants, picked!, amt, settings.MaxSingleGrantAmount);
+            }
+        }
+
+        // 2) Zanaat & Bilesen
+        float compChance = Math.Clamp(options.ComponentChance * luckMultiplier, 0f, 1.0f);
+        if (compChance > 0f && rng.NextFloat01() < compChance && options.ComponentMax > 0)
+        {
+            int amt = rng.NextIntInclusive(options.ComponentMin, options.ComponentMax);
+            string? picked = PickEligibleItem(
+                pool.ComponentPool,
+                pool.FallbackBasicPool,
+                pool.Stage,
+                safeEval,
+                safeProgOpts,
+                rng);
+            if (!string.IsNullOrEmpty(picked) && amt > 0)
+            {
+                AddOrMergeGrant(grants, picked!, amt, settings.MaxSingleGrantAmount);
+            }
+        }
+
+        // 3) Taze Erzak & Mutfak
+        float provChance = Math.Clamp(options.ProvisionChance * luckMultiplier, 0f, 1.0f);
+        if (provChance > 0f && rng.NextFloat01() < provChance && options.ProvisionMax > 0)
+        {
+            int amt = rng.NextIntInclusive(options.ProvisionMin, options.ProvisionMax);
+            string? picked = PickEligibleItem(
+                pool.ProvisionPool,
+                pool.FallbackFoodPool,
+                pool.Stage,
+                safeEval,
+                safeProgOpts,
+                rng);
+            if (!string.IsNullOrEmpty(picked) && amt > 0)
+            {
+                AddOrMergeGrant(grants, picked!, amt, settings.MaxSingleGrantAmount);
+            }
+        }
+
+        // 4) Nadir Okyanus Yadigari
+        float rareChance = Math.Clamp(options.RareSalvageChance * luckMultiplier, 0f, 1.0f);
+        if (rareChance > 0f && rng.NextFloat01() < rareChance)
+        {
+            string? picked = PickEligibleItem(
+                pool.RareSalvagePool,
+                pool.FallbackBasicPool,
+                pool.Stage,
+                safeEval,
+                safeProgOpts,
+                rng);
+            if (!string.IsNullOrEmpty(picked))
+            {
+                triggeredRareSalvage = true;
+                AddOrMergeGrant(grants, picked!, 1, settings.MaxSingleGrantAmount);
+            }
+        }
+
+        return grants;
+    }
+
+    /// <summary>
+    /// Tam v2.0.0 varil/kasa ADD ganimet, XP, 15 seviye ve 15 bolum Lore motoru.
+    /// </summary>
+    public static AdditiveBarrelLootPlan BuildCompleteAdditiveLootPlan(
+        BarrelLootSettings settings,
+        ProbabilisticLootOptions probOptions,
+        IRandomSource rng,
+        ContainerKind containerKind,
+        IReadOnlyList<VanillaLootEntry>? observedVanillaLoot,
+        bool multiplyNonStackableItems,
+        BarrelRollTracker? tracker,
+        ProgressionEvaluation? progression,
+        ProgressionOptions? progressionOptions,
+        IReadOnlyDictionary<ProgressionStage, StageLootPool>? stageCatalog = null,
+        BarrelLootRollResult? preRolledSurge = null)
+    {
+        if (settings == null)
+        {
+            throw new ArgumentNullException(nameof(settings));
+        }
+
+        if (probOptions == null)
+        {
+            throw new ArgumentNullException(nameof(probOptions));
+        }
+
+        if (rng == null)
+        {
+            throw new ArgumentNullException(nameof(rng));
+        }
+
+        ProgressionOptions safeProgOptions = progressionOptions ?? ProgressionOptions.CreateDefault();
+        ProgressionEvaluation safeProgression = progression ?? ProgressionEvaluator.Evaluate(ProgressionSnapshot.Empty, safeProgOptions);
+        ProgressionStage effectiveStage = safeProgOptions.EnableProgressionScaling
+            ? safeProgression.Stage
+            : ProgressionStage.Stage0_EarlyRaft;
+
+        int xpBefore = tracker?.SalvageXp ?? 0;
+        uint loreMaskBefore = tracker?.UnlockedLoreMask ?? 0u;
+        DetailedMasteryInfo masteryBefore = ProgressionEvaluator.EvaluateMastery(effectiveStage, xpBefore, safeProgOptions);
+
+        BarrelLootRollResult surgeRoll = preRolledSurge ?? RollBonusLoot(
+            settings,
+            rng,
+            containerKind,
+            tracker,
+            safeProgression,
+            safeProgOptions,
+            stageCatalog,
+            extraRelativeChanceBonus: masteryBefore.RelativeLuckBonus,
+            pityOptions: probOptions);
+
+        IReadOnlyList<VanillaLootEntry> safeVanilla = observedVanillaLoot ?? Array.Empty<VanillaLootEntry>();
+        IReadOnlyList<ItemGrant> vanillaSurgeAdditives = surgeRoll.Tier != null
+            ? ComputeAdditiveVanillaSurgeGrants(
+                safeVanilla,
+                surgeRoll.Tier.Multiplier,
+                multiplyNonStackableItems,
+                settings.MaxSingleGrantAmount)
+            : Array.Empty<ItemGrant>();
+
+        IReadOnlyList<ItemGrant> everydayGrants = RollEverydayProbabilisticGrants(
+            probOptions,
+            settings,
+            rng,
+            containerKind,
+            safeProgression,
+            safeProgOptions,
+            masteryBefore,
+            stageCatalog,
+            out bool triggeredRare);
+
+        int xpGained = ProgressionEvaluator.ComputeXpGain(
+            containerKind,
+            hadSurgeOrRare: surgeRoll.Tier != null || triggeredRare);
+        int xpAfter = xpBefore + xpGained;
+        DetailedMasteryInfo masteryAfter = ProgressionEvaluator.EvaluateMastery(effectiveStage, xpAfter, safeProgOptions);
+
+        LoreChapter? unlockedLore = null;
+        uint updatedLoreMask = loreMaskBefore;
+        if (probOptions.EnableLoreDrops && safeProgOptions.EnableProgressionScaling)
+        {
+            unlockedLore = LoreCatalog.FindNextEligibleToUnlock(
+                loreMaskBefore,
+                effectiveStage,
+                masteryAfter.Level,
+                xpAfter);
+            if (unlockedLore != null)
+            {
+                updatedLoreMask = LoreCatalog.MarkUnlocked(loreMaskBefore, unlockedLore.Id);
+            }
+        }
+
+        tracker?.ApplyProgressionOutcome(
+            xpGained: xpGained,
+            updatedLoreMask: updatedLoreMask,
+            hadEverydayBonus: everydayGrants.Count > 0,
+            hadRareSalvage: triggeredRare);
+
+        var totalAdditives = new List<ItemGrant>(
+            vanillaSurgeAdditives.Count +
+            surgeRoll.BonusGrants.Count +
+            everydayGrants.Count +
+            (unlockedLore?.RelicRewards.Count ?? 0));
+
+        MergeGrantList(totalAdditives, vanillaSurgeAdditives, settings.MaxSingleGrantAmount);
+        MergeGrantList(totalAdditives, surgeRoll.BonusGrants, settings.MaxSingleGrantAmount);
+        MergeGrantList(totalAdditives, everydayGrants, settings.MaxSingleGrantAmount);
+        if (unlockedLore != null)
+        {
+            MergeGrantList(totalAdditives, unlockedLore.RelicRewards, settings.MaxSingleGrantAmount);
+        }
+
+        return new AdditiveBarrelLootPlan(
+            surgeRoll: surgeRoll,
+            observedVanillaLoot: safeVanilla,
+            vanillaSurgeAdditiveGrants: vanillaSurgeAdditives,
+            everydayProbabilisticGrants: everydayGrants,
+            triggeredRareSalvage: triggeredRare,
+            unlockedLoreChapter: unlockedLore,
+            masteryBefore: masteryBefore,
+            masteryAfter: masteryAfter,
+            xpGained: xpGained,
+            updatedLoreMask: updatedLoreMask,
+            totalAdditiveGrants: totalAdditives);
+    }
+
+    private static void MergeGrantList(List<ItemGrant> target, IReadOnlyList<ItemGrant> source, int maxSingleGrantAmount)
+    {
+        for (int i = 0; i < source.Count; i++)
+        {
+            ItemGrant grant = source[i];
+            if (grant.Amount > 0 && !string.IsNullOrWhiteSpace(grant.ItemName))
+            {
+                AddOrMergeGrant(target, grant.ItemName, grant.Amount, maxSingleGrantAmount);
+            }
+        }
     }
 
     private static IReadOnlyList<ItemGrant> BuildClassicGrants(
@@ -305,7 +641,7 @@ public static class BarrelLootEngine
             string? food = PickEligibleItem(pool.FoodPool, pool.FallbackFoodPool, pool.Stage, progression, progressionOptions, rng);
             if (!string.IsNullOrEmpty(food))
             {
-                AddOrMergeGrant(grants, food, tier.CookedVegetableAmount, settings.MaxSingleGrantAmount);
+                AddOrMergeGrant(grants, food!, tier.CookedVegetableAmount, settings.MaxSingleGrantAmount);
             }
         }
 
@@ -343,7 +679,7 @@ public static class BarrelLootEngine
 
                 if (!string.IsNullOrEmpty(primaryItem))
                 {
-                    AddOrMergeGrant(grants, primaryItem, primaryAmount, settings.MaxSingleGrantAmount);
+                    AddOrMergeGrant(grants, primaryItem!, primaryAmount, settings.MaxSingleGrantAmount);
                 }
             }
         }
@@ -364,7 +700,7 @@ public static class BarrelLootEngine
 
             if (!string.IsNullOrEmpty(secondaryItem))
             {
-                AddOrMergeGrant(grants, secondaryItem, secondaryAmount, settings.MaxSingleGrantAmount);
+                AddOrMergeGrant(grants, secondaryItem!, secondaryAmount, settings.MaxSingleGrantAmount);
             }
         }
 
@@ -577,6 +913,12 @@ public static class BarrelLootEngine
         if (string.Equals(arg, "reset", StringComparison.OrdinalIgnoreCase))
         {
             subCommand = "reset";
+            return true;
+        }
+
+        if (string.Equals(arg, "lore", StringComparison.OrdinalIgnoreCase))
+        {
+            subCommand = "lore";
             return true;
         }
 

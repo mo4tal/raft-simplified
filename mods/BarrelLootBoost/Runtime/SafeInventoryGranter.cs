@@ -6,11 +6,11 @@ namespace RaftSimplified.BarrelLootBoost.Runtime;
 
 internal static class SafeInventoryGranter
 {
-    public static void GrantItemChunked(PlayerInventory inventory, Item_Base baseItem, int totalAmount)
+    public static int GrantItemChunked(PlayerInventory inventory, Item_Base baseItem, int totalAmount)
     {
         if (inventory == null || baseItem == null || totalAmount <= 0)
         {
-            return;
+            return 0;
         }
 
         bool isStackable = baseItem.settings_Inventory != null && baseItem.settings_Inventory.Stackable;
@@ -37,5 +37,7 @@ internal static class SafeInventoryGranter
         {
             inventory.AddItem(baseItem.UniqueName, chunks[i]);
         }
+
+        return effectiveAmount;
     }
 }

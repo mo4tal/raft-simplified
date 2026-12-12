@@ -1,6 +1,6 @@
 SHELL := /usr/bin/env bash
 PYTHON := python3
-VERSION ?= 1.3.0
+VERSION ?= 2.0.0
 DOTNET ?= $(shell ([ -x "$(HOME)/.local/bin/dotnet" ] && echo "$(HOME)/.local/bin/dotnet") || command -v dotnet 2>/dev/null || ([ -x "$(HOME)/.local/share/dotnet/dotnet" ] && echo "$(HOME)/.local/share/dotnet/dotnet"))
 
 .PHONY: help doctor inspect new-mod build deploy pack-win pack-win-full pack-release backup-saves logs setup-toolchain fetch-bepinex test test-py test-cs clean
@@ -41,7 +41,8 @@ new-mod:
 	@$(PYTHON) scripts/new-mod.py "$(NAME)" $(if $(DESC),--description "$(DESC)",)
 
 build:
-	@shopt -s nullglob; \
+	@set -e; \
+	shopt -s nullglob; \
 	projs=(mods/*/*.csproj); \
 	if [ $${#projs[@]} -eq 0 ]; then \
 		echo "mods/ altında henüz derlenecek mod yok."; exit 0; \
@@ -96,7 +97,8 @@ test-py:
 	@$(PYTHON) -m unittest discover -s tests -v
 
 test-cs:
-	@shopt -s nullglob; \
+	@set -e; \
+	shopt -s nullglob; \
 	test_projs=(tests/*/*.csproj); \
 	if [ $${#test_projs[@]} -eq 0 ]; then \
 		echo "tests/ altında C# test projesi yok."; exit 0; \

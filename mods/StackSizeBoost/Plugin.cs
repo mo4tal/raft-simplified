@@ -14,7 +14,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.stack-size-boost";
     public const string PluginName = "StackSizeBoost";
-    public const string PluginVersion = "1.1.0";
+    public const string PluginVersion = "1.2.0";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static ConfigFile? InstanceConfig { get; private set; }
@@ -38,7 +38,7 @@ public sealed class Plugin : BaseUnityPlugin
 
         if (!Settings.Enabled.Value)
         {
-            Log.LogInfo($"{PluginName} v{PluginVersion} yapılandırma ile devre dışı bırakıldı.");
+            Log.LogInfo($"{PluginName} v{PluginVersion} yapilandirma ile devre disi birakildi.");
             return;
         }
 
@@ -48,8 +48,8 @@ public sealed class Plugin : BaseUnityPlugin
 
         StackBoostSettings built = Settings.BuildSettings();
         Log.LogInfo(
-            $"{PluginName} v{PluginVersion} yüklendi. " +
-            $"Çarpan={built.GlobalMultiplier:0.##}x (5'e yuvarlama={built.RoundToMultipleOfFive}, tavan={built.MaxStackSize})");
+            $"{PluginName} v{PluginVersion} yuklendi. " +
+            $"Carpan={built.GlobalMultiplier:0.##}x (5'e yuvarlama={built.RoundToMultipleOfFive}, tavan={built.MaxStackSize})");
 
         if (ItemManager.ItemsLoaded)
         {

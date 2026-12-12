@@ -3,8 +3,16 @@ using System.Collections.Generic;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using RaftSimplified.BarrelLootBoost.Core;
+using UnityEngine;
 
 namespace RaftSimplified.BarrelLootBoost.Configuration;
+
+public enum ChatNotificationMode
+{
+    None = 0,
+    MajorOnly = 1,
+    AllTiers = 2,
+}
 
 internal sealed class BarrelLootConfig
 {
@@ -16,8 +24,30 @@ internal sealed class BarrelLootConfig
     public ConfigEntry<int> MinBarrelsBetweenTriggers { get; }
 
     public ConfigEntry<bool> ShowInGameChatNotification { get; }
+    public ConfigEntry<string> ChatNotificationLevel { get; }
     public ConfigEntry<bool> ShowStageUnlockNotification { get; }
     public ConfigEntry<bool> BroadcastLegendaryToParty { get; }
+    public ConfigEntry<bool> BroadcastGlobalMilestones { get; }
+
+    public ConfigEntry<bool> ShowCompactHudStatus { get; }
+    public ConfigEntry<bool> ShowInventoryGuidePanel { get; }
+    public ConfigEntry<KeyCode> ToggleHudKey { get; }
+
+    public ConfigEntry<bool> EnableEverydayProbabilisticDrops { get; }
+    public ConfigEntry<string> BaseSupplyChancePercent { get; }
+    public ConfigEntry<int> BaseSupplyMin { get; }
+    public ConfigEntry<int> BaseSupplyMax { get; }
+    public ConfigEntry<string> ComponentChancePercent { get; }
+    public ConfigEntry<int> ComponentMin { get; }
+    public ConfigEntry<int> ComponentMax { get; }
+    public ConfigEntry<string> ProvisionChancePercent { get; }
+    public ConfigEntry<int> ProvisionMin { get; }
+    public ConfigEntry<int> ProvisionMax { get; }
+    public ConfigEntry<string> RareSalvageChancePercent { get; }
+    public ConfigEntry<bool> EnableSoftPity { get; }
+    public ConfigEntry<int> SoftPityThreshold { get; }
+    public ConfigEntry<string> SoftPityBonusPercentPerBarrel { get; }
+    public ConfigEntry<bool> EnableLoreStoryDrops { get; }
 
     public ConfigEntry<bool> IncludeFloatingBarrels { get; }
     public ConfigEntry<bool> IncludeFloatingCrates { get; }
@@ -46,6 +76,7 @@ internal sealed class BarrelLootConfig
 
     private readonly object _cacheSync = new();
     private BarrelLootSettings? _cachedSettings;
+    private ProbabilisticLootOptions? _cachedProbOptions;
     private BarrelScopeOptions? _cachedScope;
     private ProgressionOptions? _cachedProgressionOptions;
     private IReadOnlyDictionary<ProgressionStage, StageLootPool>? _cachedStageCatalog;
@@ -56,36 +87,37 @@ internal sealed class BarrelLootConfig
     {
         config.SettingChanged += (_, _) => InvalidateCache();
         config.ConfigReloaded += (_, _) => InvalidateCache();
+
         Enabled = config.Bind(
             "General",
             "Enabled",
             true,
-            "Modu etkinleştirir veya devre dışı bırakır.");
+            "Modu etkinlestirir veya devre disi birakir.");
 
         LogBonusTriggers = config.Bind(
             "General",
             "LogBonusTriggers",
             true,
-            "5x / 7x / 10x bonus tetiklendiğinde BepInEx loguna ayrıntılı özet yazar.");
+            "Kademe veya nadir ganimet tetiklendiginde BepInEx loguna ayrintili ADD ozeti yazar.");
 
         LogEveryBarrelRoll = config.Bind(
             "General",
             "LogEveryBarrelRoll",
             false,
-            "Hata ayıklama için her varil/kasa toplandığında zar sonucunu ve gerçekleşen oranı BepInEx loguna yazar.");
+            "Hata ayiklama icin her varil/kasa toplandiginda zar sonucunu BepInEx loguna yazar.");
 
         MultiplyNonStackableItems = config.Bind(
             "General",
             "MultiplyNonStackableItems",
             false,
-            "false ise plan/tarif/şapka gibi istiflenemeyen (StackSize=1) eşyalar 1 adet kalır; yalnız istiflenebilir eşyalar çarpılır.");
+            "false ise plan/tarif/sapka gibi istiflenemeyen (StackSize=1) esyalar 1 adet kalir; yalniz istiflenebilir esyalar katlanip uzerine eklenir.");
 
         MaxSingleGrantAmount = config.Bind(
             "General",
             "MaxSingleGrantAmount",
             999,
             new ConfigDescription(
-                "Tek bir eşya eklemesinde güvenli üst sınır.",
+                "Tek bir esya eklemesinde guvenli ust sinir.",
                 new AcceptableValueRange<int>(1, 9999)));
 
         MinBarrelsBetweenTriggers = config.Bind(
@@ -93,143 +125,257 @@ internal sealed class BarrelLootConfig
             "MinBarrelsBetweenTriggers",
             3,
             new ConfigDescription(
-                "Bir bonus tetiklendikten sonra arka arkaya patlamayı önlemek için beklenecek minimum varil sayısı (0 = soğuma kapalı).",
+                "Buyuk kademe (5x/7x/10x) tetiklendikten sonra ardarda patlamayi onleyen minimum varil sayisi.",
                 new AcceptableValueRange<int>(0, 50)));
 
         ShowInGameChatNotification = config.Bind(
             "Feedback",
             "ShowInGameChatNotification",
             true,
-            "Bonus tetiklendiğinde oyun içi sohbet penceresinde yalnızca size kısa bildirim gösterir.");
+            "Sohbet bildirimlerinin genel anahtari (spam yapmamasi icin ChatNotificationLevel=MajorOnly onerilir).");
+
+        ChatNotificationLevel = config.Bind(
+            "Feedback",
+            "ChatNotificationLevel",
+            "MajorOnly",
+            "Sohbet bildirim seviyesi: MajorOnly (yalnizca yeni evre, yeni Lore kaydi ve Efsanevi Tier 3 - chat spam yok), AllTiers veya None.");
 
         ShowStageUnlockNotification = config.Bind(
             "Feedback",
             "ShowStageUnlockNotification",
             true,
-            "Yeni bir ilerleme evresi (Evre 1..4) açıldığında oyun içi sohbette bildirir.");
+            "Yeni bir ilerleme evresi (Evre 1..4) acildiginda bildirir.");
 
         BroadcastLegendaryToParty = config.Bind(
             "Feedback",
             "BroadcastLegendaryToParty",
-            false,
-            "true ise yalnızca Tier 3 (10x Efsanevi) tetiklendiğinde sohbette tüm odaya duyuru gönderir.");
+            true,
+            "true ise Tier 3 (Efsanevi Tufan Kasasi) ciktiginda tum odaya global duyuru yapar.");
+
+        BroadcastGlobalMilestones = config.Bind(
+            "Feedback",
+            "BroadcastGlobalMilestones",
+            true,
+            "true ise yeni Evre ve yeni Konvoy Lore Kaydi acildiginda tum oyunculara global olarak senkronize eder.");
+
+        ShowCompactHudStatus = config.Bind(
+            "UI",
+            "ShowCompactHudStatus",
+            true,
+            "Sag ust kosede oyunla uyumlu, sade 2 satirlik Global Sal + Kisisel Seviye rozetini gosterir.");
+
+        ShowInventoryGuidePanel = config.Bind(
+            "UI",
+            "ShowInventoryGuidePanel",
+            true,
+            "Envanter (Tab) acildiginda komutsuz seviye gelistirme rehberini ve Konvoy Lore Gunlugu kartini gosterir.");
+
+        ToggleHudKey = config.Bind(
+            "UI",
+            "ToggleHudKey",
+            KeyCode.F8,
+            "Oyun icinde sag ustteki sade seviye rozetini anlik gizleyip acma tusu.");
+
+        EnableEverydayProbabilisticDrops = config.Bind(
+            "ProbabilisticLoot",
+            "EnableEverydayProbabilisticDrops",
+            true,
+            "true ise her varil/kasada vanilla ganimetin USTUNE (ADD mantigiyla) bagimsiz olasilikli yeni esyalar eklenir.");
+
+        BaseSupplyChancePercent = config.Bind(
+            "ProbabilisticLoot",
+            "BaseSupplyChancePercent",
+            "42.0",
+            "Her varilde temel insaat malzemesi (+1..3) eklenme olasiligi (%).");
+
+        BaseSupplyMin = config.Bind(
+            "ProbabilisticLoot",
+            "BaseSupplyMin",
+            1,
+            new ConfigDescription("Minimum ek temel yapi malzemesi.", new AcceptableValueRange<int>(0, 100)));
+
+        BaseSupplyMax = config.Bind(
+            "ProbabilisticLoot",
+            "BaseSupplyMax",
+            3,
+            new ConfigDescription("Maksimum ek temel yapi malzemesi.", new AcceptableValueRange<int>(0, 100)));
+
+        ComponentChancePercent = config.Bind(
+            "ProbabilisticLoot",
+            "ComponentChancePercent",
+            "22.0",
+            "Her varilde evreye uygun ara zanaat bileseni (+1..2) eklenme olasiligi (%).");
+
+        ComponentMin = config.Bind(
+            "ProbabilisticLoot",
+            "ComponentMin",
+            1,
+            new ConfigDescription("Minimum ek zanaat bileseni.", new AcceptableValueRange<int>(0, 100)));
+
+        ComponentMax = config.Bind(
+            "ProbabilisticLoot",
+            "ComponentMax",
+            2,
+            new ConfigDescription("Maksimum ek zanaat bileseni.", new AcceptableValueRange<int>(0, 100)));
+
+        ProvisionChancePercent = config.Bind(
+            "ProbabilisticLoot",
+            "ProvisionChancePercent",
+            "16.0",
+            "Her varilde taze meyve, tohum, merhem veya pismis yemek (+1..2) eklenme olasiligi (%).");
+
+        ProvisionMin = config.Bind(
+            "ProbabilisticLoot",
+            "ProvisionMin",
+            1,
+            new ConfigDescription("Minimum ek erzak/mutfak esyasi.", new AcceptableValueRange<int>(0, 100)));
+
+        ProvisionMax = config.Bind(
+            "ProbabilisticLoot",
+            "ProvisionMax",
+            2,
+            new ConfigDescription("Maksimum ek erzak/mutfak esyasi.", new AcceptableValueRange<int>(0, 100)));
+
+        RareSalvageChancePercent = config.Bind(
+            "ProbabilisticLoot",
+            "RareSalvageChancePercent",
+            "5.0",
+            "Her varilde evreye uygun nadir yadigar (yem, merhem, pil, kulce, ticaret jetonu, kaset vb.) cikma olasiligi (%).");
+
+        EnableSoftPity = config.Bind(
+            "ProbabilisticLoot",
+            "EnableSoftPity",
+            true,
+            "Uzun sure buyuk ikramiye kademesi cikmazsa sanssizlik korumasini (Soft Pity) devreye sokar.");
+
+        SoftPityThreshold = config.Bind(
+            "ProbabilisticLoot",
+            "SoftPityThreshold",
+            16,
+            new ConfigDescription("Soft Pity desteginin baslayacagi ust uste bos kademe varil sayisi.", new AcceptableValueRange<int>(3, 200)));
+
+        SoftPityBonusPercentPerBarrel = config.Bind(
+            "ProbabilisticLoot",
+            "SoftPityBonusPercentPerBarrel",
+            "2.5",
+            "Esik asildiktan sonra her ek varilde buyuk kademe sansina eklenecek yuzde artis (%).");
+
+        EnableLoreStoryDrops = config.Bind(
+            "ProbabilisticLoot",
+            "EnableLoreStoryDrops",
+            true,
+            "Seviye ve evre ilerledikce varillerden 15 bolumluk Ufuk Konvoyu Lore hikayesi ve tematik odulleri cikarir.");
 
         IncludeFloatingBarrels = config.Bind(
             "Scope",
             "IncludeFloatingBarrels",
             true,
-            "Denizdeki yüzen varilleri (Pickup_Floating_Barrel) kapsar.");
+            "Denizdeki yuzen varilleri (Pickup_Floating_Barrel) kapsar.");
 
         IncludeFloatingCrates = config.Bind(
             "Scope",
             "IncludeFloatingCrates",
             true,
-            "Denizdeki yüzen tahta kasaları (Pickup_Floating_Box) da kapsar.");
+            "Denizdeki yuzen tahta kasalari (Pickup_Floating_Box) kapsar.");
 
         IncludeLandmarkCrates = config.Bind(
             "Scope",
             "IncludeLandmarkCrates",
             true,
-            "Ada ve terk edilmiş sal/kule loot kasalarını (LandmarkCrate*) da kapsar.");
+            "Ada ve terk edilmis sal/kule loot kasalarini (LandmarkCrate*) kapsar.");
 
         ExtraBarrelNamePatterns = config.Bind(
             "Scope",
             "ExtraBarrelNamePatterns",
             string.Empty,
-            "Virgülle ayrılmış ek nesne/dropper adı kalıpları (isteğe bağlı).");
+            "Virgulle ayrilmis ek nesne/dropper adi kaliplari (istege bagli).");
 
         FloatingBarrelChanceMultiplier = config.Bind(
             "Scope",
             "FloatingBarrelChanceMultiplier",
             1.0f,
-            new ConfigDescription(
-                "Yüzen variller için şans çarpanı (1.0 = normal, 0.5 = yarı şans, 1.5 = %50 daha şanslı).",
-                new AcceptableValueRange<float>(0f, 5f)));
+            new ConfigDescription("Yuzen variller icin sans carpani.", new AcceptableValueRange<float>(0f, 5f)));
 
         FloatingCrateChanceMultiplier = config.Bind(
             "Scope",
             "FloatingCrateChanceMultiplier",
-            1.0f,
-            new ConfigDescription(
-                "Yüzen kasalar için şans çarpanı.",
-                new AcceptableValueRange<float>(0f, 5f)));
+            1.15f,
+            new ConfigDescription("Yuzen kasalar icin sans carpani.", new AcceptableValueRange<float>(0f, 5f)));
 
         LandmarkCrateChanceMultiplier = config.Bind(
             "Scope",
             "LandmarkCrateChanceMultiplier",
-            1.0f,
-            new ConfigDescription(
-                "Ada/kule kasaları için şans çarpanı.",
-                new AcceptableValueRange<float>(0f, 5f)));
+            1.25f,
+            new ConfigDescription("Ada/kule kasalari icin sans carpani.", new AcceptableValueRange<float>(0f, 5f)));
 
         CookedVegetablePool = config.Bind(
             "Pools",
             "CookedVegetablePool",
             "Cooked_Potato,Cooked_Beet",
-            "Klasik modda (EnableProgressionScaling=false) seçilecek pişmiş sebze ItemManager adları.");
+            "Klasik modda (EnableProgressionScaling=false) secilecek pismis sebze ItemManager adlari.");
 
         LeatherMeatPairs = config.Bind(
             "Pools",
             "LeatherMeatPairs",
             "Leather:Raw_GenericMeat",
-            "Klasik modda deri ve ilişkili pişmemiş et çiftleri (DeriAdi:EtAdi).");
+            "Klasik modda deri ve iliskili pismemis et ciftleri (DeriAdi:EtAdi).");
 
         MetalIngotItem = config.Bind(
             "Pools",
             "MetalIngotItem",
             "MetalIngot",
-            "Klasik modda bonus metal külçe eşyasının Raft ItemManager adı.");
+            "Klasik modda bonus metal kulce esyasinin Raft ItemManager adi.");
 
         PlankItem = config.Bind(
             "Pools",
             "PlankItem",
             "Plank",
-            "Bonus tahta eşyasının Raft ItemManager adı.");
+            "Bonus tahta esyasinin Raft ItemManager adi.");
 
         PlasticItem = config.Bind(
             "Pools",
             "PlasticItem",
             "Plastic",
-            "Bonus plastik eşyasının Raft ItemManager adı.");
+            "Bonus plastik esyasinin Raft ItemManager adi.");
 
         EnableProgressionScaling = config.Bind(
             "Progression",
             "EnableProgressionScaling",
             true,
-            "true ise çıkan ekstra eşyalar açılmış araştırmalara, öğrenilmiş tariflere ve hikâye adalarına göre 5 evrede seviyelendirilir.");
+            "true ise cikan ekstra esyalar arastirmalara, tariflere, hikaye adalarina ve 15 kurtarma seviyesine gore olceklenir.");
 
         ProgressionMode = config.Bind(
             "Progression",
             "ProgressionMode",
             "Hybrid",
-            "İlerleme ölçüm modu: Hybrid (araştırma + öğrenim + hikâye adaları), ResearchOnly veya StoryOnly.");
+            "Ilerleme olcum modu: Hybrid (arastirma + ogrenim + hikaye adalari), ResearchOnly veya StoryOnly.");
 
         ManualStageOverride = config.Bind(
             "Progression",
             "ManualStageOverride",
             -1,
             new ConfigDescription(
-                "-1 = otomatik ilerleme takibi; 0..4 arası bir değer verilirse evreyi sabitler.",
+                "-1 = otomatik ilerleme takibi; 0..4 arasi bir deger verilirse evreyi sabitler.",
                 new AcceptableValueRange<int>(-1, 4)));
 
         RequireItemUnlockedForSpecialGrants = config.Bind(
             "Progression",
             "RequireItemUnlockedForSpecialGrants",
             true,
-            "true ise aynı evredeki özel eşyalar (örn. MetalIngot, CopperIngot, BioFuel, TitaniumIngot) henüz araştırılmadıysa/önkoşulu açılmadıysa düşmez.");
+            "true ise ust seviye ozel esyalar henuz arastirilmadiysa/onkosulu acilmadiysa dusmez.");
 
         AllowLearnedCountFallback = config.Bind(
             "Progression",
             "AllowLearnedCountFallback",
             true,
-            "true ise toplam öğrenilmiş tarif sayısı 10'u geçtiğinde Evre 1 otomatik açılır.");
+            "true ise toplam ogrenilmis tarif sayisi 10'u gectiginde Evre 1 otomatik acilir.");
 
         CreativeModeStage = config.Bind(
             "Progression",
             "CreativeModeStage",
             4,
             new ConfigDescription(
-                "Tüm tariflerin baştan açık olduğu Creative/özel oyun modlarında kullanılacak varsayılan evre (0..4).",
+                "Creative modlarda kullanilacak varsayilan evre (0..4).",
                 new AcceptableValueRange<int>(0, 4)));
 
         Tier1 = BindTier(
@@ -301,63 +447,49 @@ internal sealed class BarrelLootConfig
                 section,
                 "ChancePercent",
                 defaultChancePercent,
-                "Bu kademenin yüzde cinsinden tetiklenme olasılığı (örn. 5.0 = %5, 0.5 = %0.5). Hem nokta hem virgül desteklenir."),
+                "Bu kademenin yuzde cinsinden tetiklenme olasiligi (orn. 5.0 = %5). Nokta ve virgul desteklenir."),
             multiplier: config.Bind(
                 section,
                 "Multiplier",
                 defaultMultiplier,
                 new ConfigDescription(
-                    "Varilin normal ganimetine uygulanacak çarpan.",
+                    "Varilin vanilla ganimetinin uzerine ADD olarak eklenecek hedef toplam carpan (orn. 5 => vanilla + 4x ek).",
                     new AcceptableValueRange<int>(1, 100))),
             cookedVeg: config.Bind(
                 section,
                 "CookedVegetableAmount",
                 defaultVeg,
-                new ConfigDescription(
-                    "Eklenecek yiyecek / pişmiş sebze adedi.",
-                    new AcceptableValueRange<int>(0, 500))),
+                new ConfigDescription("USTUNE eklenecek yiyecek adedi.", new AcceptableValueRange<int>(0, 500))),
             leather: config.Bind(
                 section,
                 "LeatherAmount",
                 defaultLeather,
-                new ConfigDescription(
-                    "Evre 1 ve sonrasında eklenecek deri/yün adedi.",
-                    new AcceptableValueRange<int>(0, 500))),
+                new ConfigDescription("Evre 1+ USTUNE eklenecek deri/yun adedi.", new AcceptableValueRange<int>(0, 500))),
             relatedRawMeat: config.Bind(
                 section,
                 "RelatedRawMeatAmount",
                 defaultMeat,
-                new ConfigDescription(
-                    "Evre 1 ve sonrasında seçilen deriyle ilişkili pişmemiş et adedi.",
-                    new AcceptableValueRange<int>(0, 500))),
+                new ConfigDescription("Evre 1+ USTUNE eklenecek iliskili et adedi.", new AcceptableValueRange<int>(0, 500))),
             ingotMin: config.Bind(
                 section,
                 "MetalIngotMin",
                 defaultIngotMin,
-                new ConfigDescription(
-                    "Eklenecek minimum ana ilerleme malzemesi (Evreye göre Hurda / Metal / Bakır / Biyoyakıt / Titanyum) adedi.",
-                    new AcceptableValueRange<int>(0, 500))),
+                new ConfigDescription("USTUNE eklenecek minimum ana ilerleme malzemesi adedi.", new AcceptableValueRange<int>(0, 500))),
             ingotMax: config.Bind(
                 section,
                 "MetalIngotMax",
                 defaultIngotMax,
-                new ConfigDescription(
-                    "Eklenecek maksimum ana ilerleme malzemesi adedi.",
-                    new AcceptableValueRange<int>(0, 500))),
+                new ConfigDescription("USTUNE eklenecek maksimum ana ilerleme malzemesi adedi.", new AcceptableValueRange<int>(0, 500))),
             plank: config.Bind(
                 section,
                 "PlankAmount",
                 defaultPlank,
-                new ConfigDescription(
-                    "Eklenecek tahta adedi.",
-                    new AcceptableValueRange<int>(0, 500))),
+                new ConfigDescription("USTUNE eklenecek ek tahta adedi.", new AcceptableValueRange<int>(0, 500))),
             plastic: config.Bind(
                 section,
                 "PlasticAmount",
                 defaultPlastic,
-                new ConfigDescription(
-                    "Eklenecek plastik adedi.",
-                    new AcceptableValueRange<int>(0, 500))));
+                new ConfigDescription("USTUNE eklenecek ek plastik adedi.", new AcceptableValueRange<int>(0, 500))));
     }
 
     private static StagePoolConfigEntries BindStagePool(ConfigFile config, string section, StageLootPool defaults)
@@ -367,22 +499,42 @@ internal sealed class BarrelLootConfig
                 section,
                 "FoodPool",
                 string.Join(",", defaults.FoodPool),
-                "Bu evrede seçilebilecek yiyecek ItemManager adları (virgülle ayrılmış)."),
+                "Buyuk kademelerde secilebilecek yiyecek ItemManager adlari."),
             primaryMaterialPool: config.Bind(
                 section,
                 "PrimaryMaterialPool",
                 string.Join(",", defaults.PrimaryMaterialPool),
-                "Bu evrede seçilebilecek ana ilerleme malzemeleri (virgülle ayrılmış)."),
+                "Buyuk kademelerde secilebilecek ana ilerleme malzemeleri."),
             secondaryMaterialPool: config.Bind(
                 section,
                 "SecondaryMaterialPool",
                 string.Join(",", defaults.SecondaryMaterialPool),
-                "Bu evrede seçilebilecek yardımcı malzemeler (virgülle ayrılmış)."),
+                "Buyuk kademelerde secilebilecek yardimci malzemeler."),
             leatherMeatPairs: config.Bind(
                 section,
                 "LeatherMeatPairs",
                 FormatPairs(defaults.LeatherMeatPairs),
-                "Bu evredeki Deri:Et çiftleri (boş veya 'none' ise bu evrede deri/et düşmez)."));
+                "Deri:Et ciftleri (bos veya 'none' ise dusmez)."),
+            baseSupplyPool: config.Bind(
+                section,
+                "BaseSupplyPool",
+                string.Join(",", defaults.BaseSupplyPool),
+                "Her varilde yuksek ihtimalle eklenen temel yapi malzemesi havuzu."),
+            componentPool: config.Bind(
+                section,
+                "ComponentPool",
+                string.Join(",", defaults.ComponentPool),
+                "Her varilde orta ihtimalle eklenen zanaat bileseni havuzu."),
+            provisionPool: config.Bind(
+                section,
+                "ProvisionPool",
+                string.Join(",", defaults.ProvisionPool),
+                "Her varilde taze meyve/tohum/yemek/merhem havuzu."),
+            rareSalvagePool: config.Bind(
+                section,
+                "RareSalvagePool",
+                string.Join(",", defaults.RareSalvagePool),
+                "Her varilde dusuk ihtimalle cikan nadir yadigar havuzu."));
     }
 
     private static string FormatPairs(IReadOnlyList<LeatherMeatPair> pairs)
@@ -406,10 +558,67 @@ internal sealed class BarrelLootConfig
         lock (_cacheSync)
         {
             _cachedSettings = null;
+            _cachedProbOptions = null;
             _cachedScope = null;
             _cachedProgressionOptions = null;
             _cachedStageCatalog = null;
         }
+    }
+
+    public ChatNotificationMode ResolveChatMode()
+    {
+        if (!ShowInGameChatNotification.Value)
+        {
+            return ChatNotificationMode.None;
+        }
+
+        string raw = ChatNotificationLevel.Value?.Trim() ?? string.Empty;
+        if (string.Equals(raw, "None", StringComparison.OrdinalIgnoreCase))
+        {
+            return ChatNotificationMode.None;
+        }
+
+        if (string.Equals(raw, "AllTiers", StringComparison.OrdinalIgnoreCase))
+        {
+            return ChatNotificationMode.AllTiers;
+        }
+
+        return ChatNotificationMode.MajorOnly;
+    }
+
+    public ProbabilisticLootOptions BuildProbabilisticOptions()
+    {
+        lock (_cacheSync)
+        {
+            if (_cachedProbOptions != null)
+            {
+                return _cachedProbOptions;
+            }
+        }
+
+        var built = new ProbabilisticLootOptions(
+            enableEverydayProbabilisticDrops: EnableEverydayProbabilisticDrops.Value,
+            baseSupplyChance: BarrelLootEngine.ParsePercentChance(BaseSupplyChancePercent.Value, 42f, out _),
+            baseSupplyMin: BaseSupplyMin.Value,
+            baseSupplyMax: BaseSupplyMax.Value,
+            componentChance: BarrelLootEngine.ParsePercentChance(ComponentChancePercent.Value, 22f, out _),
+            componentMin: ComponentMin.Value,
+            componentMax: ComponentMax.Value,
+            provisionChance: BarrelLootEngine.ParsePercentChance(ProvisionChancePercent.Value, 16f, out _),
+            provisionMin: ProvisionMin.Value,
+            provisionMax: ProvisionMax.Value,
+            rareSalvageChance: BarrelLootEngine.ParsePercentChance(RareSalvageChancePercent.Value, 5f, out _),
+            enableSoftPity: EnableSoftPity.Value,
+            softPityThreshold: SoftPityThreshold.Value,
+            softPityBonusPerBarrel: BarrelLootEngine.ParsePercentChance(SoftPityBonusPercentPerBarrel.Value, 2.5f, out _),
+            enableLoreDrops: EnableLoreStoryDrops.Value);
+
+        lock (_cacheSync)
+        {
+            _cachedProbOptions = built;
+        }
+
+        return built;
     }
 
     public BarrelLootSettings BuildSettings()
@@ -435,9 +644,9 @@ internal sealed class BarrelLootConfig
         }
 
         var built = new BarrelLootSettings(
-            tier1: Tier1.ToDefinition("Tier1", "5x Bonus", out _),
-            tier2: Tier2.ToDefinition("Tier2", "7x Bonus", out _),
-            tier3: Tier3.ToDefinition("Tier3", "10x Bonus", out _),
+            tier1: Tier1.ToDefinition("Tier1", "Bereketli Akinti (+5x)", out _),
+            tier2: Tier2.ToDefinition("Tier2", "Konvoy Zulasi (+7x)", out _),
+            tier3: Tier3.ToDefinition("Tier3", "Efsanevi Tufan Kasasi (+10x)", out _),
             cookedVegetablePool: vegPool,
             leatherMeatPairs: pairs,
             metalIngotItem: MetalIngotItem.Value,
@@ -532,7 +741,11 @@ internal sealed class BarrelLootConfig
                     entry.FoodPool.Value,
                     entry.PrimaryMaterialPool.Value,
                     entry.SecondaryMaterialPool.Value,
-                    entry.LeatherMeatPairs.Value);
+                    entry.LeatherMeatPairs.Value,
+                    entry.BaseSupplyPool.Value,
+                    entry.ComponentPool.Value,
+                    entry.ProvisionPool.Value,
+                    entry.RareSalvagePool.Value);
             }
             else
             {
@@ -565,19 +778,19 @@ internal sealed class BarrelLootConfig
 
     public void ValidateAndLogWarnings(ManualLogSource log)
     {
-        LootTierDefinition t1 = Tier1.ToDefinition("Tier1", "5x Bonus", out bool w1);
-        LootTierDefinition t2 = Tier2.ToDefinition("Tier2", "7x Bonus", out bool w2);
-        LootTierDefinition t3 = Tier3.ToDefinition("Tier3", "10x Bonus", out bool w3);
+        LootTierDefinition t1 = Tier1.ToDefinition("Tier1", "Bereketli Akinti (+5x)", out bool w1);
+        LootTierDefinition t2 = Tier2.ToDefinition("Tier2", "Konvoy Zulasi (+7x)", out bool w2);
+        LootTierDefinition t3 = Tier3.ToDefinition("Tier3", "Efsanevi Tufan Kasasi (+10x)", out bool w3);
 
-        if (w1) log.LogWarning($"[Tier1_5x] ChancePercent ('{Tier1.ChancePercent.Value}') geçersiz veya >100; güvenli değere ({t1.Chance:P1}) çekildi.");
-        if (w2) log.LogWarning($"[Tier2_7x] ChancePercent ('{Tier2.ChancePercent.Value}') geçersiz veya >100; güvenli değere ({t2.Chance:P1}) çekildi.");
-        if (w3) log.LogWarning($"[Tier3_10x] ChancePercent ('{Tier3.ChancePercent.Value}') geçersiz veya >100; güvenli değere ({t3.Chance:P1}) çekildi.");
+        if (w1) log.LogWarning($"[Tier1_5x] ChancePercent ('{Tier1.ChancePercent.Value}') gecersiz veya >100; guvenli degere ({t1.Chance:P1}) cekildi.");
+        if (w2) log.LogWarning($"[Tier2_7x] ChancePercent ('{Tier2.ChancePercent.Value}') gecersiz veya >100; guvenli degere ({t2.Chance:P1}) cekildi.");
+        if (w3) log.LogWarning($"[Tier3_10x] ChancePercent ('{Tier3.ChancePercent.Value}') gecersiz veya >100; guvenli degere ({t3.Chance:P1}) cekildi.");
 
         float sum = t1.Chance + t2.Chance + t3.Chance;
         if (sum > 1.0f)
         {
             log.LogWarning(
-                $"Kademe olasılıkları toplamı %100'ü aşıyor ({sum:P1}); çalışma anında orantılı olarak %100'e ölçeklenecek.");
+                $"Kademe olasiliklari toplami %100'u asiyor ({sum:P1}); calisma aninda orantili olarak %100'e olceklenecek.");
         }
 
         CheckRangeWarning(log, "Tier1_5x", Tier1);
@@ -586,17 +799,7 @@ internal sealed class BarrelLootConfig
 
         if (!Enum.TryParse<ProgressionMode>(ProgressionMode.Value?.Trim() ?? string.Empty, ignoreCase: true, out _))
         {
-            log.LogWarning($"[Progression] ProgressionMode '{ProgressionMode.Value}' geçersiz; 'Hybrid' kullanılacak.");
-        }
-
-        if (BarrelLootEngine.ParseCsvList(CookedVegetablePool.Value).Count == 0)
-        {
-            log.LogWarning("CookedVegetablePool boş; varsayılan (Cooked_Potato,Cooked_Beet) kullanılacak.");
-        }
-
-        if (BarrelLootEngine.ParseLeatherMeatPairs(LeatherMeatPairs.Value).Count == 0)
-        {
-            log.LogWarning("LeatherMeatPairs geçersiz/boş; varsayılan (Leather:Raw_GenericMeat) kullanılacak.");
+            log.LogWarning($"[Progression] ProgressionMode '{ProgressionMode.Value}' gecersiz; 'Hybrid' kullanilacak.");
         }
     }
 
@@ -672,16 +875,28 @@ internal sealed class StagePoolConfigEntries
     public ConfigEntry<string> PrimaryMaterialPool { get; }
     public ConfigEntry<string> SecondaryMaterialPool { get; }
     public ConfigEntry<string> LeatherMeatPairs { get; }
+    public ConfigEntry<string> BaseSupplyPool { get; }
+    public ConfigEntry<string> ComponentPool { get; }
+    public ConfigEntry<string> ProvisionPool { get; }
+    public ConfigEntry<string> RareSalvagePool { get; }
 
     public StagePoolConfigEntries(
         ConfigEntry<string> foodPool,
         ConfigEntry<string> primaryMaterialPool,
         ConfigEntry<string> secondaryMaterialPool,
-        ConfigEntry<string> leatherMeatPairs)
+        ConfigEntry<string> leatherMeatPairs,
+        ConfigEntry<string> baseSupplyPool,
+        ConfigEntry<string> componentPool,
+        ConfigEntry<string> provisionPool,
+        ConfigEntry<string> rareSalvagePool)
     {
         FoodPool = foodPool;
         PrimaryMaterialPool = primaryMaterialPool;
         SecondaryMaterialPool = secondaryMaterialPool;
         LeatherMeatPairs = leatherMeatPairs;
+        BaseSupplyPool = baseSupplyPool;
+        ComponentPool = componentPool;
+        ProvisionPool = provisionPool;
+        RareSalvagePool = rareSalvagePool;
     }
 }

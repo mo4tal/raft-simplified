@@ -121,22 +121,71 @@ public sealed class ProgressionOptions
     public static ProgressionOptions CreateDefault() => new();
 }
 
+public sealed class DetailedMasteryInfo
+{
+    public const int MaxLevel = 15;
+
+    public ProgressionStage Stage { get; }
+    public int SubDegree { get; }
+    public int Level { get; }
+    public int SalvageXp { get; }
+    public int CurrentDegreeStartXp { get; }
+    public int NextDegreeTargetXp { get; }
+    public bool IsWaitingForNextStage { get; }
+    public bool IsMaxLevel { get; }
+    public float RelativeLuckBonus { get; }
+    public string LevelTitle { get; }
+    public string NextStageHowToUpgrade { get; }
+    public string ProgressSummaryLine { get; }
+
+    public DetailedMasteryInfo(
+        ProgressionStage stage,
+        int subDegree,
+        int level,
+        int salvageXp,
+        int currentDegreeStartXp,
+        int nextDegreeTargetXp,
+        bool isWaitingForNextStage,
+        bool isMaxLevel,
+        float relativeLuckBonus,
+        string levelTitle,
+        string nextStageHowToUpgrade,
+        string progressSummaryLine)
+    {
+        Stage = stage;
+        SubDegree = Math.Clamp(subDegree, 1, 3);
+        Level = Math.Clamp(level, 1, MaxLevel);
+        SalvageXp = Math.Max(0, salvageXp);
+        CurrentDegreeStartXp = Math.Max(0, currentDegreeStartXp);
+        NextDegreeTargetXp = Math.Max(CurrentDegreeStartXp, nextDegreeTargetXp);
+        IsWaitingForNextStage = isWaitingForNextStage;
+        IsMaxLevel = isMaxLevel;
+        RelativeLuckBonus = Math.Max(0f, relativeLuckBonus);
+        LevelTitle = AsciiTurkish.Sanitize(levelTitle);
+        NextStageHowToUpgrade = AsciiTurkish.Sanitize(nextStageHowToUpgrade);
+        ProgressSummaryLine = AsciiTurkish.Sanitize(progressSummaryLine);
+    }
+}
+
 public sealed class ProgressionEvaluation
 {
     public ProgressionStage Stage { get; }
     public string StageDisplayName { get; }
     public string Reason { get; }
+    public string NextStageGuidance { get; }
     public ProgressionSnapshot Snapshot { get; }
 
     public ProgressionEvaluation(
         ProgressionStage stage,
         string stageDisplayName,
         string reason,
-        ProgressionSnapshot snapshot)
+        ProgressionSnapshot snapshot,
+        string? nextStageGuidance = null)
     {
         Stage = stage;
-        StageDisplayName = stageDisplayName ?? throw new ArgumentNullException(nameof(stageDisplayName));
-        Reason = reason ?? string.Empty;
+        StageDisplayName = AsciiTurkish.Sanitize(stageDisplayName ?? throw new ArgumentNullException(nameof(stageDisplayName)));
+        Reason = AsciiTurkish.Sanitize(reason ?? string.Empty);
         Snapshot = snapshot ?? throw new ArgumentNullException(nameof(snapshot));
+        NextStageGuidance = AsciiTurkish.Sanitize(nextStageGuidance ?? string.Empty);
     }
 }

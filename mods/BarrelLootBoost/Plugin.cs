@@ -4,6 +4,7 @@ using BepInEx.Logging;
 using HarmonyLib;
 using RaftSimplified.BarrelLootBoost.Configuration;
 using RaftSimplified.BarrelLootBoost.Core;
+using RaftSimplified.BarrelLootBoost.Runtime;
 using UnityEngine;
 
 namespace RaftSimplified.BarrelLootBoost;
@@ -13,7 +14,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.barrel-loot-boost";
     public const string PluginName = "BarrelLootBoost";
-    public const string PluginVersion = "1.2.0";
+    public const string PluginVersion = "2.0.0";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static BarrelLootConfig Settings { get; private set; } = null!;
@@ -37,22 +38,25 @@ public sealed class Plugin : BaseUnityPlugin
 
         if (!Settings.Enabled.Value)
         {
-            Log.LogInfo($"{PluginName} v{PluginVersion} yapılandırma ile devre dışı bırakıldı.");
+            Log.LogInfo($"{PluginName} v{PluginVersion} yapilandirma ile devre disi birakildi.");
             return;
         }
 
         EnsurePatched();
+        BarrelStatusUiController.EnsureInitialized();
         LogLoadedSummary();
     }
 
     private void OnConfigUpdated(object sender, SettingChangedEventArgs e)
     {
         HandleConfigActivation();
+        BarrelStatusUiController.RequestImmediateRefresh();
     }
 
     private void OnConfigReloaded(object sender, System.EventArgs e)
     {
         HandleConfigActivation();
+        BarrelStatusUiController.RequestImmediateRefresh();
     }
 
     private static void HandleConfigActivation()
@@ -63,6 +67,7 @@ public sealed class Plugin : BaseUnityPlugin
         }
 
         EnsurePatched();
+        BarrelStatusUiController.EnsureInitialized();
         LogLoadedSummary();
     }
 
@@ -81,21 +86,21 @@ public sealed class Plugin : BaseUnityPlugin
     private static void LogLoadedSummary()
     {
         BarrelLootSettings built = Settings.BuildSettings();
+        ProbabilisticLootOptions prob = Settings.BuildProbabilisticOptions();
         ProgressionOptions prog = Settings.BuildProgressionOptions();
 
         Log.LogInfo(
-            $"{PluginName} v{PluginVersion} yüklendi. " +
-            $"Oranlar -> 5x: {built.Tier1.Chance:P1}, 7x: {built.Tier2.Chance:P1}, 10x: {built.Tier3.Chance:P1} | " +
-            $"Soğuma={built.MinBarrelsBetweenTriggers} | " +
-            $"İlerleme={(prog.EnableProgressionScaling ? $"Açık ({prog.Mode})" : "Klasik")} | " +
-            $"Kapsam -> Varil={Settings.IncludeFloatingBarrels.Value}, Kasa={Settings.IncludeFloatingCrates.Value}, AdaKasası={Settings.IncludeLandmarkCrates.Value}");
+            $"{PluginName} v{PluginVersion} yuklendi (Saf ADD + 15 Seviye + Konvoy Lore). " +
+            $"Olasiliklar -> Yapi:{prob.BaseSupplyChance:P0}, Bilesen:{prob.ComponentChance:P0}, Erzak:{prob.ProvisionChance:P0}, Nadir:{prob.RareSalvageChance:P1} | " +
+            $"Kademe -> 5x:{built.Tier1.Chance:P1}, 7x:{built.Tier2.Chance:P1}, 10x:{built.Tier3.Chance:P1} (Soguma={built.MinBarrelsBetweenTriggers}, Pity={prob.SoftPityThreshold}) | " +
+            $"Ilerleme={(prog.EnableProgressionScaling ? $"Acik ({prog.Mode})" : "Klasik")}");
     }
 
     private void OnDestroy()
     {
         if (!GameManager.IsQuittingApplication)
         {
-            Log.LogDebug("Plugin GameObject OnDestroy tetiklendi (uygulama kapanmıyor); Harmony yamaları aktif tutuluyor.");
+            Log.LogDebug("Plugin GameObject OnDestroy tetiklendi (uygulama kapanmiyor); Harmony yamalari aktif tutuluyor.");
             return;
         }
 

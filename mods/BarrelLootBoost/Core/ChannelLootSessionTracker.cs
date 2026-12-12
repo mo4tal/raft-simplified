@@ -5,23 +5,65 @@ namespace RaftSimplified.BarrelLootBoost.Core;
 
 public sealed class ChannelLootSession
 {
+    private readonly List<VanillaLootEntry> _observedVanilla = new();
+
     public int ContainerInstanceId { get; }
+    public ContainerKind ContainerKind { get; }
     public BarrelLootRollResult RollResult { get; }
     public ProgressionEvaluation? ProgressionEvaluation { get; }
     public string ContainerName { get; }
     public bool ExtrasGranted { get; set; }
     public bool InitialRollLogged { get; set; }
+    public IReadOnlyList<VanillaLootEntry> ObservedVanillaLoot => _observedVanilla;
 
     public ChannelLootSession(
         int containerInstanceId,
         BarrelLootRollResult rollResult,
         ProgressionEvaluation? progressionEvaluation,
-        string containerName)
+        string containerName,
+        ContainerKind containerKind = ContainerKind.LandmarkCrate)
     {
         ContainerInstanceId = containerInstanceId;
+        ContainerKind = containerKind;
         RollResult = rollResult ?? throw new ArgumentNullException(nameof(rollResult));
         ProgressionEvaluation = progressionEvaluation;
         ContainerName = containerName ?? string.Empty;
+    }
+
+    public void RecordObservedVanillaItems(IReadOnlyList<VanillaLootEntry> entries)
+    {
+        if (entries == null || entries.Count == 0)
+        {
+            return;
+        }
+
+        for (int i = 0; i < entries.Count; i++)
+        {
+            VanillaLootEntry entry = entries[i];
+            if (entry.Amount <= 0 || string.IsNullOrWhiteSpace(entry.ItemName))
+            {
+                continue;
+            }
+
+            bool merged = false;
+            for (int j = 0; j < _observedVanilla.Count; j++)
+            {
+                if (string.Equals(_observedVanilla[j].ItemName, entry.ItemName, StringComparison.OrdinalIgnoreCase))
+                {
+                    _observedVanilla[j] = new VanillaLootEntry(
+                        _observedVanilla[j].ItemName,
+                        _observedVanilla[j].Amount + entry.Amount,
+                        _observedVanilla[j].IsStackable && entry.IsStackable);
+                    merged = true;
+                    break;
+                }
+            }
+
+            if (!merged)
+            {
+                _observedVanilla.Add(entry);
+            }
+        }
     }
 }
 
@@ -52,7 +94,8 @@ public sealed class ChannelLootSessionTracker
         int containerId,
         string containerName,
         Func<(BarrelLootRollResult Result, ProgressionEvaluation? Eval)> roller,
-        out bool createdNew)
+        out bool createdNew,
+        ContainerKind containerKind = ContainerKind.LandmarkCrate)
     {
         if (roller == null)
         {
@@ -75,11 +118,27 @@ public sealed class ChannelLootSessionTracker
                 _sessions.Remove(oldestId);
             }
 
-            var session = new ChannelLootSession(containerId, result, eval, containerName);
+            var session = new ChannelLootSession(containerId, result, eval, containerName, containerKind);
             _sessions[containerId] = session;
             _insertionOrder.Enqueue(containerId);
             createdNew = true;
             return session;
+        }
+    }
+
+    public void AppendObservedVanillaLoot(int containerId, IReadOnlyList<VanillaLootEntry> entries)
+    {
+        if (entries == null || entries.Count == 0)
+        {
+            return;
+        }
+
+        lock (_sync)
+        {
+            if (_sessions.TryGetValue(containerId, out ChannelLootSession? existing))
+            {
+                existing.RecordObservedVanillaItems(entries);
+            }
         }
     }
 

@@ -52,15 +52,27 @@ internal static class ProgressionCachePatches
         try
         {
             RaftProgressionReader.InvalidateCache();
+            WorldProgressStore.EnsureActiveWorldLoaded(Plugin.RollTracker);
             if (Plugin.Settings.Enabled.Value && Plugin.Settings.EnableProgressionScaling.Value)
             {
                 RaftProgressionReader.EvaluateCurrent(Plugin.Settings.BuildProgressionOptions(), out _);
             }
+
+            BarrelStatusUiController.RequestImmediateRefresh();
+            LootFeedbackNotifier.BroadcastWorldStateSync();
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"Dünya araştırma durumu ısıtılırken hata: {ex.Message}");
+            Plugin.Log.LogDebug($"Dunya arastirma durumu isitilirken hata: {ex.Message}");
         }
+    }
+
+    [HarmonyPatch(typeof(ChatTextFieldController), nameof(ChatTextFieldController.CreatePlayerJoinText), new[] { typeof(Network_Player) })]
+    [HarmonyPostfix]
+    private static void CreatePlayerJoinTextPostfix()
+    {
+        // Yeni bir oyuncu odaya katildiginda Host ortak Evre + Konvoy Lore durumunu senkronlar.
+        LootFeedbackNotifier.BroadcastWorldStateSync();
     }
 
     [HarmonyPatch(typeof(Pickup), nameof(Pickup.OnSceneEvent), new[] { typeof(SceneEvent) })]
@@ -70,9 +82,31 @@ internal static class ProgressionCachePatches
         if (sceneEvent == SceneEvent.LeaveGame)
         {
             RaftProgressionReader.ResetSession();
-            Plugin.RollTracker.Reset();
+            WorldProgressStore.ResetSessionKey();
+            Plugin.RollTracker.Reset(preserveWorldProgress: false);
             Plugin.ChannelSessionTracker.Clear();
+            BarrelStatusUiController.ResetSessionState();
         }
+    }
+
+    [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.HandleChatMessageInput), new[] { typeof(string), typeof(Network_UserId) })]
+    [HarmonyPrefix]
+    private static bool HandleChatMessageInputPrefix(string text, Network_UserId textWriterSteamID)
+    {
+        try
+        {
+            if (GlobalSyncProtocol.TryDecode(text, out GlobalSyncPayload? payload) && payload != null)
+            {
+                LootFeedbackNotifier.HandleIncomingGlobalSync(payload, textWriterSteamID);
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogDebug($"Global senkron paketi ayristirilamadi: {ex.Message}");
+        }
+
+        return true;
     }
 
     [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.SendChatMessage), new[] { typeof(string), typeof(Network_UserId) })]
@@ -98,10 +132,14 @@ internal static class ProgressionCachePatches
                 case "test":
                     LootFeedbackNotifier.RunInMemorySimulationReport(1000);
                     break;
+                case "lore":
+                    LootFeedbackNotifier.SendLocalLoreSummary();
+                    break;
                 case "reset":
-                    Plugin.RollTracker.Reset();
+                    WorldProgressStore.ResetActiveWorldProgress(Plugin.RollTracker);
+                    BarrelStatusUiController.ResetSessionState();
                     LootFeedbackNotifier.SendLocalSystemMessage(
-                        "<color=#6BE3FF>[BarrelLoot]</color> Oturum varil istatistikleri sıfırlandı.");
+                        "<color=#6BE3FF>[BarrelLoot]</color> Bu dunya icin varil sayaci, XP ve Lore kayitlari sifirlandi.");
                     break;
                 default:
                     LootFeedbackNotifier.SendLocalStatsReport();
@@ -112,7 +150,7 @@ internal static class ProgressionCachePatches
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"/barrelstats işlenirken hata: {ex.Message}");
+            Plugin.Log.LogDebug($"/barrelstats islenirken hata: {ex.Message}");
             return true;
         }
     }
@@ -122,6 +160,7 @@ internal static class ProgressionCachePatches
         try
         {
             RaftProgressionReader.InvalidateCache();
+            BarrelStatusUiController.RequestImmediateRefresh();
             if (!Plugin.Settings.Enabled.Value || !Plugin.Settings.EnableProgressionScaling.Value)
             {
                 return;
@@ -131,13 +170,13 @@ internal static class ProgressionCachePatches
             ProgressionEvaluation evaluation = RaftProgressionReader.EvaluateCurrent(progOptions, out bool upgraded);
             if (upgraded)
             {
-                Plugin.Log.LogInfo($"[Progression] Yeni seviye açıldı -> {evaluation.StageDisplayName} ({evaluation.Reason})");
+                Plugin.Log.LogInfo($"[Progression] Yeni evre acildi -> {evaluation.StageDisplayName} ({evaluation.Reason})");
                 LootFeedbackNotifier.NotifyStageUnlocked(evaluation);
             }
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"İlerleme önbelleği güncellenirken hata: {ex.Message}");
+            Plugin.Log.LogDebug($"Ilerleme onbellegi guncellenirken hata: {ex.Message}");
         }
     }
 }

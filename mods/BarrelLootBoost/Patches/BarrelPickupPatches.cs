@@ -6,55 +6,46 @@ using RaftSimplified.BarrelLootBoost.Runtime;
 
 namespace RaftSimplified.BarrelLootBoost.Patches;
 
-internal sealed class BarrelPickupState
+internal sealed class BarrelObservationState
 {
-    public BarrelLootContext.ScopeToken ScopeToken { get; }
+    public BarrelLootContext.ObservationToken Token { get; }
     public PlayerInventory Inventory { get; }
-    public BarrelLootRollResult RollResult { get; }
-    public ProgressionEvaluation? ProgressionEvaluation { get; }
+    public ContainerKind ContainerKind { get; }
     public string BarrelObjectName { get; }
     public int ContainerInstanceId { get; }
     public bool IsChannelSession { get; }
-    public bool HasActiveScope { get; }
 
-    public BarrelPickupState(
-        BarrelLootContext.ScopeToken scopeToken,
+    public BarrelObservationState(
+        BarrelLootContext.ObservationToken token,
         PlayerInventory inventory,
-        BarrelLootRollResult rollResult,
-        ProgressionEvaluation? progressionEvaluation,
+        ContainerKind containerKind,
         string barrelObjectName,
         int containerInstanceId,
-        bool isChannelSession,
-        bool hasActiveScope)
+        bool isChannelSession)
     {
-        ScopeToken = scopeToken;
+        Token = token;
         Inventory = inventory;
-        RollResult = rollResult;
-        ProgressionEvaluation = progressionEvaluation;
+        ContainerKind = containerKind;
         BarrelObjectName = barrelObjectName;
         ContainerInstanceId = containerInstanceId;
         IsChannelSession = isChannelSession;
-        HasActiveScope = hasActiveScope;
     }
 }
 
-internal sealed class ChannelPickupState
+internal sealed class ChannelTickObservationState
 {
-    public BarrelLootContext.ScopeToken ScopeToken { get; }
+    public BarrelLootContext.ObservationToken Token { get; }
     public int ContainerInstanceId { get; }
     public PlayerInventory Inventory { get; }
-    public bool HasActiveScope { get; }
 
-    public ChannelPickupState(
-        BarrelLootContext.ScopeToken scopeToken,
+    public ChannelTickObservationState(
+        BarrelLootContext.ObservationToken token,
         int containerInstanceId,
-        PlayerInventory inventory,
-        bool hasActiveScope)
+        PlayerInventory inventory)
     {
-        ScopeToken = scopeToken;
+        Token = token;
         ContainerInstanceId = containerInstanceId;
         Inventory = inventory;
-        HasActiveScope = hasActiveScope;
     }
 }
 
@@ -74,7 +65,7 @@ internal static class BarrelPickupPatches
 
     [HarmonyPatch(typeof(Pickup), nameof(Pickup.AddItemToInventory), new[] { typeof(PickupItem) })]
     [HarmonyPrefix]
-    private static void AddItemToInventoryPrefix(Pickup __instance, PickupItem item, out BarrelPickupState? __state)
+    private static void AddItemToInventoryPrefix(Pickup __instance, PickupItem item, out BarrelObservationState? __state)
     {
         __state = null;
 
@@ -101,33 +92,14 @@ internal static class BarrelPickupPatches
             if (Plugin.ChannelSessionTracker.TryGetSession(itemInstanceId, out ChannelLootSession? existingSession) &&
                 existingSession != null)
             {
-                if (existingSession.RollResult.Tier != null)
-                {
-                    BarrelLootContext.ScopeToken existingToken =
-                        BarrelLootContext.Enter(inventory, existingSession.RollResult.Tier.Multiplier);
-                    __state = new BarrelPickupState(
-                        existingToken,
-                        inventory,
-                        existingSession.RollResult,
-                        existingSession.ProgressionEvaluation,
-                        existingSession.ContainerName,
-                        itemInstanceId,
-                        isChannelSession: true,
-                        hasActiveScope: true);
-                }
-                else
-                {
-                    __state = new BarrelPickupState(
-                        default,
-                        inventory,
-                        existingSession.RollResult,
-                        existingSession.ProgressionEvaluation,
-                        existingSession.ContainerName,
-                        itemInstanceId,
-                        isChannelSession: true,
-                        hasActiveScope: false);
-                }
-
+                BarrelLootContext.ObservationToken chToken = BarrelLootContext.EnterObservation(inventory);
+                __state = new BarrelObservationState(
+                    chToken,
+                    inventory,
+                    existingSession.ContainerKind,
+                    existingSession.ContainerName,
+                    itemInstanceId,
+                    isChannelSession: true);
                 return;
             }
 
@@ -138,47 +110,33 @@ internal static class BarrelPickupPatches
                 return;
             }
 
-            (BarrelLootRollResult result, ProgressionEvaluation? progEvaluation) = RollContainerLoot(containerKind);
             string barrelName = item.gameObject != null ? item.gameObject.name : containerKind.ToString();
-
-            if (result.Tier == null)
-            {
-                LogNormalRollIfConfigured(result, progEvaluation, barrelName);
-                return;
-            }
-
-            BarrelLootContext.ScopeToken token = BarrelLootContext.Enter(inventory, result.Tier.Multiplier);
-            __state = new BarrelPickupState(
-                token,
+            BarrelLootContext.ObservationToken obsToken = BarrelLootContext.EnterObservation(inventory);
+            __state = new BarrelObservationState(
+                obsToken,
                 inventory,
-                result,
-                progEvaluation,
+                containerKind,
                 barrelName,
                 itemInstanceId,
-                isChannelSession: false,
-                hasActiveScope: true);
+                isChannelSession: false);
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogError($"Varil bonus zarlama sırasında hata: {ex}");
+            Plugin.Log.LogError($"Varil gozlem baslatilirken hata: {ex}");
         }
     }
 
     [HarmonyPatch(typeof(Pickup), nameof(Pickup.AddItemToInventory), new[] { typeof(PickupItem) })]
     [HarmonyFinalizer]
-    private static Exception? AddItemToInventoryFinalizer(BarrelPickupState? __state, Exception? __exception)
+    private static Exception? AddItemToInventoryFinalizer(BarrelObservationState? __state, Exception? __exception)
     {
-        BarrelPickupState? state = __state;
+        BarrelObservationState? state = __state;
         if (state == null)
         {
             return __exception;
         }
 
-        if (state.HasActiveScope)
-        {
-            BarrelLootContext.Exit(state.ScopeToken);
-        }
-
+        IReadOnlyList<VanillaLootEntry> observedVanilla = BarrelLootContext.ExitObservation(state.Token);
         if (__exception != null)
         {
             return __exception;
@@ -188,37 +146,33 @@ internal static class BarrelPickupPatches
         {
             if (state.IsChannelSession)
             {
-                if (!Plugin.ChannelSessionTracker.TryMarkExtrasGranted(
+                Plugin.ChannelSessionTracker.AppendObservedVanillaLoot(state.ContainerInstanceId, observedVanilla);
+                if (Plugin.ChannelSessionTracker.TryMarkExtrasGranted(
                         state.ContainerInstanceId,
-                        out ChannelLootSession? grantedSession) ||
-                    grantedSession == null ||
-                    grantedSession.RollResult.Tier == null)
+                        out ChannelLootSession? completedSession) &&
+                    completedSession != null)
                 {
-                    return __exception;
+                    ExecuteAdditiveLootAndNotify(
+                        state.Inventory,
+                        completedSession.ContainerKind,
+                        completedSession.ObservedVanillaLoot,
+                        completedSession.ContainerName,
+                        preRolledSurge: completedSession.RollResult,
+                        preEvaluatedProg: completedSession.ProgressionEvaluation);
                 }
 
-                GrantExtrasAndNotify(
-                    state.Inventory,
-                    grantedSession.RollResult,
-                    grantedSession.ProgressionEvaluation,
-                    grantedSession.ContainerName);
                 return __exception;
             }
 
-            if (state.RollResult.Tier == null)
-            {
-                return __exception;
-            }
-
-            GrantExtrasAndNotify(
+            ExecuteAdditiveLootAndNotify(
                 state.Inventory,
-                state.RollResult,
-                state.ProgressionEvaluation,
+                state.ContainerKind,
+                observedVanilla,
                 state.BarrelObjectName);
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogError($"Varil ekstra ganimet eklenirken hata: {ex}");
+            Plugin.Log.LogError($"Varil ADD ganimet eklenirken hata: {ex}");
         }
 
         return __exception;
@@ -229,7 +183,7 @@ internal static class BarrelPickupPatches
     private static void RemoveYieldPrefix(
         PickupChanneling __instance,
         Network_Player player,
-        out ChannelPickupState? __state)
+        out ChannelTickObservationState? __state)
     {
         __state = null;
 
@@ -264,8 +218,9 @@ internal static class BarrelPickupPatches
                 session = Plugin.ChannelSessionTracker.GetOrCreateSession(
                     containerId,
                     containerName,
-                    () => RollContainerLoot(containerKind),
-                    out _);
+                    () => PreRollChannelSurge(containerKind),
+                    out _,
+                    containerKind);
             }
 
             if (session == null)
@@ -273,25 +228,12 @@ internal static class BarrelPickupPatches
                 return;
             }
 
-            if (session.RollResult.Tier == null)
-            {
-                if (!session.InitialRollLogged)
-                {
-                    session.InitialRollLogged = true;
-                    LogNormalRollIfConfigured(session.RollResult, session.ProgressionEvaluation, session.ContainerName);
-                }
-
-                __state = new ChannelPickupState(default, containerId, player.Inventory, hasActiveScope: false);
-                return;
-            }
-
-            BarrelLootContext.ScopeToken token =
-                BarrelLootContext.Enter(player.Inventory, session.RollResult.Tier.Multiplier);
-            __state = new ChannelPickupState(token, containerId, player.Inventory, hasActiveScope: true);
+            BarrelLootContext.ObservationToken obsToken = BarrelLootContext.EnterObservation(player.Inventory);
+            __state = new ChannelTickObservationState(obsToken, containerId, player.Inventory);
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogError($"Kanal konteyner zarlama sırasında hata: {ex}");
+            Plugin.Log.LogError($"Kanal konteyner gozlemi sirasinda hata: {ex}");
         }
     }
 
@@ -299,19 +241,17 @@ internal static class BarrelPickupPatches
     [HarmonyFinalizer]
     private static Exception? RemoveYieldFinalizer(
         PickupChanneling __instance,
-        ChannelPickupState? __state,
+        ChannelTickObservationState? __state,
         Exception? __exception)
     {
-        ChannelPickupState? state = __state;
+        ChannelTickObservationState? state = __state;
         if (state == null)
         {
             return __exception;
         }
 
-        if (state.HasActiveScope)
-        {
-            BarrelLootContext.Exit(state.ScopeToken);
-        }
+        IReadOnlyList<VanillaLootEntry> tickVanilla = BarrelLootContext.ExitObservation(state.Token);
+        Plugin.ChannelSessionTracker.AppendObservedVanillaLoot(state.ContainerInstanceId, tickVanilla);
 
         try
         {
@@ -322,118 +262,62 @@ internal static class BarrelPickupPatches
             {
                 if (Plugin.ChannelSessionTracker.TryMarkExtrasGranted(
                         state.ContainerInstanceId,
-                        out ChannelLootSession? grantedSession) &&
-                    grantedSession != null &&
-                    grantedSession.RollResult.Tier != null)
+                        out ChannelLootSession? completedSession) &&
+                    completedSession != null)
                 {
-                    GrantExtrasAndNotify(
+                    ExecuteAdditiveLootAndNotify(
                         state.Inventory,
-                        grantedSession.RollResult,
-                        grantedSession.ProgressionEvaluation,
-                        grantedSession.ContainerName);
+                        completedSession.ContainerKind,
+                        completedSession.ObservedVanillaLoot,
+                        completedSession.ContainerName,
+                        preRolledSurge: completedSession.RollResult,
+                        preEvaluatedProg: completedSession.ProgressionEvaluation);
                 }
             }
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogError($"Kanal konteyner ekstra ganimet eklenirken hata: {ex}");
+            Plugin.Log.LogError($"Kanal konteyner ADD ganimeti eklenirken hata: {ex}");
         }
 
         return __exception;
     }
 
+    /// <summary>
+    /// Vanilla PlayerInventory.AddItem cagrisina ASLA "set" mudahalesi yapmaz;
+    /// yalnizca vanilla'nin verdigi esyayi gozlemler (amount degistirilmez!).
+    /// </summary>
     [HarmonyPatch(typeof(PlayerInventory), nameof(PlayerInventory.AddItem), new[] { typeof(string), typeof(int) })]
     [HarmonyPrefix]
-    private static void PlayerInventoryAddItemPrefix(
+    private static void PlayerInventoryAddItemObservePrefix(
         PlayerInventory __instance,
         string uniqueItemName,
-        ref int amount,
-        out int __state)
+        int amount)
     {
-        __state = 0;
-
         try
         {
-            if (!BarrelLootContext.TryGetActiveMultiplier(__instance, out int multiplier))
+            if (BarrelLootContext.IsGrantingExtras || string.IsNullOrEmpty(uniqueItemName) || amount <= 0)
             {
                 return;
             }
 
-            if (string.IsNullOrEmpty(uniqueItemName) || amount <= 0)
-            {
-                return;
-            }
-
-            Item_Base? itemBase = ItemManager.GetItemByName(uniqueItemName);
-            if (itemBase != null &&
-                itemBase.settings_Inventory != null &&
-                !itemBase.settings_Inventory.Stackable &&
-                !Plugin.Settings.MultiplyNonStackableItems.Value)
-            {
-                return;
-            }
-
-            int multiplied = BarrelLootEngine.SafeMultiplyAmount(
-                amount,
-                multiplier,
-                Plugin.Settings.MaxSingleGrantAmount.Value);
-
-            if (itemBase != null && itemBase.settings_Inventory != null)
-            {
-                int maxStack = itemBase.settings_Inventory.Stackable
-                    ? Math.Max(1, itemBase.settings_Inventory.StackSize)
-                    : 1;
-
-                if (multiplied > maxStack)
-                {
-                    amount = maxStack;
-                    __state = multiplied - maxStack;
-                    return;
-                }
-            }
-
-            amount = multiplied;
+            Item_Base? itemBase = ItemResolver.Resolve(uniqueItemName);
+            bool isStackable = itemBase == null ||
+                               (itemBase.settings_Inventory != null && itemBase.settings_Inventory.Stackable);
+            BarrelLootContext.RecordVanillaAddIfObserving(__instance, uniqueItemName, amount, isStackable);
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogError($"Varil ganimeti çarpılırken hata ({uniqueItemName}): {ex}");
+            Plugin.Log.LogDebug($"Vanilla esya gozlemi hatasi ({uniqueItemName}): {ex.Message}");
         }
     }
 
-    [HarmonyPatch(typeof(PlayerInventory), nameof(PlayerInventory.AddItem), new[] { typeof(string), typeof(int) })]
-    [HarmonyPostfix]
-    private static void PlayerInventoryAddItemPostfix(
-        PlayerInventory __instance,
-        string uniqueItemName,
-        int __state)
+    private static (BarrelLootRollResult Result, ProgressionEvaluation? Eval) PreRollChannelSurge(ContainerKind containerKind)
     {
-        if (__state <= 0 || __instance == null || string.IsNullOrEmpty(uniqueItemName))
-        {
-            return;
-        }
+        WorldProgressStore.EnsureActiveWorldLoaded(Plugin.RollTracker);
 
-        try
-        {
-            Item_Base? itemBase = ItemManager.GetItemByName(uniqueItemName);
-            if (itemBase == null)
-            {
-                return;
-            }
-
-            using (BarrelLootContext.BeginGrantingExtras())
-            {
-                SafeInventoryGranter.GrantItemChunked(__instance, itemBase, __state);
-            }
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log.LogError($"Taşan varil ganimeti slotlara dağıtılırken hata ({uniqueItemName}): {ex}");
-        }
-    }
-
-    private static (BarrelLootRollResult Result, ProgressionEvaluation? Eval) RollContainerLoot(ContainerKind containerKind)
-    {
         BarrelLootSettings settings = Plugin.Settings.BuildSettings();
+        ProbabilisticLootOptions probOpts = Plugin.Settings.BuildProbabilisticOptions();
         ProgressionOptions progOptions = Plugin.Settings.BuildProgressionOptions();
         ProgressionEvaluation? progEvaluation = null;
         IReadOnlyDictionary<ProgressionStage, StageLootPool>? stageCatalog = null;
@@ -443,62 +327,84 @@ internal static class BarrelPickupPatches
             progEvaluation = RaftProgressionReader.EvaluateCurrent(progOptions, out bool upgraded);
             if (upgraded)
             {
-                Plugin.Log.LogInfo($"[Progression] Yeni seviye açıldı -> {progEvaluation.StageDisplayName} ({progEvaluation.Reason})");
+                Plugin.Log.LogInfo($"[Progression] Yeni evre acildi -> {progEvaluation.StageDisplayName} ({progEvaluation.Reason})");
                 LootFeedbackNotifier.NotifyStageUnlocked(progEvaluation);
             }
 
             stageCatalog = Plugin.Settings.BuildStageCatalog();
         }
 
-        BarrelLootRollResult result = BarrelLootEngine.RollBonusLoot(
+        ProgressionStage stageForMastery = progEvaluation?.Stage ?? ProgressionStage.Stage0_EarlyRaft;
+        DetailedMasteryInfo mastery = ProgressionEvaluator.EvaluateMastery(
+            stageForMastery,
+            Plugin.RollTracker.SalvageXp,
+            progOptions);
+
+        BarrelLootRollResult surge = BarrelLootEngine.RollBonusLoot(
             settings,
             SystemRandomSource.Instance,
             containerKind,
             Plugin.RollTracker,
             progEvaluation,
             progOptions,
-            stageCatalog);
+            stageCatalog,
+            extraRelativeChanceBonus: mastery.RelativeLuckBonus,
+            pityOptions: probOpts);
 
-        return (result, progEvaluation);
+        return (surge, progEvaluation);
     }
 
-    private static void LogNormalRollIfConfigured(
-        BarrelLootRollResult result,
-        ProgressionEvaluation? progEvaluation,
-        string containerName)
-    {
-        if (!Plugin.Settings.LogEveryBarrelRoll.Value)
-        {
-            return;
-        }
-
-        RollStatsSnapshot stats = Plugin.RollTracker.GetSnapshot();
-        string stageLabel = progEvaluation != null ? progEvaluation.StageDisplayName : "Klasik";
-        string outcome = result.BlockedByCooldown
-            ? $"cooldown (kalan={result.CooldownRemaining})"
-            : $"normal (roll={result.RollValue:F4})";
-
-        Plugin.Log.LogInfo(
-            $"[Varil #{stats.TotalBarrels} | {containerName} | {result.ContainerKind} | {stageLabel}] " +
-            $"{outcome} | oran={stats.TriggeredCount}/{stats.TotalBarrels} ({stats.ObservedTriggerRate:P1})");
-    }
-
-    private static void GrantExtrasAndNotify(
+    private static void ExecuteAdditiveLootAndNotify(
         PlayerInventory inventory,
-        BarrelLootRollResult result,
-        ProgressionEvaluation? progEvaluation,
-        string containerName)
+        ContainerKind containerKind,
+        IReadOnlyList<VanillaLootEntry> observedVanillaLoot,
+        string containerName,
+        BarrelLootRollResult? preRolledSurge = null,
+        ProgressionEvaluation? preEvaluatedProg = null)
     {
-        if (result.Tier == null)
+        WorldProgressStore.EnsureActiveWorldLoaded(Plugin.RollTracker);
+
+        BarrelLootSettings settings = Plugin.Settings.BuildSettings();
+        ProbabilisticLootOptions probOpts = Plugin.Settings.BuildProbabilisticOptions();
+        ProgressionOptions progOptions = Plugin.Settings.BuildProgressionOptions();
+        ProgressionEvaluation? progEvaluation = preEvaluatedProg;
+        IReadOnlyDictionary<ProgressionStage, StageLootPool>? stageCatalog = null;
+
+        if (progOptions.EnableProgressionScaling)
         {
-            return;
+            if (progEvaluation == null)
+            {
+                progEvaluation = RaftProgressionReader.EvaluateCurrent(progOptions, out bool upgraded);
+                if (upgraded)
+                {
+                    Plugin.Log.LogInfo($"[Progression] Yeni evre acildi -> {progEvaluation.StageDisplayName} ({progEvaluation.Reason})");
+                    LootFeedbackNotifier.NotifyStageUnlocked(progEvaluation);
+                }
+            }
+
+            stageCatalog = Plugin.Settings.BuildStageCatalog();
         }
 
-        var grantedSummary = new List<string>(result.BonusGrants.Count);
+        AdditiveBarrelLootPlan plan = BarrelLootEngine.BuildCompleteAdditiveLootPlan(
+            settings: settings,
+            probOptions: probOpts,
+            rng: SystemRandomSource.Instance,
+            containerKind: containerKind,
+            observedVanillaLoot: observedVanillaLoot,
+            multiplyNonStackableItems: Plugin.Settings.MultiplyNonStackableItems.Value,
+            tracker: Plugin.RollTracker,
+            progression: progEvaluation,
+            progressionOptions: progOptions,
+            stageCatalog: stageCatalog,
+            preRolledSurge: preRolledSurge);
+
+        WorldProgressStore.SaveCurrentProgress(Plugin.RollTracker);
+
+        var grantedSummary = new List<string>(plan.TotalAdditiveGrants.Count);
 
         using (BarrelLootContext.BeginGrantingExtras())
         {
-            IReadOnlyList<ItemGrant> grants = result.BonusGrants;
+            IReadOnlyList<ItemGrant> grants = plan.TotalAdditiveGrants;
             for (int i = 0; i < grants.Count; i++)
             {
                 ItemGrant grant = grants[i];
@@ -507,37 +413,58 @@ internal static class BarrelPickupPatches
                     continue;
                 }
 
-                Item_Base? baseItem = ItemManager.GetItemByName(grant.ItemName);
+                Item_Base? baseItem = ItemResolver.Resolve(grant.ItemName);
                 if (baseItem == null)
                 {
                     if (WarnedMissingItems.Add(grant.ItemName))
                     {
                         Plugin.Log.LogWarning(
-                            $"ItemManager içinde '{grant.ItemName}' bulunamadı; bu ekstra eşya atlandı.");
+                            $"ItemManager icinde '{grant.ItemName}' bulunamadi; bu ek esya atlandi.");
                     }
 
                     continue;
                 }
 
-                SafeInventoryGranter.GrantItemChunked(inventory, baseItem, grant.Amount);
-                grantedSummary.Add($"+{grant.Amount} {grant.ItemName}");
+                int actuallyGranted = SafeInventoryGranter.GrantItemChunked(inventory, baseItem, grant.Amount);
+                if (actuallyGranted > 0)
+                {
+                    grantedSummary.Add($"+{actuallyGranted} {baseItem.UniqueName}");
+                }
             }
         }
 
-        if (Plugin.Settings.LogBonusTriggers.Value || Plugin.Settings.LogEveryBarrelRoll.Value)
+        bool hasMajorHit = plan.SurgeRoll.Tier != null || plan.TriggeredRareSalvage || plan.UnlockedLoreChapter != null;
+        if ((hasMajorHit && Plugin.Settings.LogBonusTriggers.Value) || Plugin.Settings.LogEveryBarrelRoll.Value)
         {
             RollStatsSnapshot stats = Plugin.RollTracker.GetSnapshot();
-            string stageLabel = progEvaluation != null
-                ? progEvaluation.StageDisplayName
-                : "Klasik";
-            string extrasText = grantedSummary.Count > 0 ? string.Join(", ", grantedSummary) : "yok";
+            string stageLabel = progEvaluation != null ? progEvaluation.StageDisplayName : "Klasik";
+            string vanillaSummary = FormatVanillaSummary(observedVanillaLoot);
+            string addSummary = grantedSummary.Count > 0 ? string.Join(", ", grantedSummary) : "+0";
+            string tierLabel = plan.SurgeRoll.Tier != null
+                ? $"{plan.SurgeRoll.Tier.DisplayName}"
+                : (plan.SurgeRoll.BlockedByCooldown ? $"cooldown({plan.SurgeRoll.CooldownRemaining})" : "standart");
 
             Plugin.Log.LogInfo(
-                $"[Varil #{stats.TotalBarrels} | {containerName} | {result.ContainerKind} | {stageLabel}] " +
-                $"{result.Tier.DisplayName} ({result.Tier.Multiplier}x, roll={result.RollValue:F4}, " +
-                $"oran={stats.TriggeredCount}/{stats.TotalBarrels}={stats.ObservedTriggerRate:P1}) -> Ekstralar: {extrasText}");
+                $"[Varil #{stats.TotalBarrels} | {containerName} | {stageLabel} | Sv.{plan.MasteryAfter.Level}/15] " +
+                $"Vanilla=({vanillaSummary}) + ADD=({addSummary}) | Kademe={tierLabel}");
         }
 
-        LootFeedbackNotifier.NotifyBonusTrigger(result, grantedSummary, progEvaluation);
+        LootFeedbackNotifier.NotifyPlanOutcome(plan, grantedSummary, progEvaluation);
+    }
+
+    private static string FormatVanillaSummary(IReadOnlyList<VanillaLootEntry> entries)
+    {
+        if (entries == null || entries.Count == 0)
+        {
+            return "yok";
+        }
+
+        var parts = new string[entries.Count];
+        for (int i = 0; i < entries.Count; i++)
+        {
+            parts[i] = $"{entries[i].Amount} {entries[i].ItemName}";
+        }
+
+        return string.Join(", ", parts);
     }
 }

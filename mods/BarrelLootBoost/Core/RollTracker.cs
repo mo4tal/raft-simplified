@@ -11,6 +11,11 @@ public readonly struct RollStatsSnapshot
     public int Tier2Count { get; }
     public int Tier3Count { get; }
     public int CooldownRemaining { get; }
+    public int BarrelsSinceLastTrigger { get; }
+    public int EverydayBonusCount { get; }
+    public int RareSalvageCount { get; }
+    public int SalvageXp { get; }
+    public uint UnlockedLoreMask { get; }
 
     public double ObservedTriggerRate => TotalBarrels > 0 ? (double)TriggeredCount / TotalBarrels : 0.0;
 
@@ -21,7 +26,12 @@ public readonly struct RollStatsSnapshot
         int tier1Count,
         int tier2Count,
         int tier3Count,
-        int cooldownRemaining)
+        int cooldownRemaining,
+        int barrelsSinceLastTrigger = 0,
+        int everydayBonusCount = 0,
+        int rareSalvageCount = 0,
+        int salvageXp = 0,
+        uint unlockedLoreMask = 0u)
     {
         TotalBarrels = totalBarrels;
         TriggeredCount = triggeredCount;
@@ -30,6 +40,11 @@ public readonly struct RollStatsSnapshot
         Tier2Count = tier2Count;
         Tier3Count = tier3Count;
         CooldownRemaining = cooldownRemaining;
+        BarrelsSinceLastTrigger = barrelsSinceLastTrigger;
+        EverydayBonusCount = everydayBonusCount;
+        RareSalvageCount = rareSalvageCount;
+        SalvageXp = salvageXp;
+        UnlockedLoreMask = unlockedLoreMask;
     }
 }
 
@@ -43,6 +58,11 @@ public sealed class BarrelRollTracker
     private int _tier2Count;
     private int _tier3Count;
     private int _cooldownRemaining;
+    private int _barrelsSinceLastTrigger;
+    private int _everydayBonusCount;
+    private int _rareSalvageCount;
+    private int _salvageXp;
+    private uint _unlockedLoreMask;
 
     public int TotalBarrels
     {
@@ -79,6 +99,31 @@ public sealed class BarrelRollTracker
         get { lock (_sync) return _cooldownRemaining; }
     }
 
+    public int BarrelsSinceLastTrigger
+    {
+        get { lock (_sync) return _barrelsSinceLastTrigger; }
+    }
+
+    public int EverydayBonusCount
+    {
+        get { lock (_sync) return _everydayBonusCount; }
+    }
+
+    public int RareSalvageCount
+    {
+        get { lock (_sync) return _rareSalvageCount; }
+    }
+
+    public int SalvageXp
+    {
+        get { lock (_sync) return _salvageXp; }
+    }
+
+    public uint UnlockedLoreMask
+    {
+        get { lock (_sync) return _unlockedLoreMask; }
+    }
+
     public double ObservedTriggerRate
     {
         get
@@ -95,6 +140,7 @@ public sealed class BarrelRollTracker
         lock (_sync)
         {
             _totalBarrels++;
+            _barrelsSinceLastTrigger++;
             if (_cooldownRemaining > 0)
             {
                 cooldownRemainingBeforeDecrement = _cooldownRemaining;
@@ -113,6 +159,7 @@ public sealed class BarrelRollTracker
         lock (_sync)
         {
             _triggeredCount++;
+            _barrelsSinceLastTrigger = 0;
             _cooldownRemaining = Math.Max(0, minBarrelsBetweenTriggers);
 
             switch (tierId)
@@ -130,6 +177,51 @@ public sealed class BarrelRollTracker
         }
     }
 
+    public void ApplyProgressionOutcome(
+        int xpGained,
+        uint updatedLoreMask,
+        bool hadEverydayBonus,
+        bool hadRareSalvage)
+    {
+        lock (_sync)
+        {
+            if (xpGained > 0)
+            {
+                _salvageXp += xpGained;
+            }
+
+            _unlockedLoreMask |= updatedLoreMask;
+
+            if (hadEverydayBonus)
+            {
+                _everydayBonusCount++;
+            }
+
+            if (hadRareSalvage)
+            {
+                _rareSalvageCount++;
+            }
+        }
+    }
+
+    public void RestorePersistentProgress(int totalBarrels, int salvageXp, uint unlockedLoreMask)
+    {
+        lock (_sync)
+        {
+            if (totalBarrels > _totalBarrels)
+            {
+                _totalBarrels = totalBarrels;
+            }
+
+            if (salvageXp > _salvageXp)
+            {
+                _salvageXp = salvageXp;
+            }
+
+            _unlockedLoreMask |= unlockedLoreMask;
+        }
+    }
+
     public RollStatsSnapshot GetSnapshot()
     {
         lock (_sync)
@@ -141,11 +233,16 @@ public sealed class BarrelRollTracker
                 _tier1Count,
                 _tier2Count,
                 _tier3Count,
-                _cooldownRemaining);
+                _cooldownRemaining,
+                _barrelsSinceLastTrigger,
+                _everydayBonusCount,
+                _rareSalvageCount,
+                _salvageXp,
+                _unlockedLoreMask);
         }
     }
 
-    public void Reset()
+    public void Reset(bool preserveWorldProgress = false)
     {
         lock (_sync)
         {
@@ -156,6 +253,15 @@ public sealed class BarrelRollTracker
             _tier2Count = 0;
             _tier3Count = 0;
             _cooldownRemaining = 0;
+            _barrelsSinceLastTrigger = 0;
+            _everydayBonusCount = 0;
+            _rareSalvageCount = 0;
+
+            if (!preserveWorldProgress)
+            {
+                _salvageXp = 0;
+                _unlockedLoreMask = 0u;
+            }
         }
     }
 }

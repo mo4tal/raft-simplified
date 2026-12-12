@@ -24,6 +24,20 @@ public sealed class ItemGrant
     }
 }
 
+public sealed class VanillaLootEntry
+{
+    public string ItemName { get; }
+    public int Amount { get; }
+    public bool IsStackable { get; }
+
+    public VanillaLootEntry(string itemName, int amount, bool isStackable = true)
+    {
+        ItemName = itemName ?? throw new ArgumentNullException(nameof(itemName));
+        Amount = Math.Max(0, amount);
+        IsStackable = isStackable;
+    }
+}
+
 public sealed class LeatherMeatPair
 {
     public string LeatherItem { get; }
@@ -64,7 +78,7 @@ public sealed class LootTierDefinition
         int plasticAmount)
     {
         Id = id;
-        DisplayName = displayName;
+        DisplayName = AsciiTurkish.Sanitize(displayName);
         Chance = chance;
         Multiplier = multiplier;
         CookedVegetableAmount = cookedVegetableAmount;
@@ -74,6 +88,68 @@ public sealed class LootTierDefinition
         MetalIngotMax = metalIngotMax;
         PlankAmount = plankAmount;
         PlasticAmount = plasticAmount;
+    }
+}
+
+public sealed class ProbabilisticLootOptions
+{
+    public bool EnableEverydayProbabilisticDrops { get; }
+    public float BaseSupplyChance { get; }
+    public int BaseSupplyMin { get; }
+    public int BaseSupplyMax { get; }
+    public float ComponentChance { get; }
+    public int ComponentMin { get; }
+    public int ComponentMax { get; }
+    public float ProvisionChance { get; }
+    public int ProvisionMin { get; }
+    public int ProvisionMax { get; }
+    public float RareSalvageChance { get; }
+    public bool EnableSoftPity { get; }
+    public int SoftPityThreshold { get; }
+    public float SoftPityBonusPerBarrel { get; }
+    public bool EnableLoreDrops { get; }
+
+    public ProbabilisticLootOptions(
+        bool enableEverydayProbabilisticDrops = true,
+        float baseSupplyChance = 0.42f,
+        int baseSupplyMin = 1,
+        int baseSupplyMax = 3,
+        float componentChance = 0.22f,
+        int componentMin = 1,
+        int componentMax = 2,
+        float provisionChance = 0.16f,
+        int provisionMin = 1,
+        int provisionMax = 2,
+        float rareSalvageChance = 0.05f,
+        bool enableSoftPity = true,
+        int softPityThreshold = 16,
+        float softPityBonusPerBarrel = 0.025f,
+        bool enableLoreDrops = true)
+    {
+        EnableEverydayProbabilisticDrops = enableEverydayProbabilisticDrops;
+        BaseSupplyChance = Clamp01(baseSupplyChance);
+        (BaseSupplyMin, BaseSupplyMax) = BarrelLootEngine.NormalizeRange(baseSupplyMin, baseSupplyMax);
+        ComponentChance = Clamp01(componentChance);
+        (ComponentMin, ComponentMax) = BarrelLootEngine.NormalizeRange(componentMin, componentMax);
+        ProvisionChance = Clamp01(provisionChance);
+        (ProvisionMin, ProvisionMax) = BarrelLootEngine.NormalizeRange(provisionMin, provisionMax);
+        RareSalvageChance = Clamp01(rareSalvageChance);
+        EnableSoftPity = enableSoftPity;
+        SoftPityThreshold = Math.Max(1, softPityThreshold);
+        SoftPityBonusPerBarrel = Clamp01(softPityBonusPerBarrel);
+        EnableLoreDrops = enableLoreDrops;
+    }
+
+    public static ProbabilisticLootOptions CreateDefault() => new();
+
+    private static float Clamp01(float value)
+    {
+        if (float.IsNaN(value) || float.IsInfinity(value))
+        {
+            return 0f;
+        }
+
+        return Math.Clamp(value, 0f, 1f);
     }
 }
 
@@ -149,7 +225,7 @@ public sealed class BarrelLootSettings
         return new BarrelLootSettings(
             tier1: new LootTierDefinition(
                 id: "Tier1",
-                displayName: "5x Bonus",
+                displayName: "Bereketli Akinti (+5x)",
                 chance: 0.05f,
                 multiplier: 5,
                 cookedVegetableAmount: 5,
@@ -161,7 +237,7 @@ public sealed class BarrelLootSettings
                 plasticAmount: 3),
             tier2: new LootTierDefinition(
                 id: "Tier2",
-                displayName: "7x Bonus",
+                displayName: "Konvoy Zulasi (+7x)",
                 chance: 0.03f,
                 multiplier: 7,
                 cookedVegetableAmount: 5,
@@ -173,7 +249,7 @@ public sealed class BarrelLootSettings
                 plasticAmount: 5),
             tier3: new LootTierDefinition(
                 id: "Tier3",
-                displayName: "10x Bonus",
+                displayName: "Efsanevi Tufan Kasasi (+10x)",
                 chance: 0.01f,
                 multiplier: 10,
                 cookedVegetableAmount: 8,
@@ -214,6 +290,49 @@ public sealed class BarrelLootRollResult
         CooldownRemaining = cooldownRemaining;
         ProgressionStage = progressionStage;
         ContainerKind = containerKind;
+    }
+}
+
+public sealed class AdditiveBarrelLootPlan
+{
+    public BarrelLootRollResult SurgeRoll { get; }
+    public IReadOnlyList<VanillaLootEntry> ObservedVanillaLoot { get; }
+    public IReadOnlyList<ItemGrant> VanillaSurgeAdditiveGrants { get; }
+    public IReadOnlyList<ItemGrant> EverydayProbabilisticGrants { get; }
+    public bool TriggeredRareSalvage { get; }
+    public LoreChapter? UnlockedLoreChapter { get; }
+    public DetailedMasteryInfo MasteryBefore { get; }
+    public DetailedMasteryInfo MasteryAfter { get; }
+    public int XpGained { get; }
+    public uint UpdatedLoreMask { get; }
+    public IReadOnlyList<ItemGrant> TotalAdditiveGrants { get; }
+
+    public bool LevelUpgraded => MasteryAfter.Level > MasteryBefore.Level;
+
+    public AdditiveBarrelLootPlan(
+        BarrelLootRollResult surgeRoll,
+        IReadOnlyList<VanillaLootEntry> observedVanillaLoot,
+        IReadOnlyList<ItemGrant> vanillaSurgeAdditiveGrants,
+        IReadOnlyList<ItemGrant> everydayProbabilisticGrants,
+        bool triggeredRareSalvage,
+        LoreChapter? unlockedLoreChapter,
+        DetailedMasteryInfo masteryBefore,
+        DetailedMasteryInfo masteryAfter,
+        int xpGained,
+        uint updatedLoreMask,
+        IReadOnlyList<ItemGrant> totalAdditiveGrants)
+    {
+        SurgeRoll = surgeRoll ?? throw new ArgumentNullException(nameof(surgeRoll));
+        ObservedVanillaLoot = observedVanillaLoot ?? Array.Empty<VanillaLootEntry>();
+        VanillaSurgeAdditiveGrants = vanillaSurgeAdditiveGrants ?? Array.Empty<ItemGrant>();
+        EverydayProbabilisticGrants = everydayProbabilisticGrants ?? Array.Empty<ItemGrant>();
+        TriggeredRareSalvage = triggeredRareSalvage;
+        UnlockedLoreChapter = unlockedLoreChapter;
+        MasteryBefore = masteryBefore ?? throw new ArgumentNullException(nameof(masteryBefore));
+        MasteryAfter = masteryAfter ?? throw new ArgumentNullException(nameof(masteryAfter));
+        XpGained = Math.Max(0, xpGained);
+        UpdatedLoreMask = updatedLoreMask;
+        TotalAdditiveGrants = totalAdditiveGrants ?? Array.Empty<ItemGrant>();
     }
 }
 

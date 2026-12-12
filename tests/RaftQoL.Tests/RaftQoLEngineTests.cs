@@ -1,0 +1,266 @@
+using RaftSimplified.RaftQoL.Core;
+using Xunit;
+
+namespace RaftQoL.Tests;
+
+public class RaftQoLEngineTests
+{
+    [Fact]
+    public void PickupNotificationCoalescer_MergesRepeatedPlusOnesIntoSingleRowAndRespectsFade()
+    {
+        var coalescer = new PickupNotificationCoalescer();
+        var inactivePool = new[]
+        {
+            new ActivePickupRowSnapshot(10, isActiveInHierarchy: false, alpha: 0f, displayIndex: 0),
+            new ActivePickupRowSnapshot(11, isActiveInHierarchy: false, alpha: 0f, displayIndex: 1),
+        };
+
+        // 1. Plank (+1) -> yeni satir acilir
+        PickupCoalesceDecision d1 = coalescer.EvaluateIncoming("Plank", 1, inactivePool);
+        Assert.False(d1.MergeIntoExistingRow);
+        coalescer.RegisterNewRow(10, "Plank", 1);
+
+        var oneActivePool = new[]
+        {
+            new ActivePickupRowSnapshot(10, isActiveInHierarchy: true, alpha: 1.0f, displayIndex: 0),
+            new ActivePickupRowSnapshot(11, isActiveInHierarchy: false, alpha: 0f, displayIndex: 1),
+        };
+
+        // 2. Plank (+1) ve 3. Plank (+3) -> ayni satir (#10) uzerinde +2 ve +5 olarak birlesir!
+        PickupCoalesceDecision d2 = coalescer.EvaluateIncoming("Plank", 1, oneActivePool);
+        Assert.True(d2.MergeIntoExistingRow);
+        Assert.Equal(10, d2.TargetRowInstanceId);
+        Assert.Equal(2, d2.MergedTotalAmount);
+
+        PickupCoalesceDecision d3 = coalescer.EvaluateIncoming("plank", 3, oneActivePool);
+        Assert.True(d3.MergeIntoExistingRow);
+        Assert.Equal(10, d3.TargetRowInstanceId);
+        Assert.Equal(5, d3.MergedTotalAmount);
+
+        // Farkli bir esya (Plastic +2) -> mevcut Plank satirini ezmez, yeni satir (#11) ister
+        PickupCoalesceDecision dPlastic = coalescer.EvaluateIncoming("Plastic", 2, oneActivePool);
+        Assert.False(dPlastic.MergeIntoExistingRow);
+        coalescer.RegisterNewRow(11, "Plastic", 2);
+
+        // Satir #10 neredeyse tamamen solmussa (alpha = 0.02 < 0.08) -> taze satir ister
+        var fadedPool = new[]
+        {
+            new ActivePickupRowSnapshot(10, isActiveInHierarchy: true, alpha: 0.02f, displayIndex: 1),
+            new ActivePickupRowSnapshot(11, isActiveInHierarchy: true, alpha: 0.95f, displayIndex: 0),
+        };
+
+        PickupCoalesceDecision dAfterFade = coalescer.EvaluateIncoming("Plank", 2, fadedPool);
+        Assert.False(dAfterFade.MergeIntoExistingRow);
+    }
+
+    [Fact]
+    public void AggregateSequentialDrops_GroupsIdenticalItemsPreservingFirstSeenOrder()
+    {
+        var raw = new string?[] { "Plank", "Plastic", "Plank", null, "Scrap", "Plastic", "Plank", "" };
+        IReadOnlyList<(string ItemName, int Amount)> grouped = PickupNotificationCoalescer.AggregateSequentialDrops(raw);
+
+        Assert.Collection(
+            grouped,
+            g => { Assert.Equal("Plank", g.ItemName); Assert.Equal(3, g.Amount); },
+            g => { Assert.Equal("Plastic", g.ItemName); Assert.Equal(2, g.Amount); },
+            g => { Assert.Equal("Scrap", g.ItemName); Assert.Equal(1, g.Amount); });
+    }
+
+    [Theory]
+    [InlineData(true, 2, true)]    // Metal zirhli normal temel (Reinforced)
+    [InlineData(false, 2, false)]  // Zirhsiz siradan ahsap temel
+    [InlineData(false, 189, false)] // Zirhsiz siradan ucgen temel
+    [InlineData(false, 8, false)]  // Basit toplama agi
+    [InlineData(false, 382, true)] // Saglam temel (Solid Foundation Tier 3)
+    [InlineData(false, 383, true)] // Saglam ucgen temel
+    [InlineData(false, 387, true)] // Saglam ucgen temel (ayna)
+    [InlineData(false, 503, true)] // Gelismis toplama agi (Advanced Collection Net)
+    public void ArmoredDefense_ClassifiesArmoredAndSolidBlocksAccurately(
+        bool isReinforced,
+        int uniqueIndex,
+        bool expectedProtected)
+    {
+        ArmoredDefenseOptions opts = ArmoredDefenseOptions.CreateDefault();
+        Assert.Equal(expectedProtected, ArmoredDefenseEngine.IsArmoredOrFortifiedBlock(isReinforced, uniqueIndex, opts));
+    }
+
+    [Fact]
+    public void ArmoredDefense_ExactTwoTimesEffectiveHealthAgainstOddFiveDamageSharkBites()
+    {
+        var engine = new ArmoredDefenseEngine();
+        ArmoredDefenseOptions opts = ArmoredDefenseOptions.CreateDefault(); // 2.0x
+
+        // Vanilla 100 HP temel, kopekbaligi her isirikta 5 vuruyor:
+        // Zirhsiz temel (index 2): 20 isirikta kirilir (100 hasar).
+        int unarmoredHp = 100;
+        int unarmoredBites = 0;
+        while (unarmoredHp > 0)
+        {
+            unarmoredBites++;
+            unarmoredHp -= engine.ComputeMitigatedDamage(1, 5, isReinforced: false, buildableUniqueIndex: 2, opts);
+        }
+        Assert.Equal(20, unarmoredBites);
+
+        // Zirhli / guclendirilmis temel (Reinforced veya index 382):
+        // 20 isirik sonunda TAM 50 HP kalmali ve TAM 40. isirikta (200 ham hasar = tam 2.000x can) kirilmali!
+        int armoredHp = 100;
+        int armoredBites = 0;
+        while (armoredHp > 0)
+        {
+            armoredBites++;
+            int dmg = engine.ComputeMitigatedDamage(2, 5, isReinforced: true, buildableUniqueIndex: 2, opts);
+            armoredHp -= dmg;
+            if (armoredBites == 20)
+            {
+                Assert.Equal(50, armoredHp);
+            }
+        }
+
+        Assert.Equal(40, armoredBites);
+        Assert.Equal(0, armoredHp);
+
+        // 1 hasarlik mikro vuruslarda bile 100 canli zirhli blok tam 200 vurusa dayanir
+        int microHp = 100;
+        int microHits = 0;
+        while (microHp > 0)
+        {
+            microHits++;
+            microHp -= engine.ComputeMitigatedDamage(3, 1, isReinforced: false, buildableUniqueIndex: 382, opts);
+        }
+        Assert.Equal(200, microHits);
+    }
+
+    [Fact]
+    public void ArmoredDefense_AlertCooldownPreventsSpam()
+    {
+        var engine = new ArmoredDefenseEngine();
+        Assert.True(engine.TryAcquireAttackAlertSlot(10f, 22f));
+        Assert.False(engine.TryAcquireAttackAlertSlot(20f, 22f));
+        Assert.False(engine.TryAcquireAttackAlertSlot(31.9f, 22f));
+        Assert.True(engine.TryAcquireAttackAlertSlot(32.1f, 22f));
+    }
+
+    [Fact]
+    public void InventorySortEngine_ProtectsHotbarOrderTopsUpHotbarStacksAndPreservesDurabilityAndNames()
+    {
+        var spear = new SortableItemPayload(10, "Spear_Scrap", "Metal Mizrak", InventorySortCategory.ToolAndWeapon, 1, 1, uses: 17, baseMaxUses: 30);
+        var halfCup = new SortableItemPayload(20, "PlasticCup_Water", "Su Bardagi", InventorySortCategory.FoodAndConsumable, 1, 1, uses: 2, baseMaxUses: 5);
+        var fullCup = new SortableItemPayload(20, "PlasticCup_Water", "Su Bardagi", InventorySortCategory.FoodAndConsumable, 1, 1, uses: 5, baseMaxUses: 5);
+        var llamaA = new SortableItemPayload(257, "Domestic_Llama", "Lama", InventorySortCategory.BlueprintAndSpecial, 1, 1, uses: 1, baseMaxUses: 1, exclusiveString: "Pamuk");
+        var llamaB = new SortableItemPayload(257, "Domestic_Llama", "Lama", InventorySortCategory.BlueprintAndSpecial, 1, 1, uses: 1, baseMaxUses: 1, exclusiveString: "Bulut");
+
+        var slots = new List<SortableSlotSnapshot>
+        {
+            // Hotbar (0..2): Mizrak (0), Yarim Plank 18/50 (1), Bos (2)
+            new(0, isHotbar: true, isActiveSlot: true, spear),
+            new(1, isHotbar: true, isActiveSlot: true, new SortableItemPayload(1, "Plank", "Kalas", InventorySortCategory.Resource, 18, 50)),
+            new(2, isHotbar: true, isActiveSlot: true, null),
+
+            // Ana canta (3..9)
+            new(3, isHotbar: false, isActiveSlot: true, llamaA),
+            new(4, isHotbar: false, isActiveSlot: true, new SortableItemPayload(1, "Plank", "Kalas", InventorySortCategory.Resource, 25, 50)),
+            new(5, isHotbar: false, isActiveSlot: true, halfCup),
+            new(6, isHotbar: false, isActiveSlot: true, new SortableItemPayload(1, "Plank", "Kalas", InventorySortCategory.Resource, 20, 50)),
+            new(7, isHotbar: false, isActiveSlot: true, fullCup),
+            new(8, isHotbar: false, isActiveSlot: true, llamaB),
+            new(9, isHotbar: false, isActiveSlot: true, null),
+
+            // Pasif (takili olmayan) sirt cantasi yuvasi (10) -> ASLA dokunulmamali!
+            new(10, isHotbar: false, isActiveSlot: false, null),
+        };
+
+        InventorySortPlan plan = InventorySortEngine.ComputePlayerInventorySortPlan(
+            slots,
+            includeHotbarInFullSort: false,
+            topUpExistingHotbarStacks: true);
+
+        Assert.True(plan.Succeeded);
+        Assert.True(plan.ChangedAnySlot);
+        Assert.False(plan.UpdatedSlotsByIndex.ContainsKey(10));
+
+        // Hotbar 0 hala ayni mizrak (uses=17) olmali!
+        Assert.Equal("Spear_Scrap", plan.UpdatedSlotsByIndex[0]!.UniqueName);
+        Assert.Equal(17, plan.UpdatedSlotsByIndex[0]!.Uses);
+
+        // Hotbar 1'deki 18 Plank, cantadaki 45 Plank'tan 32 alarak 50/50 olmali, cantada 13 Plank kalmali!
+        Assert.Equal("Plank", plan.UpdatedSlotsByIndex[1]!.UniqueName);
+        Assert.Equal(50, plan.UpdatedSlotsByIndex[1]!.Amount);
+        Assert.Null(plan.UpdatedSlotsByIndex[2]);
+
+        var storageResult = Enumerable.Range(3, 7)
+            .Select(idx => plan.UpdatedSlotsByIndex[idx])
+            .Where(x => x != null)
+            .ToList();
+
+        Assert.Equal(5, storageResult.Count);
+        Assert.Equal("Plank", storageResult[0]!.UniqueName);
+        Assert.Equal(13, storageResult[0]!.Amount);
+
+        // Iki su bardagi (uses=5 ve uses=2) birlestirilmeden ayri ayri korunmali!
+        var cups = storageResult.Where(x => x!.UniqueName == "PlasticCup_Water").ToList();
+        Assert.Equal(2, cups.Count);
+        Assert.Equal(5, cups[0]!.Uses);
+        Assert.Equal(2, cups[1]!.Uses);
+
+        // Isimli iki lama ("Bulut", "Pamuk") isimlerini kaybetmeden korunmali!
+        var llamas = storageResult.Where(x => x!.UniqueName == "Domestic_Llama").Select(x => x!.ExclusiveString).OrderBy(s => s).ToArray();
+        Assert.Equal(new[] { "Bulut", "Pamuk" }, llamas);
+    }
+
+    [Fact]
+    public void InventorySortEngine_RandomizedFuzz200Inventories_ZeroItemOrDurabilityLoss()
+    {
+        var rng = new Random(20261212);
+
+        for (int trial = 0; trial < 200; trial++)
+        {
+            var slots = new List<SortableSlotSnapshot>(35);
+            for (int i = 0; i < 35; i++)
+            {
+                bool isHotbar = i < 10;
+                bool isActive = i < 25 || (trial % 2 == 0);
+                SortableItemPayload? item = null;
+
+                if (isActive && rng.NextDouble() < 0.72)
+                {
+                    int kind = rng.Next(6);
+                    item = kind switch
+                    {
+                        0 => new SortableItemPayload(1, "Plank", "Kalas", InventorySortCategory.Resource, rng.Next(1, 51), 50),
+                        1 => new SortableItemPayload(2, "Plastic", "Plastik", InventorySortCategory.Resource, rng.Next(1, 51), 50),
+                        2 => new SortableItemPayload(3, "Cooked_Potato", "Pismis Patates", InventorySortCategory.FoodAndConsumable, rng.Next(1, 51), 50),
+                        3 => new SortableItemPayload(4, "Battery", "Pil", InventorySortCategory.ToolAndWeapon, 1, 1, uses: rng.Next(1, 51), baseMaxUses: 50),
+                        4 => new SortableItemPayload(5, "Arrow_Metal", "Metal Ok", InventorySortCategory.Ammunition, rng.Next(1, 76), 75),
+                        _ => new SortableItemPayload(257, "Domestic_Goat", "Keci", InventorySortCategory.BlueprintAndSpecial, 1, 1, 1, 1, $"Keci_{rng.Next(1, 5)}"),
+                    };
+                }
+
+                slots.Add(new SortableSlotSnapshot(i, isHotbar, isActive, item));
+            }
+
+            long totalBefore = slots.Where(s => s.Item != null).Sum(s => (long)s.Item!.Amount);
+            long usesBefore = slots.Where(s => s.Item != null).Sum(s => s.Item!.TotalUsesValue);
+
+            InventorySortPlan plan = InventorySortEngine.ComputePlayerInventorySortPlan(
+                slots,
+                includeHotbarInFullSort: trial % 5 == 0,
+                topUpExistingHotbarStacks: trial % 2 == 0);
+
+            Assert.True(plan.Succeeded, plan.FailureReason);
+
+            long totalAfter = slots.Sum(s =>
+            {
+                SortableItemPayload? p = plan.UpdatedSlotsByIndex.TryGetValue(s.SlotIndex, out var u) ? u : s.Item;
+                return p != null ? (long)p.Amount : 0L;
+            });
+            long usesAfter = slots.Sum(s =>
+            {
+                SortableItemPayload? p = plan.UpdatedSlotsByIndex.TryGetValue(s.SlotIndex, out var u) ? u : s.Item;
+                return p != null ? p.TotalUsesValue : 0L;
+            });
+
+            Assert.Equal(totalBefore, totalAfter);
+            Assert.Equal(usesBefore, usesAfter);
+        }
+    }
+}

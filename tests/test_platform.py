@@ -51,6 +51,7 @@ class TestConfigAndEnvironment(unittest.TestCase):
         names = {p.stem for p in projects}
         self.assertIn("BarrelLootBoost", names)
         self.assertIn("StackSizeBoost", names)
+        self.assertIn("RaftQoL", names)
 
         for csproj in projects:
             mod_dir = csproj.parent
@@ -740,6 +741,35 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
             self.assertIn("HideFlags.HideAndDontSave", text, f"HideFlags.HideAndDontSave eksik: {path}")
             self.assertIn("IsQuittingApplication", text, f"IsQuittingApplication koruması eksik: {path}")
 
+    def test_in_game_ui_and_chat_files_contain_no_unfiltered_turkish_box_glyphs(self) -> None:
+        # Oyun içi UI ve sohbet katmanındaki metin sabitlerinde kutu (□) oluşturan Türkçe özel harf bulunmamalı.
+        ui_and_feedback_files = [
+            PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Core" / "ProgressionEvaluator.cs",
+            PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Core" / "LoreCatalog.cs",
+            PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Core" / "GlobalSyncProtocol.cs",
+            PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Runtime" / "BarrelStatusUiController.cs",
+            PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Runtime" / "LootFeedbackNotifier.cs",
+            PROJECT_ROOT / "mods" / "StackSizeBoost" / "Runtime" / "StackSizeApplier.cs",
+            PROJECT_ROOT / "mods" / "RaftQoL" / "Patches" / "ArmoredBlockDefensePatches.cs",
+            PROJECT_ROOT / "mods" / "RaftQoL" / "Runtime" / "PlayerInventorySorterRuntime.cs",
+        ]
+        box_chars = set("çÇğĞıİöÖşŞüÜ")
+        string_literal_re = re.compile(r'\$?"(?:\\.|[^"\\])*"')
+
+        for cs_path in ui_and_feedback_files:
+            self.assertTrue(cs_path.is_file(), f"UI/Sohbet C# dosyası bulunamadı: {cs_path}")
+            for lineno, raw_line in enumerate(cs_path.read_text(encoding="utf-8").splitlines(), 1):
+                stripped = raw_line.lstrip()
+                if stripped.startswith("//") or "Log." in stripped:
+                    continue
+                for lit in string_literal_re.findall(raw_line):
+                    bad = sorted(ch for ch in set(lit) if ch in box_chars)
+                    self.assertEqual(
+                        bad,
+                        [],
+                        f"{cs_path.name}:{lineno} oyun içi metinde kutu karakter riski ({bad}): {lit}",
+                    )
+
     @unittest.skipUnless(HAS_RAFT_INSTALL, "Yerel Steam Raft kurulumu bulunamadı (CI ortamı).")
     def test_raft_binary_contract_for_all_mod_targets(self) -> None:
         expected_targets = [
@@ -756,10 +786,25 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
             ("GameManager", "Awake"),
             ("GameManager", "IsQuittingApplication"),
             ("ChatTextFieldController", "CreateLocalChatMessage"),
+            ("ChatTextFieldController", "CreatePlayerJoinText"),
             ("ChatManager", "SendChatMessage"),
+            ("ChatManager", "HandleChatMessageInput"),
             ("Inventory_ResearchTable", "Research"),
             ("NoteBook", "UnlockFrequency"),
             ("RGD_ResearchTableWorld", "RestoreResearchTableWorld"),
+            ("InventoryPickup", "ShowItem"),
+            ("InventoryPickup", "items"),
+            ("InventoryPickupMenuItem", "SetItem"),
+            ("InventoryPickupMenuItem", "canvasGroup"),
+            ("Block", "Damage"),
+            ("Block", "Repair"),
+            ("Block", "get_Reinforced"),
+            ("AI_State_Attack_Block_Shark", "InitiateAttackOnBlock"),
+            ("Inventory", "sortButton"),
+            ("Inventory", "Show"),
+            ("Inventory", "allSlots"),
+            ("PlayerInventory", "Start"),
+            ("PlayerInventory", "Update"),
         ]
         members_cache: dict[str, set[str]] = {}
         for type_name, member_name in expected_targets:
