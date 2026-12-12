@@ -1,0 +1,267 @@
+using BepInEx.Configuration;
+using RaftSimplified.MobHealthBar.Core;
+using UnityEngine;
+
+namespace RaftSimplified.MobHealthBar.Configuration;
+
+/// <summary>
+/// <c>com.mo4tal.raft.mob-health-bar.cfg</c> yapılandırma sarmalayıcısı.
+/// Sık okunan değerleri <see cref="MobVisibilityOptions"/> önbelleğinde tutarak her karede
+/// BepInEx sözlük araması ve tahsisat yapılmasını önler.
+/// </summary>
+internal sealed class MobHealthBarConfig
+{
+    public const int AbsoluteMaxPoolSize = 24;
+
+    private MobVisibilityOptions _cachedVisibilityOptions;
+
+    public MobHealthBarConfig(ConfigFile config)
+    {
+        Enabled = config.Bind(
+            "01. Genel",
+            "Enabled",
+            true,
+            "Yaratık can barı sistemini etkinleştirir.");
+
+        ToggleHotkey = config.Bind(
+            "01. Genel",
+            "ToggleHotkey",
+            KeyCode.F6,
+            "Oyun içinde yaratık can barlarını anlık gizleme/gösterme kısayolu (devre dışı bırakmak için None seçin).");
+
+        HideWhenMenuOpen = config.Bind(
+            "01. Genel",
+            "HideWhenMenuOpen",
+            true,
+            "Envanter, duraklatma menüsü, yapı menüsü veya ara sahne açıkken can barlarını otomatik gizler.");
+
+        MaxVisibleBars = config.Bind(
+            "02. Gorunurluk ve Mesafe",
+            "MaxVisibleBars",
+            12,
+            new ConfigDescription(
+                "Aynı anda ekranda gösterilecek maksimum can barı sayısı (önceden ayrılmış havuz sınırı).",
+                new AcceptableValueRange<int>(1, AbsoluteMaxPoolSize)));
+
+        MaxDistance = config.Bind(
+            "02. Gorunurluk ve Mesafe",
+            "MaxDistance",
+            32f,
+            new ConfigDescription(
+                "Normal yaratıklar için maksimum görünürlük mesafesi (metre).",
+                new AcceptableValueRange<float>(8f, 80f)));
+
+        BossMaxDistance = config.Bind(
+            "02. Gorunurluk ve Mesafe",
+            "BossMaxDistance",
+            48f,
+            new ConfigDescription(
+                "Boss / Alfa yaratıklar (Anne Ayı, Gergedan Köpekbalığı, Alfa Sırtlan) için maksimum görünürlük mesafesi (metre).",
+                new AcceptableValueRange<float>(15f, 100f)));
+
+        AggroShowRadius = config.Bind(
+            "02. Gorunurluk ve Mesafe",
+            "AggroShowRadius",
+            16f,
+            new ConfigDescription(
+                "Saldırgan yaratıkların hasar almadan önce bile otomatik görüneceği yakın tehdit yarıçapı (metre).",
+                new AcceptableValueRange<float>(3f, 50f)));
+
+        CombatHoldSeconds = config.Bind(
+            "02. Gorunurluk ve Mesafe",
+            "CombatHoldSeconds",
+            8f,
+            new ConfigDescription(
+                "Hasar alan bir yaratığın can barının çatışma sonrası ekranda kalma süresi (saniye).",
+                new AcceptableValueRange<float>(1f, 30f)));
+
+        ReticleConeDot = config.Bind(
+            "02. Gorunurluk ve Mesafe",
+            "ReticleConeDot",
+            0.985f,
+            new ConfigDescription(
+                "Ekran ortasındaki nişangâh konisi eşiği (cos açı; 0.985 ≈ ~10 derece nişan konisi).",
+                new AcceptableValueRange<float>(0.90f, 0.999f)));
+
+        AlwaysShowHostilesInRange = config.Bind(
+            "02. Gorunurluk ve Mesafe",
+            "AlwaysShowHostilesInRange",
+            false,
+            "Açık olduğunda MaxDistance içindeki tüm saldırgan yaratıkları nişan veya yakınlık beklemeden gösterir.");
+
+        CheckLineOfSight = config.Bind(
+            "02. Gorunurluk ve Mesafe",
+            "CheckLineOfSight",
+            true,
+            "Dağ, duvar ve ada engellerinin arkasında kalan yaratıkların can barını yumuşakça sönümlendirir.");
+
+        HideFullHpDomestic = config.Bind(
+            "03. Evcil Hayvanlar",
+            "HideFullHpDomestic",
+            true,
+            "Sal üzerindeki tam canlı (%100 HP) evcil hayvanların (Lama, Keçi, Tavuk) ekranı kalabalıklaştırmasını önler.");
+
+        ShowDomesticOnAim = config.Bind(
+            "03. Evcil Hayvanlar",
+            "ShowDomesticOnAim",
+            true,
+            "Tam canlı evcil hayvana yakından doğrudan nişan alındığında durumunu görmek için can barını nazikçe gösterir.");
+
+        DomesticAimMaxDistance = config.Bind(
+            "03. Evcil Hayvanlar",
+            "DomesticAimMaxDistance",
+            10f,
+            new ConfigDescription(
+                "Tam canlı evcil hayvanın nişangâhta görünmesi için maksimum inceleme mesafesi (metre).",
+                new AcceptableValueRange<float>(2f, 25f)));
+
+        ShowCustomPetNames = config.Bind(
+            "03. Evcil Hayvanlar",
+            "ShowCustomPetNames",
+            true,
+            "İsim etiketiyle (Name Tag) adlandırılmış evcil hayvanlarda özel ismini gösterir.");
+
+        LanguageMode = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "LanguageMode",
+            MobLanguageMode.Turkish,
+            "Yaratık adı dili: Turkish (varsayılan Türkçe), English (İngilizce) veya GameLocalized (oyun diline göre).");
+
+        HpFormat = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "HpFormat",
+            HpTextFormat.CurrentAndMax,
+            "Sayısal can gösterimi: CurrentAndMax (85 / 100), CurrentOnly (85), Percentage (%85), Hidden (Gizli).");
+
+        ShowCreatureName = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "ShowCreatureName",
+            true,
+            "Can barının üst kısmında yaratık adını gösterir.");
+
+        HitDeltaMode = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "HitDeltaMode",
+            HitDeltaDisplayMode.InlineMinimal,
+            "Hasar verildiğinde kısa süreli darbe farkı (-15) gösterimi: Off (Kapalı), InlineMinimal (Zarif satır içi), FloatingSubtle (Hafif yükselen).");
+
+        ChipHoldSeconds = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "ChipHoldSeconds",
+            0.22f,
+            new ConfigDescription(
+                "RPG gecikmeli hasar izinin (altın/fildişi bar) kaymaya başlamadan önce bekleme süresi (saniye).",
+                new AcceptableValueRange<float>(0.05f, 0.80f)));
+
+        ChipGlideSpeed = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "ChipGlideSpeed",
+            1.65f,
+            new ConfigDescription(
+                "Gecikmeli hasar izinin yeni can değerine kayma hızı.",
+                new AcceptableValueRange<float>(0.40f, 5.00f)));
+
+        UiScaleMultiplier = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "UiScaleMultiplier",
+            1.0f,
+            new ConfigDescription(
+                "Tüm can barları için genel boyut çarpanı.",
+                new AcceptableValueRange<float>(0.65f, 1.75f)));
+
+        NearScale = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "NearScale",
+            1.04f,
+            new ConfigDescription(
+                "Yakın mesafedeki bar ölçeği.",
+                new AcceptableValueRange<float>(0.70f, 1.50f)));
+
+        FarScale = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "FarScale",
+            0.74f,
+            new ConfigDescription(
+                "Uzak mesafedeki bar ölçeği.",
+                new AcceptableValueRange<float>(0.45f, 1.20f)));
+
+        RefreshCachedOptions();
+    }
+
+    public ConfigEntry<bool> Enabled { get; }
+
+    public ConfigEntry<KeyCode> ToggleHotkey { get; }
+
+    public ConfigEntry<bool> HideWhenMenuOpen { get; }
+
+    public ConfigEntry<int> MaxVisibleBars { get; }
+
+    public ConfigEntry<float> MaxDistance { get; }
+
+    public ConfigEntry<float> BossMaxDistance { get; }
+
+    public ConfigEntry<float> AggroShowRadius { get; }
+
+    public ConfigEntry<float> CombatHoldSeconds { get; }
+
+    public ConfigEntry<float> ReticleConeDot { get; }
+
+    public ConfigEntry<bool> AlwaysShowHostilesInRange { get; }
+
+    public ConfigEntry<bool> CheckLineOfSight { get; }
+
+    public ConfigEntry<bool> HideFullHpDomestic { get; }
+
+    public ConfigEntry<bool> ShowDomesticOnAim { get; }
+
+    public ConfigEntry<float> DomesticAimMaxDistance { get; }
+
+    public ConfigEntry<bool> ShowCustomPetNames { get; }
+
+    public ConfigEntry<MobLanguageMode> LanguageMode { get; }
+
+    public ConfigEntry<HpTextFormat> HpFormat { get; }
+
+    public ConfigEntry<bool> ShowCreatureName { get; }
+
+    public ConfigEntry<HitDeltaDisplayMode> HitDeltaMode { get; }
+
+    public ConfigEntry<float> ChipHoldSeconds { get; }
+
+    public ConfigEntry<float> ChipGlideSpeed { get; }
+
+    public ConfigEntry<float> UiScaleMultiplier { get; }
+
+    public ConfigEntry<float> NearScale { get; }
+
+    public ConfigEntry<float> FarScale { get; }
+
+    public MobVisibilityOptions VisibilityOptions => _cachedVisibilityOptions;
+
+    public void RefreshCachedOptions()
+    {
+        float uiScale = Mathf.Clamp(UiScaleMultiplier.Value, 0.65f, 1.75f);
+        float near = Mathf.Clamp(NearScale.Value, 0.70f, 1.50f) * uiScale;
+        float far = Mathf.Clamp(FarScale.Value, 0.45f, near) * uiScale;
+        if (far > near)
+        {
+            far = near;
+        }
+
+        _cachedVisibilityOptions = new MobVisibilityOptions(
+            maxDistance: MaxDistance.Value,
+            bossMaxDistance: Mathf.Max(MaxDistance.Value, BossMaxDistance.Value),
+            aggroShowRadius: AggroShowRadius.Value,
+            combatHoldSeconds: CombatHoldSeconds.Value,
+            reticleConeDot: ReticleConeDot.Value,
+            domesticAimMaxDistance: DomesticAimMaxDistance.Value,
+            hideFullHpDomestic: HideFullHpDomestic.Value,
+            showDomesticOnAim: ShowDomesticOnAim.Value,
+            showWoundedHostiles: true,
+            alwaysShowHostilesInRange: AlwaysShowHostilesInRange.Value,
+            nearScale: near,
+            farScale: far,
+            nearScaleDistance: 4.5f,
+            fadeStartRatio: 0.68f);
+    }
+}

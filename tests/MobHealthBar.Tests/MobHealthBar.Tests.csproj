@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\mods\MobHealthBar\Core\MobEnums.cs" Link="Core\MobEnums.cs" />
+    <Compile Include="..\..\mods\MobHealthBar\Core\CreatureCatalog.cs" Link="Core\CreatureCatalog.cs" />
+    <Compile Include="..\..\mods\MobHealthBar\Core\DamageChipState.cs" Link="Core\DamageChipState.cs" />
+    <Compile Include="..\..\mods\MobHealthBar\Core\MobVisibilityEvaluator.cs" Link="Core\MobVisibilityEvaluator.cs" />
+    <Compile Include="..\..\mods\MobHealthBar\Core\ScreenOverlapSolver.cs" Link="Core\ScreenOverlapSolver.cs" />
+    <Compile Include="..\..\mods\MobHealthBar\Core\WidgetSlotPool.cs" Link="Core\WidgetSlotPool.cs" />
+  </ItemGroup>
+</Project>
