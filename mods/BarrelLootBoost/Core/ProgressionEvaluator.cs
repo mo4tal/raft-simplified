@@ -193,7 +193,7 @@ public static class ProgressionEvaluator
         {
             ProgressionStage.Stage0_EarlyRaft => "Evre 0: Erken Sal",
             ProgressionStage.Stage1_SmelterMetal => "Evre 1: Fırın ve Metal",
-            ProgressionStage.Stage2_NavigationCopper => "Evre 2: Navigasyon ve Bakır",
+            ProgressionStage.Stage2_NavigationCopper => "Evre 2: Seyir ve Bakır",
             ProgressionStage.Stage3_BiofuelIndustry => "Evre 3: Biyoyakıt ve Endüstri",
             ProgressionStage.Stage4_TitaniumElectric => "Evre 4: Titanyum ve Elektrik",
             _ => $"Evre {(int)stage}",
@@ -207,24 +207,24 @@ public static class ProgressionEvaluator
         {
             ProgressionStage.Stage0_EarlyRaft => mode == ProgressionMode.StoryOnly
                 ? "Radyo Kulesi veya Vasagatan koordinatını Not Defteri ile aç."
-                : "Araştırma Masasında Eritme Fırını (Smelter), Pişirme Tenceresi veya Metal Külçe öğren.",
+                : "Araştırma Masasında Eritme Fırını, Pişirme Tenceresi veya Metal Külçe öğren.",
             ProgressionStage.Stage1_SmelterMetal => mode switch
             {
-                ProgressionMode.ResearchOnly => "Alıcı (Receiver), Anten, Dümen veya Bakır Külçe / Devre Kartı araştır.",
+                ProgressionMode.ResearchOnly => "Alıcı, Anten, Dümen veya Bakır Külçe / Devre Kartı araştır.",
                 ProgressionMode.StoryOnly => "Vasagatan veya Balboa Adası frekansını Not Defterinde aç.",
-                _ => "Alıcı (Receiver), Anten veya Bakır Külçe araştır ya da Vasagatan'a ulaş.",
+                _ => "Alıcı, Anten veya Bakır Külçe araştır ya da Vasagatan'a ulaş.",
             },
             ProgressionStage.Stage2_NavigationCopper => mode switch
             {
-                ProgressionMode.ResearchOnly => "Biyoyakıt Arıtıcı, Geri Dönüştürücü (Recycler), Bal Peteği veya Biyoyakıt araştır.",
+                ProgressionMode.ResearchOnly => "Biyoyakıt Arıtıcı, Geri Dönüştürücü, Bal Peteği veya Biyoyakıt araştır.",
                 ProgressionMode.StoryOnly => "Karavan Kasabası veya Tangaroa frekansını Not Defterinde aç.",
                 _ => "Biyoyakıt Arıtıcı veya Geri Dönüştürücü araştır ya da Karavan Kasabası / Tangaroa'ya ulaş.",
             },
             ProgressionStage.Stage3_BiofuelIndustry => mode switch
             {
-                ProgressionMode.ResearchOnly => "Elektrikli Eritme Fırını, Pil Şarj Cihazı, Rüzgâr Türbini veya Titanyum Külçe araştır.",
+                ProgressionMode.ResearchOnly => "Elektrikli Fırın, Şarj Cihazı, Rüzgâr Türbini veya Titanyum Külçe araştır.",
                 ProgressionMode.StoryOnly => "Varuna Noktası, Temperance veya Utopia frekansını Not Defterinde aç.",
-                _ => "Elektrikli Eritme Fırını, Pil Şarj Cihazı veya Titanyum araştır ya da Varuna Noktası'na ulaş.",
+                _ => "Elektrikli Fırın, Şarj Cihazı veya Titanyum araştır ya da Varuna Noktası'na ulaş.",
             },
             ProgressionStage.Stage4_TitaniumElectric =>
                 "En üst teknoloji evresindesin! Konvoy kayıtlarını ve Sv. 15 ustalığını tamamla.",
@@ -321,8 +321,8 @@ public static class ProgressionEvaluator
         else if (waitingForNextStage)
         {
             summaryLine =
-                $"Sv. {resolvedLevel}/15 (Derece {degreeRoman} — Evre Tavanı) • Biriken XP: {safeXp} • " +
-                "Sonraki Evre İçin Araştırma/Ada Bekleniyor";
+                $"Sv. {resolvedLevel}/15 (Derece {degreeRoman} — Evre Tavanı) • {safeXp} XP • " +
+                "Sonraki Evre Bekleniyor";
         }
         else
         {

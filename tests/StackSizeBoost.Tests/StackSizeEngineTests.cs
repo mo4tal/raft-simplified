@@ -148,13 +148,16 @@ public class StackSizeEngineTests
     [Fact]
     public void FormatDisplayTurkish_PreservesNaturalTurkishOrDegradesWithoutTofuBoxes()
     {
-        const string msg = "<color=#7CE8FF>[StackSizeBoost v1.3.0]</color> Çarpan: 2.5x | Güncellenen: 142/310 | Örnek: Plank 20→50 | Durum: Açık / Boş";
+        const string msg = "<color=#E6B86A>[StackSizeBoost v1.3.6]</color> Yığın çarpanı: 2.5x | Güncellenen: 142/310 | Örnek: Kalas 20→50 | Eldeki: Yok";
         Assert.Same(msg, StackSizeEngine.FormatDisplayTurkish(msg, supportsTurkishUnicode: true));
 
         string degraded = StackSizeEngine.FormatDisplayTurkish(msg, supportsTurkishUnicode: false);
         Assert.Equal(
-            "<color=#7CE8FF>[StackSizeBoost v1.3.0]</color> Carpan: 2.5x | Guncellenen: 142/310 | Ornek: Plank 20->50 | Durum: Acik / Bos",
+            "<color=#E6B86A>[StackSizeBoost v1.3.6]</color> Yigin carpani: 2.5x | Guncellenen: 142/310 | Ornek: Kalas 20->50 | Eldeki: Yok",
             degraded);
+
+        const string extended = "→ • ✓ — – … “Yığın” ’âîû’";
+        Assert.Equal("-> * OK - - ... \"Yigin\" 'aiu'", StackSizeEngine.FormatDisplayTurkish(extended, supportsTurkishUnicode: false));
 
         const string asciiOnly = "[StackSizeBoost] Plank 20->50";
         Assert.Same(asciiOnly, StackSizeEngine.FormatDisplayTurkish(asciiOnly, supportsTurkishUnicode: false));

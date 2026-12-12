@@ -1,4 +1,4 @@
-# HarvestEverything (`v1.1.0` — `com.mo4tal.raft.harvest-everything`)
+# HarvestEverything (`v1.1.1` — `com.mo4tal.raft.harvest-everything`)
 
 Raft adalarındaki dekoratif ağaçları, çalıları, kayaları, ahşap kasaları, varilleri, çitleri, hurda yığınlarını ve enkaz parçalarını doğal vuruş hissiyle kırıp kaynağa dönüştürmenizi sağlayan yüksek performanslı BepInEx 5 eklentisi.
 
@@ -15,8 +15,8 @@ Raft adalarındaki dekoratif ağaçları, çalıları, kayaları, ahşap kasalar
   - Balta (`Axe`), Pala (`Machete`), Kürek (`Shovel` — basılı tutma `ShovelChannelItemPostfix` ile onarıldı) ve su altında Kanca (`Hook`) ile çalışır (`ToolMode` üzerinden özelleştirilebilir).
   - Nesne hacmine göre **2 ile 8 vuruş** arasında ölçeklenir; malzeme türüne göre `Plank`, `Thatch`, `Stone`, `Clay`, `Sand`, `MetalOre`, `Scrap`, `Bolt`, `Hinge`, `Nail`, `Plastic`, `Rope`, `VineGoo`, `Glass` ve ağaç türüne uygun tohum/meyve kazandırır.
   - Yığın-parçalı (`SplitIntoStackChunks`) güvenli envanter ekleme sistemi sayesinde boş slotlar `StackSize` sınırını asla aşmaz.
-- **Borderless Vignette HUD, Uyarlamalı Konum & `0 B/frame` Performans (`v1.1.0`):**
-  - Nişangâh altı `F9` göstergesi `PlayerCompass` tarzı kenarlıksız yumuşak vinyet (`#18130E`), SDF `Underlay` metin ve vanilla `#4A331C`/`#3E2A17` gömülü mikro ilerleme çubuğuyla yenilendi.
+- **Borderless Vignette HUD, Sade Etiketler & `0 B/frame` Performans (`v1.1.1`):**
+  - Nişangâh altı `F9` göstergesi `PlayerCompass` tarzı kenarlıksız yumuşak vinyet (`#18130E`), SDF `Underlay` metin (paylaşılan `RaftTurkishFallback_DynamicSDF` ön ısıtmalı), simetrik `Çevre Hasadı: Açık` / `Çevre Hasadı: Kapalı` bildirimleri ve tek kelimelik sade kategori etiketleriyle (`Nesne`, `Ahşap`, `Bitki`, `Kasa`, `Kaya`, `Hurda`, `Plastik`, `Cam`) çalışır.
   - Sahne genelinde `FindObjectsOfType` taraması yapmaz; `Physics` maskesi ve `ConfigEntry` değerleri (`CachedEnabled`, `CachedHarvestRange`) önbellekten `0 B/frame` okunur, `OnDestroy` ile olay abonelikleri ve nesneler temizlenir.
   - HUD hapı `enableAutoSizing` (`11.5..15 pt`) ve kanvas yüksekliğine göre Y-kırpma kullanarak hiçbir çözünürlükte taşmaz; `SeaChart` tam ekran harita penceresi (`IsMapModalOpen`) ve `Dialogue_UI.IsShowingDialogue` altyazıları açıkken örtüşmeyi önlemek için otomatik gizlenir.
   - **`F9` Güvenlik Tuşu:** İnşa veya dekorasyon sırasında adadaki çevreyi yanlışlıkla kırmamak için `F9` tuşuyla çevre hasadını anında korumalı kipe alabilirsiniz.

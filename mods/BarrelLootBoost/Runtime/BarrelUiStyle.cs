@@ -265,6 +265,18 @@ internal static class BarrelUiStyle
         TMP_FontAsset? sharedFallback = TryFindSharedTurkishTmpFallback();
         if (sharedFallback != null)
         {
+            if (sharedFallback.atlasPopulationMode == AtlasPopulationMode.Dynamic)
+            {
+                try
+                {
+                    sharedFallback.TryAddCharacters(PrewarmChars, out _);
+                }
+                catch
+                {
+                    // Paylasilan SDF atlas on isitma atlandi
+                }
+            }
+
             _crispTmpFont = sharedFallback;
             return _crispTmpFont;
         }

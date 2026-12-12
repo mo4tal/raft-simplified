@@ -126,8 +126,8 @@ public static class BarrelUiFormatter
             : string.Empty;
 
         string globalSummary =
-            $"<color=#F2CA74>Ortak Sal:</color> {stageName}   <color=#B49D7A>•</color>   " +
-            $"<color=#BFE0E8>Kayıt:</color> {unlockedCount}/{LoreCatalog.TotalChapters}   <color=#B49D7A>•</color>   " +
+            $"<color=#F2CA74>Sal:</color> {stageName}   <color=#B49D7A>•</color>   " +
+            $"<color=#BFE0E8>Konvoy:</color> {unlockedCount}/{LoreCatalog.TotalChapters}   <color=#B49D7A>•</color>   " +
             $"<color=#E6D8BF>Varil:</color> {Math.Max(0, totalBarrels)}{attackSuffix}";
 
         string degreeRoman = mastery.SubDegree switch
@@ -138,7 +138,7 @@ public static class BarrelUiFormatter
         };
 
         string personalSummary =
-            $"<color=#C7DCA3>Kişisel Ustalık:</color> Sv. {mastery.Level}/15 — {mastery.LevelTitle} (Derece {degreeRoman})   " +
+            $"<color=#C7DCA3>Ustalık:</color> Sv. {mastery.Level}/15 — {mastery.LevelTitle} (Derece {degreeRoman})   " +
             $"<color=#B49D7A>•</color>   <color=#F3CC82>Bereket +%{mastery.RelativeLuckBonus * 100f:0.#}</color>";
 
         float xpRatio;
@@ -152,7 +152,7 @@ public static class BarrelUiFormatter
         else if (mastery.IsWaitingForNextStage)
         {
             xpRatio = 1f;
-            xpBarLabel = $"Biriken: {mastery.SalvageXp} XP • Sonraki Evre İçin Araştırma Bekleniyor";
+            xpBarLabel = $"{mastery.SalvageXp} XP • Sonraki Evre Bekleniyor";
         }
         else
         {

@@ -1,7 +1,7 @@
-# 🛡️ `RaftQoL` (`v1.3.2`) — Bildirim Birleştirici, 2x Zırh Savunması & Oyuncu Envanteri Sıralama
+# 🛡️ `RaftQoL` (`v1.3.3`) — Bildirim Birleştirici, 2x Zırh Savunması & Oyuncu Envanteri Sıralama
 
 Plugin GUID: `com.mo4tal.raft.raft-qol`  
-Sürüm: `1.3.2`  
+Sürüm: `1.3.3`  
 Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
 **RaftQoL**, Raft'ın vanilla görsel dilini ve kayıt dosyası (`.rgd`) uyumluluğunu hiç bozmadan üç temel oynanış iyileştirmesi sunar:
@@ -28,7 +28,6 @@ Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 - `[ArmoredDefense]`: `EnableArmoredBlockDefense`, `ArmoredEffectiveHealthMultiplier` (`2.0`), `IncludeReinforcedFoundations`, `IncludeSolidTier3Foundations`, `BroadcastGlobalAttackAlerts`, `MirrorAttackAlertsToChat` (`false`), `GlobalAttackAlertCooldownSeconds`
 - `[InventorySort]`: `EnablePlayerInventorySortButton`, `TopUpHotbarStacksOnSort`, `IncludeHotbarInFullSort`, `InventorySortHotkey`, `SortButtonOffsetX`, `SortButtonOffsetY`
 
-### `v1.3.2` İyileştirmeleri
-- **Raycaster'lı `Inventory_Player` Sırala (`[↓≡]`) Onarımı & Başlık Hizası:** Oyuncu envanterindeki `BrownBackground` alt nesnesinin `GraphicRaycaster` içermeyen `Canvas(overrideSorting = true)` kullandığı tespit edilerek buton raycaster'lı `Inventory_Player` üzerinde korunup yerel sınır dönüşümü ve klon `highlight` rect normalizasyonu ile tıklanabilir hale getirildi. `InventoryHeaderLayoutMath` chest marjı varken dahi butonu `"Envanter"` başlığıyla dikeyde merkezler; prosedürel fallback stili vanilla ahşap envanter tonlarına uyarlandı.
-- **Bağımsız `[RSG|1|ATTACK|...]` Sohbet & Gizleme Desteği:** `BarrelLootBoost` kapalıyken veya yüklü değilken bile köpekbalığı saldırı paketi sohbete okunaklı Türkçe uyarıyla düşüp ham teli gizler (`__runOriginal`).
-- **Sürekli Korunan Özellikler (`v1.2.0`–`v1.3.1`):** `SeaChart` / `Dialogue_UI` otomatik gizleme, `CachedSortRuntimeOptions`, `BarrelLootBoost` Toast köprüsü, `KeybindInterface.AssigningKey` koruması ve `0 B/frame` hizalama.
+### `v1.3.3` İyileştirmeleri
+- **Birleşik Sal Savunması Uyarıları & Tam ASCII Yedekleme:** `[RSG|1|ATTACK|...]` köpekbalığı saldırı bildirimleri (sağ üst Toast kartı ve sohbet satırı) `BarrelLootBoost` ile %100 aynı Türkçe metin ve renkleri kullanır (`SAL SAVUNMASI`, `[Sal Savunması]`). `AsciiText` dönüştürücüsü tüm Türkçe harf ve tipografi sembollerini (`→`, `•`, `✓`, `—`, `–`, `…`, `“`, `”`, `’`, `â`, `î`, `û`) eksiksiz destekler.
+- **Sürekli Korunan Özellikler (`v1.2.0`–`v1.3.2`):** Raycaster'lı `Inventory_Player` Sırala (`[↓≡]`) butonu ve `"Envanter"` başlığıyla dikey ortalama, bağımsız `[RSG|1|ATTACK|...]` sohbet gizleme (`__runOriginal`), `SeaChart` / `Dialogue_UI` otomatik gizleme, `CachedSortRuntimeOptions`, `BarrelLootBoost` Toast köprüsü ve `0 B/frame` hizalama.

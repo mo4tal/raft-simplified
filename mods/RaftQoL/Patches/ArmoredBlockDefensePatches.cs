@@ -150,14 +150,14 @@ internal static class ArmoredBlockDefensePatches
                     : string.Format(CultureInfo.InvariantCulture, "{0:0.#}x Zırh", Plugin.Settings.ArmoredEffectiveHealthMultiplier.Value);
 
                 string toastTitle = armoredFlag != 0
-                    ? $"Güçlendirilmiş Zemin Dayanıyor ({armorTag})"
-                    : "Sal Temeline Saldırı Başladı";
+                    ? $"Zırhlı Temel Dayanıyor ({armorTag})"
+                    : "Sal Temeline Saldırı!";
                 string toastBody = armoredFlag != 0
-                    ? $"Köpekbalığı zırhlı bloğu ısırıyor • Blok Canı: %{hpPct}"
-                    : $"Köpekbalığı sal kenarına saldırıyor • Blok Canı: %{hpPct}";
+                    ? $"Köpekbalığı saldırısı • Dayanıklılık: %{hpPct}"
+                    : $"Köpekbalığı temeli ısırıyor • Can: %{hpPct}";
 
                 bool pushedToast = TryPushExternalToast(
-                    categoryTag: "SAL SAVUNMA UYARISI",
+                    categoryTag: "SAL SAVUNMASI",
                     title: toastTitle,
                     body: toastBody,
                     accentHex: armoredFlag != 0 ? "#D9944A" : "#C95B44",
@@ -168,8 +168,8 @@ internal static class ArmoredBlockDefensePatches
                 if (!pushedToast || Plugin.Settings.MirrorAttackAlertsToChat.Value)
                 {
                     string msg = armoredFlag != 0
-                        ? $"<color=#E6A85C>[Sal Savunma]</color> Köpekbalığı güçlendirilmiş zemine saldırıyor! ({armorTag} Aktif | Can: %{hpPct})"
-                        : $"<color=#E07A68>[Sal Savunma]</color> Dikkat: Köpekbalığı sal temelini ısırıyor! (Can: %{hpPct})";
+                        ? $"<color=#E6A85C>[Sal Savunması]</color> Zırhlı temele saldırı! ({armorTag} • Can: %{hpPct})"
+                        : $"<color=#E07A68>[Sal Savunması]</color> Köpekbalığı sal temelini ısırıyor! (Can: %{hpPct})";
                     SendLocalChat(msg);
                 }
 

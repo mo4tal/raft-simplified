@@ -16,7 +16,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.stack-size-boost";
     public const string PluginName = "StackSizeBoost";
-    public const string PluginVersion = "1.3.5";
+    public const string PluginVersion = "1.3.6";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static ConfigFile? InstanceConfig { get; private set; }

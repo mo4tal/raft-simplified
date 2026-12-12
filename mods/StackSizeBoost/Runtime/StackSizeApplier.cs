@@ -145,7 +145,8 @@ internal static class StackSizeApplier
 
                     if (IsSampleItem(descriptor.UniqueName))
                     {
-                        sampleParts.Add($"{descriptor.UniqueName} {vanillaStackSize}->{target}");
+                        string displayLabel = ResolveItemDisplayName(item, descriptor.UniqueName);
+                        sampleParts.Add($"{displayLabel} {vanillaStackSize}->{target}");
                     }
                 }
 
@@ -174,7 +175,7 @@ internal static class StackSizeApplier
 
             if (!enabled)
             {
-                Plugin.Log.LogInfo($"StackSizeBoost devre dışı; {scanned} eşya vanilla stack limitine döndürüldü.");
+                Plugin.Log.LogInfo($"StackSizeBoost devre dışı; {scanned} eşya vanilla yığın limitine döndürüldü.");
             }
             else
             {
@@ -323,16 +324,17 @@ internal static class StackSizeApplier
 
             StackBoostSettings settings = Plugin.Settings.BuildSettings();
             StackApplySummary summary;
-            string sampleText;
+            string fallbackSampleText;
             lock (Sync)
             {
                 summary = _lastSummary;
-                sampleText = _lastSampleText;
+                fallbackSampleText = _lastSampleText;
             }
 
+            string sampleText = BuildLiveSampleText(fallbackSampleText);
             string activeHotbarInfo = DescribeSelectedHotbarItem(chat);
             string msg =
-                $"<color=#E6B86A>[StackSizeBoost v{Plugin.PluginVersion}]</color> Çarpan: {settings.GlobalMultiplier:0.##}x (tavan={settings.MaxStackSize}) | " +
+                $"<color=#E6B86A>[StackSizeBoost v{Plugin.PluginVersion}]</color> Yığın çarpanı: {settings.GlobalMultiplier:0.##}x (tavan={settings.MaxStackSize}) | " +
                 $"Güncellenen: {summary.ModifiedCount}/{summary.TotalItemsScanned} | Örnek: {sampleText} | {activeHotbarInfo}";
 
             SendLocalChatMessage(chat, msg);
@@ -350,7 +352,7 @@ internal static class StackSizeApplier
             chat ??= ComponentManager<ChatManager>.Value;
             string msg =
                 $"<color=#E6B86A>[StackSizeBoost v{Plugin.PluginVersion}]</color> Komutlar: " +
-                "/stackstats (anlık özet ve eldeki eşya limiti) | /stackstats reload (yapılandırmayı yeniden yükle)";
+                "/stackstats (anlık özet ve eldeki eşya yığın limiti) | /stackstats reload (yapılandırmayı yeniden yükle)";
             SendLocalChatMessage(chat, msg);
         }
         catch (Exception ex)
@@ -379,7 +381,7 @@ internal static class StackSizeApplier
             string msg =
                 $"<color=#E6B86A>[StackSizeBoost v{Plugin.PluginVersion}]</color> Ayarlar yeniden yüklendi | " +
                 $"Durum: {(Plugin.Settings.CachedEnabled ? "Açık" : "Kapalı")} | " +
-                $"Çarpan: {settings.GlobalMultiplier:0.##}x (tavan={settings.MaxStackSize}) | " +
+                $"Yığın çarpanı: {settings.GlobalMultiplier:0.##}x (tavan={settings.MaxStackSize}) | " +
                 $"Güncellenen: {summary.ModifiedCount}/{summary.TotalItemsScanned} | {activeHotbarInfo}";
 
             SendLocalChatMessage(chat, msg);
@@ -447,6 +449,68 @@ internal static class StackSizeApplier
                font.HasCharacter('İ');
     }
 
+    private static string BuildLiveSampleText(string fallbackSampleText)
+    {
+        try
+        {
+            List<Item_Base>? allItems = ReadLoadedItemsDirectly();
+            if (allItems == null || allItems.Count == 0)
+            {
+                return fallbackSampleText;
+            }
+
+            var parts = new List<string>(SampleItemNames.Length);
+            lock (Sync)
+            {
+                for (int i = 0; i < allItems.Count; i++)
+                {
+                    Item_Base item = allItems[i];
+                    if (item == null || item.settings_Inventory == null)
+                    {
+                        continue;
+                    }
+
+                    string uniqueName = item.UniqueName ?? string.Empty;
+                    if (!IsSampleItem(uniqueName))
+                    {
+                        continue;
+                    }
+
+                    int currentStack = item.settings_Inventory.StackSize;
+                    int vanillaStack = OriginalStackSizes.TryGetValue(item.UniqueIndex, out int orig)
+                        ? orig
+                        : currentStack;
+                    string displayLabel = ResolveItemDisplayName(item, uniqueName);
+                    parts.Add($"{displayLabel} {vanillaStack}->{currentStack}");
+                }
+            }
+
+            return parts.Count > 0 ? string.Join(", ", parts) : fallbackSampleText;
+        }
+        catch
+        {
+            return fallbackSampleText;
+        }
+    }
+
+    private static string ResolveItemDisplayName(Item_Base? item, string fallbackUniqueName)
+    {
+        try
+        {
+            string? displayName = item?.settings_Inventory?.DisplayName;
+            if (!string.IsNullOrWhiteSpace(displayName))
+            {
+                return displayName!.Trim();
+            }
+        }
+        catch
+        {
+            // Yerelleştirilmiş DisplayName erişilemezse UniqueName yedeğine düş
+        }
+
+        return fallbackUniqueName;
+    }
+
     private static string DescribeSelectedHotbarItem(ChatManager? chat)
     {
         try
@@ -455,33 +519,34 @@ internal static class StackSizeApplier
             PlayerInventory? inventory = localPlayer?.Inventory;
             if (inventory == null || inventory.hotbar == null)
             {
-                return "Elindeki: (erişilemiyor)";
+                return "Eldeki: Erişilemiyor";
             }
 
             ItemInstance? held = inventory.GetSelectedHotbarItem();
             if (held == null || !held.Valid)
             {
-                return "Elindeki: (boş)";
+                return "Eldeki: Yok";
             }
 
             int instanceStack = held.settings_Inventory != null ? held.settings_Inventory.StackSize : 0;
             int baseStack = held.baseItem != null && held.baseItem.settings_Inventory != null
                 ? held.baseItem.settings_Inventory.StackSize
                 : instanceStack;
-            string itemName = !string.IsNullOrEmpty(held.UniqueName)
+            string fallbackName = !string.IsNullOrEmpty(held.UniqueName)
                 ? held.UniqueName
                 : held.baseItem?.UniqueName ?? "?";
+            string itemName = ResolveItemDisplayName(held.baseItem, fallbackName);
 
             if (instanceStack != baseStack && baseStack > 0)
             {
-                return $"Elindeki: {itemName} {held.Amount}/{instanceStack} (katalog={baseStack})";
+                return $"Eldeki: {itemName} {held.Amount}/{instanceStack} (katalog={baseStack})";
             }
 
-            return $"Elindeki: {itemName} {held.Amount}/{instanceStack}";
+            return $"Eldeki: {itemName} {held.Amount}/{instanceStack}";
         }
         catch
         {
-            return "Elindeki: (bilinmiyor)";
+            return "Eldeki: Bilinmiyor";
         }
     }
 

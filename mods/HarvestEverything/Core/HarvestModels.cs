@@ -253,17 +253,17 @@ public static class HarvestHudTextTable
     public const int MaxCachedHitSlots = 16;
 
     public const string ModeEnabledToast = "Çevre Hasadı: Açık";
-    public const string ModeProtectedToast = "Çevre Hasadı: Korumalı (Kapalı)";
+    public const string ModeProtectedToast = "Çevre Hasadı: Kapalı";
 
     private static readonly string[] MaterialLabelsTr =
     {
         "Nesne",
         "Ahşap",
-        "Çalı / Bitki",
-        "Kasa / Varil",
-        "Kaya / Taş",
-        "Metal / Hurda",
-        "Plastik / Atık",
+        "Bitki",
+        "Kasa",
+        "Kaya",
+        "Hurda",
+        "Plastik",
         "Cam",
     };
 

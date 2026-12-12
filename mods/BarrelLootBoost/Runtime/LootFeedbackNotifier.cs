@@ -47,7 +47,7 @@ internal static class LootFeedbackNotifier
                 string masteryBody = $"Bereket bonusu +%{(plan.MasteryAfter.RelativeLuckBonus * 100f):0.#} oldu. İlerlemeyi [Tab] kartında gör.";
 
                 BarrelStatusUiController.EnqueueToast(
-                    categoryTag: "USTALIK SEVİYESİ YÜKSELDİ",
+                    categoryTag: "USTALIK • SEVİYE ATLADI",
                     title: masteryTitle,
                     body: masteryBody,
                     accentHex: "#9BB86F",
@@ -58,7 +58,7 @@ internal static class LootFeedbackNotifier
                 if (Plugin.Settings.MirrorAutomaticEventsToChat.Value)
                 {
                     SendLocalSystemMessage(
-                        $"<color=#C7DCA3>[Kurtarma Seviyesi]</color> Ustalık yükseldi -> <b>Sv. {plan.MasteryAfter.Level}/15 ({plan.MasteryAfter.LevelTitle})</b> " +
+                        $"<color=#C7DCA3>[Ustalık]</color> Seviye yükseldi -> <b>Sv. {plan.MasteryAfter.Level}/15 ({plan.MasteryAfter.LevelTitle})</b> " +
                         $"• Bereket: +%{plan.MasteryAfter.RelativeLuckBonus * 100f:0.#}");
                 }
             }
@@ -247,7 +247,7 @@ internal static class LootFeedbackNotifier
                     ? $"{ch.StoryText}"
                     : "Yeni bir konvoy şişesi açıldı.";
                 BarrelStatusUiController.EnqueueToast(
-                    categoryTag: $"KONVOY KAYDI #{payload.ChapterId}/{LoreCatalog.TotalChapters} • {who}",
+                    categoryTag: $"KONVOY #{payload.ChapterId}/{LoreCatalog.TotalChapters} • {who}",
                     title: title,
                     body: excerpt,
                     accentHex: "#F2C66D",
@@ -264,7 +264,7 @@ internal static class LootFeedbackNotifier
                     ? "Yeni varil ganimet havuzları açıldı."
                     : $"Tetikleyici: {payload.DetailText} • Yeni ganimetler aktif";
                 BarrelStatusUiController.EnqueueToast(
-                    categoryTag: "SAL İLERLEMESİ • YENİ EVRE",
+                    categoryTag: "SAL • YENİ EVRE",
                     title: stageName,
                     body: detail,
                     accentHex: "#7FB9C8",
@@ -290,14 +290,16 @@ internal static class LootFeedbackNotifier
 
             case GlobalSyncEventKind.RaftAttackAlert:
             {
+                string armorTag = GlobalSyncProtocol.ResolveAttackArmorTag(payload.DetailText);
+                int hpPct = payload.BlockHealthPercent;
                 string title = payload.IsArmoredBlock
-                    ? "Güçlendirilmiş Zemin Dayanıyor (2x Zırh)"
-                    : "Sal Temeline Saldırı Başladı";
+                    ? $"Zırhlı Temel Dayanıyor ({armorTag})"
+                    : "Sal Temeline Saldırı!";
                 string body = payload.IsArmoredBlock
-                    ? $"Köpekbalığı zırhlı bloğu ısırıyor • Blok Canı: %{payload.BlockHealthPercent}"
-                    : $"Köpekbalığı sal kenarına saldırıyor • Blok Canı: %{payload.BlockHealthPercent}";
+                    ? $"Köpekbalığı saldırısı • Dayanıklılık: %{hpPct}"
+                    : $"Köpekbalığı temeli ısırıyor • Can: %{hpPct}";
                 BarrelStatusUiController.EnqueueToast(
-                    categoryTag: "SAL SAVUNMA UYARISI",
+                    categoryTag: "SAL SAVUNMASI",
                     title: title,
                     body: body,
                     accentHex: payload.IsArmoredBlock ? "#D9944A" : "#C95B44",
@@ -321,8 +323,8 @@ internal static class LootFeedbackNotifier
             int loreCount = LoreCatalog.CountUnlocked(stats.UnlockedLoreMask);
 
             string msg =
-                $"<color=#E6B86A>[BarrelLoot v{Plugin.PluginVersion}]</color> {eval.StageDisplayName} • " +
-                $"{mastery.ProgressSummaryLine} • Konvoy Kaydı: {loreCount}/{LoreCatalog.TotalChapters} • " +
+                $"<color=#E6B86A>[BarrelLoot v{Plugin.PluginVersion}]</color> Sal: {eval.StageDisplayName} • " +
+                $"Ustalık: {mastery.ProgressSummaryLine} • Konvoy: {loreCount}/{LoreCatalog.TotalChapters} • " +
                 $"Varil: {stats.TotalBarrels}, Ek Eşya: {stats.EverydayBonusCount}, Nadir: {stats.RareSalvageCount}, " +
                 $"Kademe: {stats.TriggeredCount} (5x:{stats.Tier1Count}, 7x:{stats.Tier2Count}, 10x:{stats.Tier3Count})";
 
@@ -346,7 +348,7 @@ internal static class LootFeedbackNotifier
             if (latest == null)
             {
                 SendLocalSystemMessage(
-                    "<color=#FFD27D>[Konvoy Seyir Defteri]</color> Henüz açılmış kayıt yok. Varil toplayarak ilk mühürlü kaydı keşfet (3 XP).");
+                    "<color=#FFD27D>[Konvoy]</color> Henüz açılmış kayıt yok. Varil toplayarak ilk mühürlü kaydı keşfet (3 XP).");
                 return;
             }
 
@@ -355,7 +357,7 @@ internal static class LootFeedbackNotifier
                 : " • Tüm bölümler tamamlandı!";
 
             SendLocalSystemMessage(
-                $"<color=#FFD27D>[Konvoy Kaydı #{latest.Id}/{LoreCatalog.TotalChapters} — {latest.Title}]</color> " +
+                $"<color=#FFD27D>[Konvoy #{latest.Id}/{LoreCatalog.TotalChapters} — {latest.Title}]</color> " +
                 $"\"{latest.StoryText}\"{nextInfo}");
         }
         catch (Exception ex)

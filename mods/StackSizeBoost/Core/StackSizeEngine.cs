@@ -262,9 +262,25 @@ public static class StackSizeEngine
                 case 'Ü': sb.Append('U'); break;
                 case 'â': sb.Append('a'); break;
                 case 'Â': sb.Append('A'); break;
+                case 'î': sb.Append('i'); break;
+                case 'Î': sb.Append('I'); break;
+                case 'û': sb.Append('u'); break;
+                case 'Û': sb.Append('U'); break;
                 case '→': sb.Append("->"); break;
                 case '—':
                 case '–': sb.Append('-'); break;
+                case '•': sb.Append('*'); break;
+                case '…': sb.Append("..."); break;
+                case '“':
+                case '”':
+                case '«':
+                case '»': sb.Append('"'); break;
+                case '‘':
+                case '’': sb.Append('\''); break;
+                case '✓':
+                case '✔': sb.Append("OK"); break;
+                case '×': sb.Append('x'); break;
+                case '\u00A0': sb.Append(' '); break;
                 default:
                     if ((c >= 32 && c <= 126) || c == '\n' || c == '\r' || c == '\t')
                     {
