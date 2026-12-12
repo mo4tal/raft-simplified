@@ -34,6 +34,7 @@ internal static class ParchmentProceduralArt
     public static Sprite? PlayerArrowSprite { get; private set; }
     public static Sprite? IslandMarkerSprite { get; private set; }
     public static Sprite?[] PinSprites { get; } = new Sprite?[6];
+    public static Texture2D? ProceduralWaterSurfaceTexture { get; private set; }
 
     public static void EnsureInitialized()
     {
@@ -78,6 +79,54 @@ internal static class ParchmentProceduralArt
         {
             PinSprites[i] = BuildPinGlyphSprite(i, 36);
         }
+
+        ProceduralWaterSurfaceTexture = BuildProceduralWaterSurfaceTexture();
+    }
+
+    public static Texture2D BuildProceduralWaterSurfaceTexture()
+    {
+        const int size = 128;
+        var pixels = new Color32[size * size];
+
+        for (int y = 0; y < size; y++)
+        {
+            float ny = (float)y / size;
+            float tauY = 2f * MathF.PI * ny;
+
+            for (int x = 0; x < size; x++)
+            {
+                float nx = (float)x / size;
+                float tauX = 2f * MathF.PI * nx;
+
+                // 128x128 tam döngüsel (seamless) dalga ve kostik okyanus dokusu
+                float w1 = MathF.Sin((tauX * 2f) + (tauY * 1f) + (0.65f * MathF.Cos(tauY * 3f)));
+                float w2 = MathF.Cos((tauX * 3f) - (tauY * 2f) + (0.55f * MathF.Sin(tauX * 2f)));
+                float w3 = MathF.Sin((tauX * 5f) + (tauY * 4f));
+                float caustic = MathF.Abs(w1 + (w2 * 0.72f));
+                float crest = caustic < 0.34f ? (1f - (caustic / 0.34f)) : 0f;
+                float sparkle = MathF.Max(0f, w3) * 0.14f;
+
+                float shade = 0.78f + (0.14f * (0.5f + (0.5f * w1))) + (0.08f * (0.5f + (0.5f * w2)));
+                float r = Mathf.Clamp01((shade * 0.86f) + (crest * 0.30f) + sparkle);
+                float g = Mathf.Clamp01((shade * 0.96f) + (crest * 0.34f) + sparkle);
+                float b = Mathf.Clamp01((shade * 1.02f) + (crest * 0.32f) + sparkle);
+                float a = Mathf.Clamp01(0.84f + (crest * 0.16f));
+
+                pixels[(y * size) + x] = new Color(r, g, b, a);
+            }
+        }
+
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false)
+        {
+            name = "SeaChart_WaterSurface3D_Tex",
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Repeat,
+            hideFlags = HideFlags.HideAndDontSave,
+        };
+        tex.SetPixels32(pixels);
+        tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+        OwnedAssets.Add(tex);
+        return tex;
     }
 
     public static Sprite CreateSeaChartItemIconSprite()
@@ -939,6 +988,7 @@ internal static class ParchmentProceduralArt
         CircleMarkerSprite = null;
         PlayerArrowSprite = null;
         IslandMarkerSprite = null;
+        ProceduralWaterSurfaceTexture = null;
         Array.Clear(PinSprites, 0, PinSprites.Length);
     }
 }

@@ -254,6 +254,35 @@ public static class MapViewportMath
         rtWidth = Math.Clamp((int)MathF.Round(rtHeight * cameraAspect), 384, 1024);
     }
 
+    /// <summary>
+    /// Oyuncu ve kamera pozu neredeyse sabitken (pos &lt; 0.15m ve açı &lt; 0.5°) yenileme hızını
+    /// <c>min(configuredHz, 6)</c> Hz düzeyine indirerek boşta GPU yükünü ~%60 azaltır.
+    /// </summary>
+    public static float ComputeAdaptiveRenderIntervalSeconds(
+        int configuredRefreshHz,
+        float posDeltaMeters,
+        float yawDeltaDegrees,
+        float pitchDeltaDegrees,
+        float orthoDeltaMeters,
+        out bool isIdle)
+    {
+        int activeHz = Math.Clamp(configuredRefreshHz, 6, 30);
+        bool finitePose =
+            !float.IsNaN(posDeltaMeters) && !float.IsInfinity(posDeltaMeters) &&
+            !float.IsNaN(yawDeltaDegrees) && !float.IsInfinity(yawDeltaDegrees) &&
+            !float.IsNaN(pitchDeltaDegrees) && !float.IsInfinity(pitchDeltaDegrees) &&
+            !float.IsNaN(orthoDeltaMeters) && !float.IsInfinity(orthoDeltaMeters);
+
+        isIdle = finitePose &&
+                 posDeltaMeters < 0.15f &&
+                 yawDeltaDegrees < 0.5f &&
+                 pitchDeltaDegrees < 0.5f &&
+                 orthoDeltaMeters < 0.25f;
+
+        int effectiveHz = isIdle ? Math.Min(activeHz, 6) : activeHz;
+        return 1f / effectiveHz;
+    }
+
     public static void ComputeTrailSegmentGeometry(
         float ax,
         float ay,

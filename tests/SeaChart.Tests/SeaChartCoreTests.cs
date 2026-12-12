@@ -561,4 +561,345 @@ public sealed class SeaChartCoreTests
         Assert.Equal(1210.5, absX, 3);
         Assert.Equal(-860.25, absZ, 3);
     }
+
+    [Fact]
+    public void WorldKeyResolver_ResolvesAuthoritativeGuidKeys_HashesDeterministically_AndBuildsLegacyCandidates()
+    {
+        Guid guidA = Guid.Parse("a1b2c3d4-e5f6-4789-abcd-0123456789ef");
+        Guid guidB = Guid.Parse("11111111-2222-3333-4444-555555555555");
+
+        string authKey = WorldKeyResolver.ResolveCanonicalKey(guidA, "My Save!", isHost: false, hostSteamId: 76561198000000001uL, out bool isAuth);
+        Assert.True(isAuth);
+        Assert.Equal("world_a1b2c3d4e5f64789abcd0123456789ef", authKey);
+
+        string tempHostKey = WorldKeyResolver.ResolveCanonicalKey(Guid.Empty, "Ada Kaydi 1!", isHost: true, hostSteamId: 0uL, out bool isHostAuth);
+        Assert.False(isHostAuth);
+        Assert.Equal("Ada_Kaydi_1_", tempHostKey);
+
+        string tempClientKey = WorldKeyResolver.ResolveCanonicalKey(Guid.Empty, null, isHost: false, hostSteamId: 76561198000000042uL, out bool isClientAuth);
+        Assert.False(isClientAuth);
+        Assert.Equal("coop_client_world_76561198000000042", tempClientKey);
+
+        Assert.Equal(0, WorldKeyResolver.ComputeWorldGuidHash32(Guid.Empty));
+        int hashA1 = WorldKeyResolver.ComputeWorldGuidHash32(guidA);
+        int hashA2 = WorldKeyResolver.ComputeWorldGuidHash32(guidA);
+        int hashB = WorldKeyResolver.ComputeWorldGuidHash32(guidB);
+        Assert.True(hashA1 > 0);
+        Assert.Equal(hashA1, hashA2);
+        Assert.NotEqual(hashA1, hashB);
+
+        var hostLegacy = WorldKeyResolver.BuildLegacyCandidateKeys("BizimSal", isHost: true, hostSteamId: 76561198000000099uL);
+        Assert.Contains("BizimSal", hostLegacy);
+        Assert.Contains("BizimSal_76561198000000099", hostLegacy);
+        Assert.Contains("local_host_world", hostLegacy);
+        Assert.Contains("coop_client_world_76561198000000099", hostLegacy);
+        Assert.Contains("coop_client_world", hostLegacy);
+        Assert.Equal(5, hostLegacy.Count);
+
+        // Tekrarsızlık garantisi (saveName == local_host_world)
+        var deduped = WorldKeyResolver.BuildLegacyCandidateKeys("local_host_world", isHost: true, hostSteamId: 0uL);
+        Assert.Equal(2, deduped.Count);
+        Assert.Equal("local_host_world", deduped[0]);
+        Assert.Equal("coop_client_world", deduped[1]);
+    }
+
+    [Fact]
+    public void SeaChartSyncProtocol_RoundTripsReqAndTelemWithGuidHashAndNegativeSentinels()
+    {
+        int guidHash = WorldKeyResolver.ComputeWorldGuidHash32(Guid.Parse("0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"));
+
+        var req = new SeaChartSyncMessage
+        {
+            Kind = SeaChartSyncKind.StateRequest,
+            RecipeLearned = true,
+            ChartCrafted = true,
+            PinId = guidHash,
+            WorldOriginX = 3000.5,
+            WorldOriginZ = -2000.25,
+        };
+        string reqWire = SeaChartSyncProtocol.Encode(req);
+        Assert.StartsWith("[RSM|1|REQ|", reqWire);
+        Assert.True(SeaChartSyncProtocol.TryDecode(reqWire, out SeaChartSyncMessage? parsedReq));
+        Assert.NotNull(parsedReq);
+        Assert.Equal(SeaChartSyncKind.StateRequest, parsedReq!.Kind);
+        Assert.True(parsedReq.RecipeLearned);
+        Assert.True(parsedReq.ChartCrafted);
+        Assert.Equal(guidHash, parsedReq.PinId);
+
+        var telemMoving = new SeaChartSyncMessage
+        {
+            Kind = SeaChartSyncKind.TelemetrySync,
+            RecipeLearned = true,
+            ChartCrafted = true,
+            PinId = 26, // 2.6 m/s
+            AbsX = 142.5, // drift heading deg
+            AbsZ = 845, // 14:05
+            WorldOriginX = 1000.0,
+            WorldOriginZ = -500.0,
+        };
+        string telemMovingWire = SeaChartSyncProtocol.Encode(telemMoving);
+        Assert.StartsWith("[RSM|1|TELEM|", telemMovingWire);
+        Assert.True(SeaChartSyncProtocol.TryDecode(telemMovingWire, out SeaChartSyncMessage? parsedMoving));
+        Assert.NotNull(parsedMoving);
+        Assert.Equal(SeaChartSyncKind.TelemetrySync, parsedMoving!.Kind);
+        Assert.Equal(26, parsedMoving.PinId);
+        Assert.Equal(142.5, parsedMoving.AbsX, 2);
+        Assert.Equal(845.0, parsedMoving.AbsZ, 2);
+
+        var telemAnchored = new SeaChartSyncMessage
+        {
+            Kind = SeaChartSyncKind.TelemetrySync,
+            PinId = -1, // anchored
+            AbsX = 0.0,
+            AbsZ = -1.0, // unknown clock
+        };
+        string telemAnchoredWire = SeaChartSyncProtocol.Encode(telemAnchored);
+        Assert.True(SeaChartSyncProtocol.TryDecode(telemAnchoredWire, out SeaChartSyncMessage? parsedAnchored));
+        Assert.NotNull(parsedAnchored);
+        Assert.Equal(-1, parsedAnchored!.PinId);
+        Assert.Equal(-1.0, parsedAnchored.AbsZ, 2);
+    }
+
+    [Fact]
+    public void SeaChartTelemetryKinematics_HostFusion_SuppressesAnchorAndPhantomIslandCollision()
+    {
+        var kin = new SeaChartTelemetryKinematics();
+
+        // 1) Çapa inikken fizik hızı olsa bile kesin 0.0 m/s ve SpeedTenths == -1 dönmeli
+        SeaChartTelemetrySnapshot anchored = kin.UpdateHost(
+            raftAbsX: 100.0, raftAbsZ: 200.0,
+            physVx: 2.0f, physVz: 0f,
+            isAnchored: true, unscaledTime: 1.0f,
+            hasClock: true, clockHour: 10, clockMinute: 15);
+        Assert.True(anchored.IsAnchored);
+        Assert.Equal(0f, anchored.SpeedMetersPerSec, 3);
+        Assert.Equal(-1, anchored.SpeedTenths);
+        Assert.False(anchored.HasDriftHeading);
+
+        // 2) Gerçek 2.0 m/s kuzey (+Z) hareketi boyunca hız 2.0 m/s'ye yakınsamalı ve yön ~0° olmalı
+        kin.Reset();
+        SeaChartTelemetrySnapshot moving = default;
+        for (int step = 0; step <= 10; step++)
+        {
+            float t = step * 0.20f;
+            moving = kin.UpdateHost(
+                raftAbsX: 0.0, raftAbsZ: t * 2.0,
+                physVx: 0f, physVz: 2.0f,
+                isAnchored: false, unscaledTime: t,
+                hasClock: true, clockHour: 12, clockMinute: 30);
+        }
+
+        Assert.False(moving.IsAnchored);
+        Assert.InRange(moving.SpeedMetersPerSec, 1.85f, 2.15f);
+        Assert.InRange(moving.SpeedTenths, 19, 21);
+        Assert.True(moving.HasDriftHeading);
+        Assert.InRange(moving.DriftHeadingDegrees, 0f, 1.0f);
+
+        // 3) Hayalet ada çarpışması: fizik 2.5 m/s bildirirken gerçek konum >0.35s boyunca kıpırdamıyor -> 0.0 m/s bastırma
+        kin.Reset();
+        SeaChartTelemetrySnapshot stuck = default;
+        for (int step = 0; step <= 4; step++)
+        {
+            float t = step * 0.15f; // 0.0, 0.15, 0.30, 0.45, 0.60 (> 0.35s stationary)
+            stuck = kin.UpdateHost(
+                raftAbsX: 500.0, raftAbsZ: 500.0,
+                physVx: 2.5f, physVz: 0f,
+                isAnchored: false, unscaledTime: t,
+                hasClock: false, clockHour: 0, clockMinute: 0);
+        }
+
+        Assert.False(stuck.IsAnchored);
+        Assert.Equal(0f, stuck.SpeedMetersPerSec, 3);
+        Assert.Equal(0, stuck.SpeedTenths);
+        Assert.False(stuck.HasDriftHeading);
+    }
+
+    [Fact]
+    public void SeaChartTelemetryKinematics_ClientPrefersFreshHostTelem_AndFallsBackToSqrtNetworkVelocity()
+    {
+        var kin = new SeaChartTelemetryKinematics();
+
+        // Taze Host TELEM paketi geldiğinde tam olarak Host hızını, yönünü ve saatini kullanmalı
+        kin.ApplyHostTelemetryPacket(speedTenths: 23, driftHeadingDeg: 90f, clockTotalMinutes: (15 * 60) + 42, unscaledTime: 10.0f);
+        SeaChartTelemetrySnapshot fromHost = kin.UpdateClient(
+            raftAbsX: 0.0, raftAbsZ: 0.0,
+            networkVelocitySqrMag: 0f, fallbackDirX: 0f, fallbackDirZ: 0f,
+            localIsAnchored: true, unscaledTime: 12.0f,
+            hasLocalClock: false, localClockHour: 0, localClockMinute: 0);
+
+        Assert.True(fromHost.IsFromAuthoritativeHost);
+        Assert.False(fromHost.IsAnchored);
+        Assert.Equal(23, fromHost.SpeedTenths);
+        Assert.Equal(2.3f, fromHost.SpeedMetersPerSec, 2);
+        Assert.True(fromHost.HasDriftHeading);
+        Assert.InRange(fromHost.DriftHeadingDegrees, 89.9f, 90.1f);
+        Assert.True(fromHost.HasClockTime);
+        Assert.Equal(15, fromHost.ClockHour);
+        Assert.Equal(42, fromHost.ClockMinute);
+
+        // 4.0 sn eşiği aşılınca (>14.0s) sqrt(networkVelocity) yedeğine düşmeli (sqrMag=4.0 -> 2.0 m/s)
+        SeaChartTelemetrySnapshot fallback = kin.UpdateClient(
+            raftAbsX: 10.0, raftAbsZ: 0.0,
+            networkVelocitySqrMag: 4.0f, fallbackDirX: 1f, fallbackDirZ: 0f,
+            localIsAnchored: false, unscaledTime: 14.5f,
+            hasLocalClock: true, localClockHour: 8, localClockMinute: 20);
+
+        Assert.False(fallback.IsFromAuthoritativeHost);
+        Assert.False(fallback.IsAnchored);
+        Assert.InRange(fallback.SpeedMetersPerSec, 1.9f, 2.1f);
+        Assert.Equal(20, fallback.SpeedTenths);
+        Assert.Equal(8, fallback.ClockHour);
+        Assert.Equal(20, fallback.ClockMinute);
+
+        // Host yayın kısıtlaması (ilk çağrı true, 0.2s sonra false, 0.55s delta true, 2.55s heartbeat true)
+        var hostKin = new SeaChartTelemetryKinematics();
+        var snapA = new SeaChartTelemetrySnapshot(false, 1.5f, 15, true, 45f, true, 12, 0, true);
+        var snapB = new SeaChartTelemetrySnapshot(false, 1.8f, 18, true, 45f, true, 12, 0, true);
+        Assert.True(hostKin.ShouldHostBroadcastTelemetry(in snapA, 1.0f));
+        Assert.False(hostKin.ShouldHostBroadcastTelemetry(in snapB, 1.25f)); // < 0.50s
+        Assert.True(hostKin.ShouldHostBroadcastTelemetry(in snapB, 1.55f));  // >= 0.50s ve hız değişti
+        Assert.False(hostKin.ShouldHostBroadcastTelemetry(in snapB, 3.0f));  // değişiklik yok ve < 2.5s
+        Assert.True(hostKin.ShouldHostBroadcastTelemetry(in snapB, 4.10f));  // >= 2.5s heartbeat
+    }
+
+    [Fact]
+    public void IsometricProjectionMath_3DHeightAndElevationParallaxUvOffset_MatchGeometry()
+    {
+        // 1) 2D aşırı yükleme 3D (deltaY=0) ile özdeş olmalı
+        IsometricProjectionMath.WorldDeltaToScreenOffset(50f, -30f, 30f, 52f, 200f, 100f, out float sx2, out float sy2);
+        IsometricProjectionMath.WorldDeltaToScreenOffset(50f, 0f, -30f, 30f, 52f, 200f, 100f, out float sx3, out float sy3);
+        Assert.Equal(sx2, sx3, 4);
+        Assert.Equal(sy2, sy3, 4);
+
+        // 2) Pozitif deltaY, 52° eğimde ekran Y eksenini deltaY * cos(52°) * scale kadar yukarı taşımalı
+        IsometricProjectionMath.WorldDeltaToScreenOffset(0f, 20f, 0f, 0f, 52f, 100f, 100f, out float hx, out float hy);
+        float expectedHy = 20f * MathF.Cos(52f * (MathF.PI / 180f));
+        Assert.Equal(0f, hx, 4);
+        Assert.InRange(hy, expectedHy - 0.01f, expectedHy + 0.01f);
+
+        // 3) Kuş bakışında (90°) deltaY'nin ekran Y'ye katkısı 0 olmalı
+        IsometricProjectionMath.WorldDeltaToScreenOffset(0f, 40f, 0f, 0f, 90f, 100f, 100f, out float topX, out float topY);
+        Assert.Equal(0f, topX, 4);
+        Assert.Equal(0f, topY, 4);
+
+        // 4) Yükseklik paralaks UV kaydırması: focusY=+10m (seaLevelMinusFocusY=-10m), yaw=0°, pitch=52°, tile=120m
+        IsometricProjectionMath.ComputeElevationParallaxUvOffset(-10f, 0f, 52f, 120.0, out float du0, out float dv0);
+        float expectedShift = (10f * (MathF.Cos(52f * MathF.PI / 180f) / MathF.Sin(52f * MathF.PI / 180f))) / 120f;
+        Assert.InRange(du0, -0.0001f, 0.0001f);
+        Assert.InRange(dv0, expectedShift - 0.0005f, expectedShift + 0.0005f);
+
+        // yaw=90° iken aynı kaydırma +U eksenine gitmeli
+        IsometricProjectionMath.ComputeElevationParallaxUvOffset(-10f, 90f, 52f, 120.0, out float du90, out float dv90);
+        Assert.InRange(du90, expectedShift - 0.0005f, expectedShift + 0.0005f);
+        Assert.InRange(dv90, -0.0001f, 0.0001f);
+
+        // pitch >= 89.5° veya seaLevelMinusFocusY == 0 iken sıfır
+        IsometricProjectionMath.ComputeElevationParallaxUvOffset(-10f, 45f, 90f, 120.0, out float duTop, out float dvTop);
+        Assert.Equal(0f, duTop, 5);
+        Assert.Equal(0f, dvTop, 5);
+    }
+
+    [Fact]
+    public void RaftElevationGridMath_BinsMultiTierAndStationsWithoutStrideHoles()
+    {
+        var samples = new System.Collections.Generic.List<RaftBlockSample>(1024);
+        var output = new System.Collections.Generic.List<RaftDeckCell>(256);
+        var scratch = new System.Collections.Generic.Dictionary<long, int>(256);
+
+        // Dalga salınımı ofsetini test etmek için taban yüksekliği -2.25f olsun (5 katlı sal: Tier 0..4)
+        const float waveBaseY = -2.25f;
+        for (int x = 0; x < 30; x++)
+        {
+            for (int z = 0; z < 30; z++)
+            {
+                samples.Add(new RaftBlockSample(x * 1.5f, waveBaseY, z * 1.5f));
+            }
+        }
+
+        // Üst katlar (Tier 1, 2, 3, 4) ve özel istasyon blokları
+        samples.Add(new RaftBlockSample(3.0f, waveBaseY + 2.0f, 3.0f, RaftStationHint.Sail));
+        samples.Add(new RaftBlockSample(6.0f, waveBaseY + 4.5f, 6.0f, RaftStationHint.Receiver));
+        samples.Add(new RaftBlockSample(9.0f, waveBaseY + 7.2f, 9.0f, RaftStationHint.Engine));
+        samples.Add(new RaftBlockSample(12.0f, waveBaseY + 10.0f, 12.0f, RaftStationHint.Steering));
+
+        float chosenCellMeters = RaftElevationGridMath.BinBlocksToGrid(samples, output, scratch, maxCells: 256, baseCellMeters: 1.5f);
+
+        Assert.True(output.Count > 0 && output.Count <= 256);
+        Assert.True(chosenCellMeters > 1.5f); // 900 hücre -> adaptif genişleme ile <=256 bitişik hücre
+
+        byte maxTierFound = 0;
+        bool hasSteering = false;
+        bool hasEngine = false;
+        bool hasReceiver = false;
+        for (int i = 0; i < output.Count; i++)
+        {
+            if (output[i].Tier > maxTierFound) maxTierFound = output[i].Tier;
+            if (output[i].Station == RaftStationHint.Steering) hasSteering = true;
+            if (output[i].Station == RaftStationHint.Engine) hasEngine = true;
+            if (output[i].Station == RaftStationHint.Receiver) hasReceiver = true;
+        }
+
+        Assert.Equal(4, maxTierFound);
+        Assert.True(hasSteering);
+        Assert.True(hasEngine);
+        Assert.True(hasReceiver);
+
+        Assert.Equal(RaftStationHint.Steering, RaftElevationGridMath.ClassifyBuildableName("Placeable_SteeringWheel"));
+        Assert.Equal(RaftStationHint.Engine, RaftElevationGridMath.ClassifyBuildableName("Placeable_MotorWheel"));
+        Assert.Equal(RaftStationHint.Anchor, RaftElevationGridMath.ClassifyBuildableName("Placeable_Anchor_Stationary"));
+        Assert.Equal(RaftStationHint.Receiver, RaftElevationGridMath.ClassifyBuildableName("Placeable_Reciever"));
+        Assert.Equal(RaftStationHint.Sail, RaftElevationGridMath.ClassifyBuildableName("Placeable_Sail"));
+    }
+
+    [Fact]
+    public void MapViewportMath_AdaptiveRenderCadence_RelaxesWhenIdleAndRestoresOnMotion()
+    {
+        float idleInterval = MapViewportMath.ComputeAdaptiveRenderIntervalSeconds(
+            configuredRefreshHz: 15,
+            posDeltaMeters: 0.04f,
+            yawDeltaDegrees: 0.1f,
+            pitchDeltaDegrees: 0.0f,
+            orthoDeltaMeters: 0.0f,
+            out bool isIdle);
+        Assert.True(isIdle);
+        Assert.Equal(1f / 6f, idleInterval, 4);
+
+        float activeMoveInterval = MapViewportMath.ComputeAdaptiveRenderIntervalSeconds(
+            configuredRefreshHz: 15,
+            posDeltaMeters: 0.35f,
+            yawDeltaDegrees: 0.0f,
+            pitchDeltaDegrees: 0.0f,
+            orthoDeltaMeters: 0.0f,
+            out bool isIdleMove);
+        Assert.False(isIdleMove);
+        Assert.Equal(1f / 15f, activeMoveInterval, 4);
+
+        float activeTurnInterval = MapViewportMath.ComputeAdaptiveRenderIntervalSeconds(
+            configuredRefreshHz: 24,
+            posDeltaMeters: 0.0f,
+            yawDeltaDegrees: 1.2f,
+            pitchDeltaDegrees: 0.0f,
+            orthoDeltaMeters: 0.0f,
+            out bool isIdleTurn);
+        Assert.False(isIdleTurn);
+        Assert.Equal(1f / 24f, activeTurnInterval, 4);
+    }
+
+    [Fact]
+    public void FogOfWarGrid_MergeFrom_PreservesBothInMemoryAndDiskDiscoveryMonotonically()
+    {
+        var a = new FogOfWarGrid();
+        a.RevealCircle(0.0, 0.0, 150.0);
+        int countA = a.RevealedCellCount;
+
+        var b = new FogOfWarGrid();
+        b.RevealCircle(600.0, -400.0, 150.0);
+        b.RecordRaftTrailSample(100.0, 200.0, 0.0);
+
+        Assert.True(a.MergeFrom(b));
+        Assert.True(a.RevealedCellCount > countA);
+        Assert.True(a.IsRevealed(0.0, 0.0));
+        Assert.True(a.IsRevealed(600.0, -400.0));
+        Assert.Equal(1, a.TrailCount);
+    }
 }

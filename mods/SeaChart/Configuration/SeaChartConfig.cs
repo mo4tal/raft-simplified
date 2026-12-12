@@ -24,7 +24,13 @@ internal readonly struct CachedSeaChartSettings
         float semi3DPitchDegrees,
         int renderRefreshHz,
         bool rotateWithHeading,
-        int maxPins)
+        int maxPins,
+        bool enableSemi3DRelief,
+        bool enableWaterRender,
+        bool enableDetailModels,
+        bool enableOceanGridAndFov,
+        bool enableWindAndDriftArrows,
+        bool enableTelemetryPill)
     {
         Enabled = enabled;
         ToggleMapKey = toggleMapKey;
@@ -38,6 +44,12 @@ internal readonly struct CachedSeaChartSettings
         RenderRefreshHz = renderRefreshHz;
         RotateWithHeading = rotateWithHeading;
         MaxPins = maxPins;
+        EnableSemi3DRelief = enableSemi3DRelief;
+        EnableWaterRender = enableWaterRender;
+        EnableDetailModels = enableDetailModels;
+        EnableOceanGridAndFov = enableOceanGridAndFov;
+        EnableWindAndDriftArrows = enableWindAndDriftArrows;
+        EnableTelemetryPill = enableTelemetryPill;
     }
 
     public bool Enabled { get; }
@@ -52,6 +64,12 @@ internal readonly struct CachedSeaChartSettings
     public int RenderRefreshHz { get; }
     public bool RotateWithHeading { get; }
     public int MaxPins { get; }
+    public bool EnableSemi3DRelief { get; }
+    public bool EnableWaterRender { get; }
+    public bool EnableDetailModels { get; }
+    public bool EnableOceanGridAndFov { get; }
+    public bool EnableWindAndDriftArrows { get; }
+    public bool EnableTelemetryPill { get; }
 }
 
 internal sealed class SeaChartConfig
@@ -68,6 +86,12 @@ internal sealed class SeaChartConfig
     public ConfigEntry<int> RenderRefreshHz { get; }
     public ConfigEntry<bool> RotateWithHeading { get; }
     public ConfigEntry<int> MaxPins { get; }
+    public ConfigEntry<bool> EnableSemi3DRelief { get; }
+    public ConfigEntry<bool> EnableWaterRender { get; }
+    public ConfigEntry<bool> EnableDetailModels { get; }
+    public ConfigEntry<bool> EnableOceanGridAndFov { get; }
+    public ConfigEntry<bool> EnableWindAndDriftArrows { get; }
+    public ConfigEntry<bool> EnableTelemetryPill { get; }
 
     public CachedSeaChartSettings Cached { get; private set; }
 
@@ -155,6 +179,42 @@ internal sealed class SeaChartConfig
                 "Aynı anda haritada tutulabilecek maksimum kalıcı pin sayısı.",
                 new AcceptableValueRange<int>(1, 16)));
 
+        EnableSemi3DRelief = config.Bind(
+            "05. Gorunum Katmanlari",
+            "EnableSemi3DRelief",
+            true,
+            "true: Canlı yarı-3D izometrik kamera kabartmasını açar. false: Camera.Render() tamamen atlanır ve hafif 2.5D güverte/deniz minimapine geçilir.");
+
+        EnableWaterRender = config.Bind(
+            "05. Gorunum Katmanlari",
+            "EnableWaterRender",
+            true,
+            "true: Yarı-3D kabartmada deniz seviyesi dalgalı 3D su yüzeyini çizer.");
+
+        EnableDetailModels = config.Bind(
+            "05. Gorunum Katmanlari",
+            "EnableDetailModels",
+            true,
+            "true: Yarı-3D kamerada ağaç, enkaz, etkileşimli nesne ve canlı modellerini dahil eder.");
+
+        EnableOceanGridAndFov = config.Bind(
+            "05. Gorunum Katmanlari",
+            "EnableOceanGridAndFov",
+            true,
+            "true: Minimap üzerinde akan kartografik deniz ızgarasını ve oyuncu bakış konisini gösterir.");
+
+        EnableWindAndDriftArrows = config.Bind(
+            "05. Gorunum Katmanlari",
+            "EnableWindAndDriftArrows",
+            true,
+            "true: Minimap üzerinde rüzgar yönü ve sal sürüklenme vektör oklarını gösterir.");
+
+        EnableTelemetryPill = config.Bind(
+            "05. Gorunum Katmanlari",
+            "EnableTelemetryPill",
+            true,
+            "true: Minimap altındaki saat/hız/çapa/alıcı telemetri şeridini gösterir.");
+
         RefreshCache();
     }
 
@@ -172,6 +232,12 @@ internal sealed class SeaChartConfig
             semi3DPitchDegrees: Mathf.Clamp(Semi3DPitchDegrees.Value, 35f, 88f),
             renderRefreshHz: Mathf.Clamp(RenderRefreshHz.Value, 6, 30),
             rotateWithHeading: RotateWithHeading.Value,
-            maxPins: Mathf.Clamp(MaxPins.Value, 1, 16));
+            maxPins: Mathf.Clamp(MaxPins.Value, 1, 16),
+            enableSemi3DRelief: EnableSemi3DRelief.Value,
+            enableWaterRender: EnableWaterRender.Value,
+            enableDetailModels: EnableDetailModels.Value,
+            enableOceanGridAndFov: EnableOceanGridAndFov.Value,
+            enableWindAndDriftArrows: EnableWindAndDriftArrows.Value,
+            enableTelemetryPill: EnableTelemetryPill.Value);
     }
 }

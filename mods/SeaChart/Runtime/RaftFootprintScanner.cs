@@ -1,37 +1,29 @@
 using System;
 using System.Collections.Generic;
+using RaftSimplified.SeaChart.Core;
 using UnityEngine;
 
 namespace RaftSimplified.SeaChart.Runtime;
 
-internal readonly struct RaftDeckCell
-{
-    public RaftDeckCell(float localX, float localZ, byte tier)
-    {
-        LocalX = localX;
-        LocalZ = localZ;
-        Tier = tier; // 0: temel/zemin, 1: üst kat / duvar / makine
-    }
-
-    public float LocalX { get; }
-    public float LocalZ { get; }
-    public byte Tier { get; }
-}
-
 /// <summary>
-/// <c>BlockCreator.PlaceBlockCallStackAlways</c> ve <c>RemoveBlockCallStackAlways</c> olaylarıyla
-/// yalnızca blok eklendiğinde/kırıldığında yeniden taranan <c>0 B/frame</c> sal kat planı önbelleği.
+/// <c>BlockCreator.CreateBlock</c> ve <c>RemoveBlock</c> olaylarıyla yalnızca blok
+/// eklendiğinde/kırıldığında yeniden taranan, rastgele stride yerine sıfır tahsisli uzamsal
+/// ızgara gruplamasıyla 0..4 kat yüksekliği ve istasyon ipuçlarını koruyan sal kat planı önbelleği.
 /// </summary>
 internal sealed class RaftFootprintScanner
 {
-    private const int MaxDrawnCells = 256;
+    private const int MaxDrawnCells = RaftElevationGridMath.DefaultMaxCells;
 
-    private readonly List<RaftDeckCell> _cells = new(256);
+    private readonly List<RaftBlockSample> _scratchSamples = new(512);
+    private readonly Dictionary<long, int> _scratchCellIndex = new(MaxDrawnCells);
+    private readonly List<RaftDeckCell> _cells = new(MaxDrawnCells);
     private bool _dirty = true;
     private float _minRefreshAllowedAt;
+    private float _cachedCellSizeMeters = RaftElevationGridMath.DefaultBaseCellMeters;
     private Vector3 _cachedBoundsCenter;
 
     public IReadOnlyList<RaftDeckCell> Cells => _cells;
+    public float CellSizeMeters => _cachedCellSizeMeters;
     public int Version { get; private set; }
 
     public void MarkDirty()
@@ -41,9 +33,12 @@ internal sealed class RaftFootprintScanner
 
     public void Reset()
     {
+        _scratchSamples.Clear();
+        _scratchCellIndex.Clear();
         _cells.Clear();
         _dirty = true;
         _minRefreshAllowedAt = 0f;
+        _cachedCellSizeMeters = RaftElevationGridMath.DefaultBaseCellMeters;
         Version++;
     }
 
@@ -56,6 +51,7 @@ internal sealed class RaftFootprintScanner
 
         _dirty = false;
         _minRefreshAllowedAt = Time.unscaledTime + 0.35f;
+        _scratchSamples.Clear();
         _cells.Clear();
 
         try
@@ -73,9 +69,7 @@ internal sealed class RaftFootprintScanner
                 return;
             }
 
-            int stride = blocks.Count > MaxDrawnCells ? Math.Max(1, blocks.Count / MaxDrawnCells) : 1;
-            float baseY = raftRoot.position.y;
-            for (int i = 0; i < blocks.Count; i += stride)
+            for (int i = 0; i < blocks.Count; i++)
             {
                 Block b = blocks[i];
                 if ((object?)b == null || b == null)
@@ -84,9 +78,17 @@ internal sealed class RaftFootprintScanner
                 }
 
                 Vector3 local = raftRoot.InverseTransformPoint(b.transform.position);
-                byte tier = (b.transform.position.y - baseY) > 1.2f ? (byte)1 : (byte)0;
-                _cells.Add(new RaftDeckCell(local.x, local.z, tier));
+                string? uniqueName = b.buildableItem != null ? b.buildableItem.UniqueName : null;
+                RaftStationHint station = RaftElevationGridMath.ClassifyBuildableName(uniqueName);
+                _scratchSamples.Add(new RaftBlockSample(local.x, local.y, local.z, station));
             }
+
+            _cachedCellSizeMeters = RaftElevationGridMath.BinBlocksToGrid(
+                _scratchSamples,
+                _cells,
+                _scratchCellIndex,
+                maxCells: MaxDrawnCells,
+                baseCellMeters: RaftElevationGridMath.DefaultBaseCellMeters);
 
             RaftBounds? bounds = ComponentManager<RaftBounds>.Value;
             if (bounds != null && bounds.WalkableBlocksCount > 0)
