@@ -12,6 +12,7 @@ internal static class RaftProgressionReader
     private static int _cachedResearchedCount = -1;
     private static int _cachedStoryCount = -1;
     private static bool _dirty = true;
+    private static float _nextNullTableProbeTime;
     private static ProgressionSnapshot? _cachedSnapshot;
     private static ProgressionStage? _lastKnownStage;
 
@@ -20,6 +21,7 @@ internal static class RaftProgressionReader
         lock (Sync)
         {
             _dirty = true;
+            _nextNullTableProbeTime = 0f;
         }
     }
 
@@ -31,6 +33,7 @@ internal static class RaftProgressionReader
             _cachedResearchedCount = -1;
             _cachedStoryCount = -1;
             _dirty = true;
+            _nextNullTableProbeTime = 0f;
             _cachedSnapshot = null;
             _lastKnownStage = null;
         }
@@ -61,9 +64,20 @@ internal static class RaftProgressionReader
     private static ProgressionSnapshot GetOrBuildSnapshot()
     {
         Inventory_ResearchTable? table = ComponentManager<Inventory_ResearchTable>.Value;
-        if (table == null && Raft_Network.WorldHasBeenRecieved)
+        if (table == null)
         {
-            table = UnityEngine.Object.FindObjectOfType<Inventory_ResearchTable>(true);
+            lock (Sync)
+            {
+                if (_cachedTable != null)
+                {
+                    table = _cachedTable;
+                }
+                else if (Raft_Network.WorldHasBeenRecieved && (_dirty || Time.unscaledTime >= _nextNullTableProbeTime))
+                {
+                    _nextNullTableProbeTime = Time.unscaledTime + 10f;
+                    table = UnityEngine.Object.FindObjectOfType<Inventory_ResearchTable>(true);
+                }
+            }
         }
 
         int researchedCount = table != null ? (table.GetResearchedItems()?.Count ?? 0) : -1;

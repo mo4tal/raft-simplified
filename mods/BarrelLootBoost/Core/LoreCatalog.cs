@@ -36,9 +36,9 @@ public sealed class LoreChapter
         RequiredLevel = Math.Clamp(requiredLevel, 1, DetailedMasteryInfo.MaxLevel);
         RequiredSalvageXp = Math.Max(0, requiredSalvageXp);
         CodeName = AsciiTurkish.Sanitize(codeName ?? string.Empty);
-        Title = AsciiTurkish.Sanitize(title ?? string.Empty);
-        StoryText = AsciiTurkish.Sanitize(storyText ?? string.Empty);
-        NextHint = AsciiTurkish.Sanitize(nextHint ?? string.Empty);
+        Title = (title ?? string.Empty).Trim();
+        StoryText = (storyText ?? string.Empty).Trim();
+        NextHint = (nextHint ?? string.Empty).Trim();
         RelicRewards = relicRewards ?? Array.Empty<ItemGrant>();
     }
 }
@@ -123,8 +123,8 @@ public static class LoreCatalog
     }
 
     /// <summary>
-    /// Mevcut teknoloji evresi, 15'li ustalik seviyesi ve kurtarma XP'sine gore
-    /// siradaki acilabilir ilk Lore kaydini doner (her varilde en fazla 1 kayit acilir).
+    /// Mevcut teknoloji evresi, 15'li ustalık seviyesi ve kurtarma XP'sine göre
+    /// sıradaki açılabilir ilk seyir kaydını döner (her varilde en fazla 1 kayıt açılır).
     /// </summary>
     public static LoreChapter? FindNextEligibleToUnlock(
         uint unlockedMask,
@@ -147,7 +147,7 @@ public static class LoreCatalog
                 return chapter;
             }
 
-            // Hikaye sirali acilir; bir bolum kilitliyse sonrakilere atlanmaz.
+            // Hikâye sıralı açılır; bir bölüm kilitliyse sonrakilere atlanmaz.
             break;
         }
 
@@ -164,11 +164,11 @@ public static class LoreCatalog
                 requiredLevel: 1,
                 requiredSalvageXp: 3,
                 codeName: "UFUK-01",
-                title: "Tahta Parcalari Arasinda",
+                title: "Tahta Parçaları Arasında",
                 storyText:
-                    "Buzullar eriyip kiyilar sulara gomuldugunde Ufuk Konvoyu yuzlerce kucuk salla aciga cikti. " +
-                    "Arkadan gelen kazazedeler yasasin diye varillere kalas ve halat muhurledik.",
-                nextHint: "Denizden varil toplamaya devam et (Sv.2 / 12 XP).",
+                    "Buzullar eriyip kıyılar sulara gömüldüğünde Ufuk Konvoyu yüzlerce küçük salla açığa çıktı. " +
+                    "Arkadan gelen kazazedeler yaşasın diye varillere kalas ve halat mühürledik.",
+                nextHint: "Denizden varil toplamaya devam et (Sv. 2 / 12 XP).",
                 relicRewards: new[]
                 {
                     new ItemGrant("Plank", 4),
@@ -182,11 +182,11 @@ public static class LoreCatalog
                 requiredLevel: 2,
                 requiredSalvageXp: 12,
                 codeName: "UFUK-02",
-                title: "Pasli Kancanin Menzili",
+                title: "Paslı Kancanın Menzili",
                 storyText:
-                    "Konvoyun oncu gozcusu Demirci Kaptan, firtinada dagilan kasalara civi ve hurda birakti: " +
-                    "'Okyanus cimri degildir, yeter ki kancani sabirla savur.'",
-                nextHint: "Sv.3'e ulas (28 XP) ve Arastirma Masasi kurmaya hazirlan.",
+                    "Konvoyun öncü gözcüsü Demirci Kaptan, fırtınada dağılan kasalara çivi ve hurda bıraktı: " +
+                    "'Okyanus cimri değildir; yeter ki kancanı sabırla savur.'",
+                nextHint: "Sv. 3'e ulaş (28 XP) ve Araştırma Masası kurmaya hazırlan.",
                 relicRewards: new[]
                 {
                     new ItemGrant("Scrap", 3),
@@ -200,11 +200,11 @@ public static class LoreCatalog
                 requiredLevel: 3,
                 requiredSalvageXp: 28,
                 codeName: "UFUK-03",
-                title: "Fener Kulesi Frekansi",
+                title: "Fener Kulesi Frekansı",
                 storyText:
-                    "Ufukta egri bir Radyo Kulesi belirdi ama ciplak ahsap salimiz firtinaya dayanamadi. " +
-                    "Kuleye varacak olanlar once kili ve metali ateste eritmeyi ogrenmeli.",
-                nextHint: "Evre 1'i acmak icin Eritme Firini (Smelter) veya Metal Kulce arastir.",
+                    "Ufukta eğri bir Radyo Kulesi belirdi ama çıplak ahşap salımız fırtınaya dayanamadı. " +
+                    "Kuleye varacak olanlar önce kili ve metali ateşte eritmeyi öğrenmeli.",
+                nextHint: "Evre 1'i açmak için Eritme Fırını (Smelter) veya Metal Külçe araştır.",
                 relicRewards: new[]
                 {
                     new ItemGrant("Clay", 3),
@@ -218,11 +218,11 @@ public static class LoreCatalog
                 requiredLevel: 4,
                 requiredSalvageXp: 42,
                 codeName: "UFUK-04",
-                title: "Ilk Potanin Kivilcimi",
+                title: "İlk Potanın Kıvılcımı",
                 storyText:
-                    "Eritme firinini yaktigimiz gece kopekbaliklari salin cevresini sardi. " +
-                    "Mercan kayaliklarindaki deniz yosunu ve metal cevheri konvoyun kaderini degistirdi.",
-                nextHint: "Evre 1 icinde varil toplayarak Sv.5'e yuksel (65 XP).",
+                    "Eritme fırınını yaktığımız gece köpekbalıkları salın çevresini sardı. " +
+                    "Mercan kayalıklarındaki deniz yosunu ve metal cevheri konvoyun kaderini değiştirdi.",
+                nextHint: "Evre 1 içinde varil toplayarak Sv. 5'e yüksel (65 XP).",
                 relicRewards: new[]
                 {
                     new ItemGrant("MetalIngot", 2),
@@ -236,11 +236,11 @@ public static class LoreCatalog
                 requiredLevel: 5,
                 requiredSalvageXp: 65,
                 codeName: "UFUK-05",
-                title: "Zirhli Omurga Plani",
+                title: "Zırhlı Omurga Planı",
                 storyText:
-                    "Konvoy marangozu salin dis kenarlarini metal levhalarla zirhladi. " +
-                    "'Temelini saglamlastiran sal ne kopekbaligindan ne dalgadan korkar' diye yazmis.",
-                nextHint: "Sv.6 icin 90 XP biriktir ve Radyo Kulesi sinyallerini ara.",
+                    "Konvoy marangozu salın dış kenarlarını metal levhalarla zırhladı. " +
+                    "'Temelini sağlamlaştıran sal ne köpekbalığından ne dalgadan korkar' diye not düşmüş.",
+                nextHint: "Sv. 6 için 90 XP biriktir ve Radyo Kulesi sinyallerini ara.",
                 relicRewards: new[]
                 {
                     new ItemGrant("MetalIngot", 3),
@@ -256,9 +256,9 @@ public static class LoreCatalog
                 codeName: "UFUK-06",
                 title: "Sessiz Yat: Vasagatan Sinyali",
                 storyText:
-                    "Radyo Kulesi'nin tepesinden parazitli bir acil cagri yakaladik: Vasagatan adinda terk edilmis bir yat. " +
-                    "Alici, anten ve bakir devre kurabilenler rotayi oraya cevirsin.",
-                nextHint: "Evre 2 icin Alici (Receiver), Anten veya Bakir Kulce arastir / Vasagatan'a ulas.",
+                    "Radyo Kulesi'nin tepesinden parazitli bir acil çağrı yakaladık: Vasagatan adında terk edilmiş bir yat. " +
+                    "Alıcı, anten ve bakır devre kurabilenler rotayı oraya çevirsin.",
+                nextHint: "Evre 2 için Alıcı (Receiver), Anten veya Bakır Külçe araştır ya da Vasagatan'a ulaş.",
                 relicRewards: new[]
                 {
                     new ItemGrant("Glass", 3),
@@ -274,9 +274,9 @@ public static class LoreCatalog
                 codeName: "UFUK-07",
                 title: "Vasagatan Makine Dairesi",
                 storyText:
-                    "Karanlik yatin kamarasinda eski mektuplar ve yedek devre kartlari bulduk. " +
-                    "Kaptan koskundeki seyir defteri kuzeydeki cam ormanlarini, Balboa Adasi'ni gosteriyor.",
-                nextHint: "Evre 2'de kurtarma usteligini Sv.8'e tasi (155 XP).",
+                    "Karanlık yatın kamarasında eski mektuplar ve yedek devre kartları bulduk. " +
+                    "Kaptan köşkündeki seyir defteri kuzeydeki çam ormanlarını, Balboa Adası'nı gösteriyor.",
+                nextHint: "Evre 2'de kurtarma ustalığını Sv. 8'e taşı (155 XP).",
                 relicRewards: new[]
                 {
                     new ItemGrant("CopperIngot", 3),
@@ -290,11 +290,11 @@ public static class LoreCatalog
                 requiredLevel: 8,
                 requiredSalvageXp: 155,
                 codeName: "UFUK-08",
-                title: "Balboa'nin Cam Kokusu",
+                title: "Balboa'nın Çam Kokusu",
                 storyText:
-                    "Ruzgar ters esiyordu; motor carki ve dumen olmasa kayaliklara yaklasamazdik. " +
-                    "Ormandaki ayilarin korudugu magaralarda ve ari kovanlarinda yeni bir yakitin sirri sakli.",
-                nextHint: "Sv.9 icin 195 XP topla ve biyoyakit arastirmalarina yonel.",
+                    "Rüzgâr ters esiyordu; motor çarkı ve dümen olmasa kayalıklara yaklaşamazdık. " +
+                    "Ormandaki ayıların koruduğu mağaralarda ve arı kovanlarında yeni bir yakıtın sırrı saklı.",
+                nextHint: "Sv. 9 için 195 XP topla ve biyoyakıt araştırmalarına yönel.",
                 relicRewards: new[]
                 {
                     new ItemGrant("Wool", 2),
@@ -308,11 +308,11 @@ public static class LoreCatalog
                 requiredLevel: 9,
                 requiredSalvageXp: 195,
                 codeName: "UFUK-09",
-                title: "Ruzgarin Tasidigi Frekans",
+                title: "Rüzgârın Taşıdığı Frekans",
                 storyText:
-                    "Balboa role istasyonlari devreye girince konvoyun hayatta kalan kollarindan haber aldik: " +
-                    "Guneyde Karavan Kasabasi ve okyanus ortasindaki kubbeli sehir Tangaroa varmis.",
-                nextHint: "Evre 3 icin Biyoyakit Aritici, Bal Petegi arastir veya Karavan/Tangaroa'ya ulas.",
+                    "Balboa röle istasyonları devreye girince konvoyun hayatta kalan kollarından haber aldık: " +
+                    "Güneyde Karavan Kasabası ve okyanus ortasındaki kubbeli şehir Tangaroa varmış.",
+                nextHint: "Evre 3 için Biyoyakıt Arıtıcı, Bal Peteği araştır veya Karavan/Tangaroa'ya ulaş.",
                 relicRewards: new[]
                 {
                     new ItemGrant("CopperIngot", 2),
@@ -326,11 +326,11 @@ public static class LoreCatalog
                 requiredLevel: 10,
                 requiredSalvageXp: 240,
                 codeName: "UFUK-10",
-                title: "Karavan Kasabasi Atolyeleri",
+                title: "Karavan Kasabası Atölyeleri",
                 storyText:
-                    "Pasli konteyner kulelerinden kurulu kasaba bosalmisti; revir cadirlarinda guclu merhemler " +
-                    "ve balon baliklarindan uretilen patlayici toz formulleri hala duruyordu.",
-                nextHint: "Evre 3 icinde Sv.11 icin 290 XP biriktir.",
+                    "Paslı konteyner kulelerinden kurulu kasaba boşalmıştı; revir çadırlarında güçlü merhemler " +
+                    "ve balon balıklarından üretilen patlayıcı toz formülleri hâlâ duruyordu.",
+                nextHint: "Evre 3 içinde Sv. 11 için 290 XP biriktir.",
                 relicRewards: new[]
                 {
                     new ItemGrant("BioFuel", 2),
@@ -344,11 +344,11 @@ public static class LoreCatalog
                 requiredLevel: 11,
                 requiredSalvageXp: 290,
                 codeName: "UFUK-11",
-                title: "Tangaroa'nin Solgun Kubbesi",
+                title: "Tangaroa'nın Solgun Kubbesi",
                 storyText:
-                    "Yuzen cennet diye anilan Tangaroa kubbesi kendi yoneticilerinin kibrine yenilmis. " +
-                    "Geri donusum preslerinden cikan hurda kupler artik acik deniz ticaretinin kalbi.",
-                nextHint: "Sv.12 icin 345 XP topla ve derin deniz koordinatlarini coz.",
+                    "Yüzen cennet diye anılan Tangaroa kubbesi kendi yöneticilerinin kibrine yenilmiş. " +
+                    "Geri dönüşüm preslerinden çıkan çöp küpleri artık açık deniz ticaretinin kalbi.",
+                nextHint: "Sv. 12 için 345 XP topla ve derin deniz koordinatlarını çöz.",
                 relicRewards: new[]
                 {
                     new ItemGrant("Trashcube", 2),
@@ -362,11 +362,11 @@ public static class LoreCatalog
                 requiredLevel: 12,
                 requiredSalvageXp: 345,
                 codeName: "UFUK-12",
-                title: "Derin Sularin Cagrisi: Varuna",
+                title: "Derin Suların Çağrısı: Varuna",
                 storyText:
-                    "Tangaroa kulesi denize firladiginda son seyir defteri ortaya cikti: " +
-                    "Yarisi sulara gomulu dev vinc ikizleri Varuna Point'te titanyum ve elektrik cagi basliyor.",
-                nextHint: "Evre 4 icin Elektrikli Firin, Sarj Cihazi, Titanyum arastir veya Varuna'ya ulas.",
+                    "Tangaroa kulesi denize fırladığında son seyir defteri ortaya çıktı: " +
+                    "Yarısı sulara gömülü dev vinç ikizleri Varuna Point'te titanyum ve elektrik çağı başlıyor.",
+                nextHint: "Evre 4 için Elektrikli Fırın, Şarj Cihazı, Titanyum araştır veya Varuna'ya ulaş.",
                 relicRewards: new[]
                 {
                     new ItemGrant("BioFuel", 3),
@@ -380,11 +380,11 @@ public static class LoreCatalog
                 requiredLevel: 13,
                 requiredSalvageXp: 405,
                 codeName: "UFUK-13",
-                title: "Varuna'nin Karanlik Derinligi",
+                title: "Varuna'nın Karanlık Derinliği",
                 storyText:
-                    "Batik katlarda dev kopekbaligi ve fener baliklariyla carpistik ama vinc kasalarindaki " +
-                    "titanyum cevherini cikardik. Salimiz artik kendi elektrigini ureten yuzen bir kale.",
-                nextHint: "Buzul rotasi Temperance yolunda Sv.14'e ulas (475 XP).",
+                    "Batık katlarda dev köpekbalığı ve fener balıklarıyla çarpıştık ama vinç kasalarındaki " +
+                    "titanyum cevherini çıkardık. Salımız artık kendi elektriğini üreten yüzen bir kale.",
+                nextHint: "Buzul rotası Temperance yolunda Sv. 14'e ulaş (475 XP).",
                 relicRewards: new[]
                 {
                     new ItemGrant("TitaniumIngot", 2),
@@ -398,11 +398,11 @@ public static class LoreCatalog
                 requiredLevel: 14,
                 requiredSalvageXp: 475,
                 codeName: "UFUK-14",
-                title: "Temperance Buzul Firtinasi",
+                title: "Temperance Buzul Fırtınası",
                 storyText:
-                    "Kuzey kutup kubbelerinde donmus laboratuvarlari ve gozlemevini astik. " +
-                    "Duvardaki son harita Ufuk Konvoyu'nun kurdugu gercek siginagi gosteriyor: Utopia.",
-                nextHint: "Son kayit #15 icin Sv.15'e (550 XP) ulas!",
+                    "Kuzey kutup kubbelerinde donmuş laboratuvarları ve gözlemevini aştık. " +
+                    "Duvardaki son harita Ufuk Konvoyu'nun kurduğu gerçek sığınağı gösteriyor: Utopia.",
+                nextHint: "Son kayıt #15 için Sv. 15'e (550 XP) ulaş!",
                 relicRewards: new[]
                 {
                     new ItemGrant("TitaniumIngot", 3),
@@ -416,11 +416,11 @@ public static class LoreCatalog
                 requiredLevel: 15,
                 requiredSalvageXp: 550,
                 codeName: "UFUK-15",
-                title: "Utopia Limani: Konvoyun Mirasi",
+                title: "Utopia Limanı: Konvoyun Mirası",
                 storyText:
-                    "Son muhurlu konvoy varili! Ufuk Filosu firtinalarda dagilsa da biraktigi her iz seni buraya tasidi. " +
-                    "Sonsuz okyanus artik bir surgun yeri degil, senin evin Kaptan.",
-                nextHint: "Tum Konvoy Kayitlari tamamlandi! Maksimum bereket bonusu kalici olarak aktif.",
+                    "Son mühürlü konvoy varili! Ufuk Filosu fırtınalarda dağılsa da bıraktığı her iz seni buraya taşıdı. " +
+                    "Sonsuz okyanus artık bir sürgün yeri değil, senin evin Kaptan.",
+                nextHint: "Tüm Konvoy Kayıtları tamamlandı! Maksimum bereket bonusu kalıcı olarak aktif.",
                 relicRewards: new[]
                 {
                     new ItemGrant("TitaniumIngot", 4),

@@ -1,0 +1,279 @@
+using System;
+using HarmonyLib;
+using I2.Loc;
+using RaftSimplified.TurkishLocalization.Core;
+using RaftSimplified.TurkishLocalization.Runtime;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace RaftSimplified.TurkishLocalization.Patches;
+
+[HarmonyPatch]
+internal static class LocalizationPatches
+{
+    /// <summary>
+    /// Thread.CurrentThread.CurrentCulture'in tr-TR'ye gecmesini kesin olarak engeller.
+    /// Aksi halde oyun motorundaki Ingilizce enum/varlik isimlerinde "I".ToLower() -> "ı" hatasi olusur.
+    /// </summary>
+    [HarmonyPatch(typeof(LocalizationManager), nameof(LocalizationManager.EnableChangingCultureInfo), new[] { typeof(bool) })]
+    [HarmonyPrefix]
+    private static void PreventGlobalCultureMutationPrefix(ref bool bEnable)
+    {
+        if (Plugin.Settings != null && Plugin.Settings.Enabled.Value)
+        {
+            bEnable = false;
+        }
+    }
+
+    /// <summary>
+    /// I2.Loc kaynaklari her guncellendiginde Türkçe sutununu ve font eslemelerini otomatik ekler.
+    /// </summary>
+    [HarmonyPatch(typeof(LocalizationManager), nameof(LocalizationManager.UpdateSources), new Type[0])]
+    [HarmonyPostfix]
+    private static void UpdateSourcesPostfix()
+    {
+        try
+        {
+            if (Plugin.Settings != null && Plugin.Settings.Enabled.Value)
+            {
+                I2IntegrationManager.RegisterTurkishIntoAllSources();
+                FontFallbackManager.RefreshAfterSourceUpdate();
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"UpdateSources Postfix hatasi: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Türkçe dil seciliyken O(1) karma tablosu uzerinden sifir kare-basi tahsisatla terim cozumler;
+    /// sozlukte bulunmayan ozel/mod terimlerinde I2'nin varsayilan Ingilizce yedegine duser.
+    /// </summary>
+    [HarmonyPatch(
+        typeof(LocalizationManager),
+        nameof(LocalizationManager.TryGetTranslation),
+        new[]
+        {
+            typeof(string),
+            typeof(string),
+            typeof(bool),
+            typeof(int),
+            typeof(bool),
+            typeof(bool),
+            typeof(GameObject),
+            typeof(string),
+        },
+        new[]
+        {
+            ArgumentType.Normal,
+            ArgumentType.Out,
+            ArgumentType.Normal,
+            ArgumentType.Normal,
+            ArgumentType.Normal,
+            ArgumentType.Normal,
+            ArgumentType.Normal,
+            ArgumentType.Normal,
+        })]
+    [HarmonyPrefix]
+    private static bool TryGetTranslationFastPathPrefix(
+        string Term,
+        ref string? Translation,
+        bool applyParameters,
+        GameObject? localParametersRoot,
+        string? overrideLanguage,
+        ref bool __result)
+    {
+        if (Plugin.Settings == null || !Plugin.Settings.Enabled.Value || string.IsNullOrEmpty(Term))
+        {
+            return true;
+        }
+
+        bool wantsTurkish = overrideLanguage != null
+            ? TranslationCatalog.IsTurkishLanguageName(overrideLanguage)
+            : I2IntegrationManager.IsTurkishCurrentlyActive();
+
+        if (!wantsTurkish)
+        {
+            return true;
+        }
+
+        if (I2IntegrationManager.TryResolveFontTermForTurkish(Term, out string fontName))
+        {
+            Translation = fontName;
+            __result = true;
+            return false;
+        }
+
+        if (!Plugin.Catalog.TryGetTranslation(Term, out string resolved))
+        {
+            return true;
+        }
+
+        if (applyParameters && resolved.IndexOf("{[", StringComparison.Ordinal) >= 0)
+        {
+            LocalizationManager.ApplyLocalizationParams(ref resolved, localParametersRoot);
+        }
+
+        Translation = resolved;
+        __result = true;
+        return false;
+    }
+
+    /// <summary>
+    /// Localize.OnLocalize icinde PrimaryTermModifier (ToUpper / ToLower / ToUpperFirst / ToTitle)
+    /// uygulanmadan hemen once yalnizca goruntu metnine tr-TR harf donusumu uygular (i -> İ, ı -> I).
+    /// Yalnizca root == Localize.CurrentLocalizeComponent.gameObject eslestiginde calisarak
+    /// erken cikis yapan bilesenlerden kalan bayat CurrentLocalizeComponent etkisini engeller.
+    /// </summary>
+    [HarmonyPatch(
+        typeof(LocalizationManager),
+        nameof(LocalizationManager.ApplyLocalizationParams),
+        new[] { typeof(string), typeof(GameObject), typeof(bool) },
+        new[] { ArgumentType.Ref, ArgumentType.Normal, ArgumentType.Normal })]
+    [HarmonyPostfix]
+    private static void ApplyTurkishDisplayCasingPostfix(ref string? translation, GameObject? root)
+    {
+        Localize? activeLoc = Localize.CurrentLocalizeComponent;
+        if (translation == null ||
+            root == null ||
+            activeLoc == null ||
+            !ReferenceEquals(root, activeLoc.gameObject) ||
+            !I2IntegrationManager.IsTurkishCurrentlyActive())
+        {
+            return;
+        }
+
+        switch (activeLoc.PrimaryTermModifier)
+        {
+            case Localize.TermModification.ToUpper:
+                translation = TurkishTextCasing.ToUpperDisplay(translation);
+                break;
+            case Localize.TermModification.ToLower:
+                translation = TurkishTextCasing.ToLowerDisplay(translation);
+                break;
+            case Localize.TermModification.ToUpperFirst:
+                translation = TurkishTextCasing.ToUpperFirstDisplay(translation);
+                break;
+            case Localize.TermModification.ToTitle:
+                translation = TurkishTextCasing.ToTitleDisplay(translation);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Vanilla Localize.OnLocalize icindeki !FindTarget() erken donusunde CurrentLocalizeComponent'in
+    /// sifirlanmadan kalmasini temizler.
+    /// </summary>
+    [HarmonyPatch(typeof(Localize), nameof(Localize.OnLocalize), new[] { typeof(bool) })]
+    [HarmonyFinalizer]
+    private static Exception? ClearStaleCurrentLocalizeFinalizer(Exception? __exception)
+    {
+        Localize.CurrentLocalizeComponent = null;
+        return __exception;
+    }
+
+    /// <summary>
+    /// TextMeshProUGUI uzerinde FontStyles.UpperCase ([AA]) aciksa TMP'nin dahili ASCII
+    /// buyutmeye dusup 'i' harfini 'I' yapmamasi icin metni onceden tr-TR kurallariyla buyutur.
+    /// </summary>
+    [HarmonyPatch(
+        typeof(LocalizeTarget_TextMeshPro_UGUI),
+        nameof(LocalizeTarget_TextMeshPro_UGUI.DoLocalize),
+        new[] { typeof(Localize), typeof(string), typeof(string) })]
+    [HarmonyPrefix]
+    private static void TmpUguiDoLocalizePrefix(LocalizeTarget_TextMeshPro_UGUI __instance, ref string? mainTranslation)
+    {
+        if (mainTranslation == null || __instance == null || __instance.mTarget == null || !I2IntegrationManager.IsTurkishCurrentlyActive())
+        {
+            return;
+        }
+
+        FontStyles style = __instance.mTarget.fontStyle;
+        if ((style & FontStyles.UpperCase) != 0)
+        {
+            mainTranslation = TurkishTextCasing.ToUpperDisplay(mainTranslation);
+        }
+        else if ((style & FontStyles.LowerCase) != 0)
+        {
+            mainTranslation = TurkishTextCasing.ToLowerDisplay(mainTranslation);
+        }
+    }
+
+    [HarmonyPatch(
+        typeof(LocalizeTarget_TextMeshPro_Label),
+        nameof(LocalizeTarget_TextMeshPro_Label.DoLocalize),
+        new[] { typeof(Localize), typeof(string), typeof(string) })]
+    [HarmonyPrefix]
+    private static void TmpLabelDoLocalizePrefix(LocalizeTarget_TextMeshPro_Label __instance, ref string? mainTranslation)
+    {
+        if (mainTranslation == null || __instance == null || __instance.mTarget == null || !I2IntegrationManager.IsTurkishCurrentlyActive())
+        {
+            return;
+        }
+
+        FontStyles style = __instance.mTarget.fontStyle;
+        if ((style & FontStyles.UpperCase) != 0)
+        {
+            mainTranslation = TurkishTextCasing.ToUpperDisplay(mainTranslation);
+        }
+        else if ((style & FontStyles.LowerCase) != 0)
+        {
+            mainTranslation = TurkishTextCasing.ToLowerDisplay(mainTranslation);
+        }
+    }
+
+    /// <summary>
+    /// Dinamik olusturulan klasik UnityEngine.UI.Text bilesenlerinde (bildirimler, sohbet,
+    /// tarif listesi satirlari, etkilesim ipuclari) statik/eksik glifli fontlari O(1) ile yukseltir.
+    /// </summary>
+    [HarmonyPatch(typeof(Text), "OnEnable", new Type[0])]
+    [HarmonyPostfix]
+    private static void LegacyTextOnEnablePostfix(Text __instance)
+    {
+        if (Plugin.Settings != null &&
+            Plugin.Settings.Enabled.Value &&
+            Plugin.Settings.EnableFontFallback.Value &&
+            I2IntegrationManager.IsTurkishCurrentlyActive())
+        {
+            FontFallbackManager.UpgradeLegacyTextIfNeeded(__instance);
+        }
+    }
+
+    /// <summary>
+    /// ItemManager esyalarini ilk kez yukledigi anda (ItemsLoaded: false -> true)
+    /// tum Item_Base.settings_Inventory.DisplayName ve Description alanlarini tek seferde yerellestirir.
+    /// </summary>
+    [HarmonyPatch(typeof(ItemManager), "LoadAllItems", new Type[0])]
+    [HarmonyPrefix]
+    private static void ItemManagerLoadAllItemsPrefix(out bool __state)
+    {
+        __state = !ItemManager.ItemsLoaded;
+    }
+
+    [HarmonyPatch(typeof(ItemManager), "LoadAllItems", new Type[0])]
+    [HarmonyPostfix]
+    private static void ItemManagerLoadAllItemsPostfix(bool __state)
+    {
+        if (__state && ItemManager.ItemsLoaded && I2IntegrationManager.IsTurkishCurrentlyActive())
+        {
+            I2IntegrationManager.LocalizeLoadedItemsIfReady();
+        }
+    }
+
+    /// <summary>
+    /// Ana menude Settings basladiginda aktif dil Türkçe ise tum Item_Base esyalarinin
+    /// DisplayName@Description alanlarinin Türkçe oldugunu garanti eder.
+    /// </summary>
+    [HarmonyPatch(typeof(Settings), nameof(Settings.Start), new Type[0])]
+    [HarmonyPostfix]
+    private static void SettingsStartPostfix()
+    {
+        if (I2IntegrationManager.IsTurkishCurrentlyActive())
+        {
+            ItemManager.GetAllItems();
+            I2IntegrationManager.LocalizeLoadedItemsIfReady();
+        }
+    }
+}

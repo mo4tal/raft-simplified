@@ -161,9 +161,9 @@ public sealed class DetailedMasteryInfo
         IsWaitingForNextStage = isWaitingForNextStage;
         IsMaxLevel = isMaxLevel;
         RelativeLuckBonus = Math.Max(0f, relativeLuckBonus);
-        LevelTitle = AsciiTurkish.Sanitize(levelTitle);
-        NextStageHowToUpgrade = AsciiTurkish.Sanitize(nextStageHowToUpgrade);
-        ProgressSummaryLine = AsciiTurkish.Sanitize(progressSummaryLine);
+        LevelTitle = (levelTitle ?? string.Empty).Trim();
+        NextStageHowToUpgrade = (nextStageHowToUpgrade ?? string.Empty).Trim();
+        ProgressSummaryLine = (progressSummaryLine ?? string.Empty).Trim();
     }
 }
 
@@ -183,9 +183,9 @@ public sealed class ProgressionEvaluation
         string? nextStageGuidance = null)
     {
         Stage = stage;
-        StageDisplayName = AsciiTurkish.Sanitize(stageDisplayName ?? throw new ArgumentNullException(nameof(stageDisplayName)));
-        Reason = AsciiTurkish.Sanitize(reason ?? string.Empty);
+        StageDisplayName = (stageDisplayName ?? throw new ArgumentNullException(nameof(stageDisplayName))).Trim();
+        Reason = (reason ?? string.Empty).Trim();
         Snapshot = snapshot ?? throw new ArgumentNullException(nameof(snapshot));
-        NextStageGuidance = AsciiTurkish.Sanitize(nextStageGuidance ?? string.Empty);
+        NextStageGuidance = (nextStageGuidance ?? string.Empty).Trim();
     }
 }
