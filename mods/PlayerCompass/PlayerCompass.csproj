@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>PlayerCompass</AssemblyName>
+    <RootNamespace>RaftSimplified.PlayerCompass</RootNamespace>
+    <Version>1.0.0</Version>
+    <Description>Vanilla Raft estetiğine %100 uyumlu, sıfır kare-başı bellek tahsisli (0 B/frame) SDF HUD pusulası; co-op oyuncu, Sal ve aktif alıcı (Reciever) hedef işaretleyicileri.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>$(RaftManagedDir)/Unity.TextMeshPro.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextCoreFontEngineModule">
+      <HintPath>$(RaftManagedDir)/UnityEngine.TextCoreFontEngineModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextCoreTextEngineModule">
+      <HintPath>$(RaftManagedDir)/UnityEngine.TextCoreTextEngineModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

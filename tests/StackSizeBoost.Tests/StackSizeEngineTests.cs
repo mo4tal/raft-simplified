@@ -144,4 +144,41 @@ public class StackSizeEngineTests
 
         Assert.Equal(expected, actual);
     }
+
+    [Fact]
+    public void FormatDisplayTurkish_PreservesNaturalTurkishOrDegradesWithoutTofuBoxes()
+    {
+        const string msg = "<color=#7CE8FF>[StackSizeBoost v1.3.0]</color> Çarpan: 2.5x | Güncellenen: 142/310 | Örnek: Plank 20→50 | Durum: Açık / Boş";
+        Assert.Same(msg, StackSizeEngine.FormatDisplayTurkish(msg, supportsTurkishUnicode: true));
+
+        string degraded = StackSizeEngine.FormatDisplayTurkish(msg, supportsTurkishUnicode: false);
+        Assert.Equal(
+            "<color=#7CE8FF>[StackSizeBoost v1.3.0]</color> Carpan: 2.5x | Guncellenen: 142/310 | Ornek: Plank 20->50 | Durum: Acik / Bos",
+            degraded);
+
+        const string asciiOnly = "[StackSizeBoost] Plank 20->50";
+        Assert.Same(asciiOnly, StackSizeEngine.FormatDisplayTurkish(asciiOnly, supportsTurkishUnicode: false));
+    }
+
+    [Theory]
+    [InlineData(0.5, 1)]
+    [InlineData(1.0, 1)]
+    [InlineData(7.49, 5)]
+    [InlineData(7.5, 10)]
+    [InlineData(12.49, 10)]
+    [InlineData(12.5, 15)]
+    [InlineData(37.5, 40)]
+    public void RoundToNearestFiveUpOnTie_HandlesExactHalfMultiplesDeterministically(double raw, int expected)
+    {
+        Assert.Equal(expected, StackSizeEngine.RoundToNearestFiveUpOnTie(raw));
+    }
+
+    [Theory]
+    [InlineData("/stackstats help", "help")]
+    [InlineData("/stackstats YARDIM", "yardim")]
+    public void TryParseChatCommand_ParsesHelpSubcommands(string raw, string expectedSub)
+    {
+        Assert.True(StackSizeEngine.TryParseChatCommand(raw, out string actualSub));
+        Assert.Equal(expectedSub, actualSub);
+    }
 }

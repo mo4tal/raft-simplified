@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace RaftSimplified.RaftQoL.Core;
 
@@ -275,15 +274,8 @@ public static class InventorySortEngine
         }
 
         packedItems.AddRange(individualInstances);
-
-        List<SortableItemPayload> sortedItems = packedItems
-            .OrderBy(x => (int)x.Category)
-            .ThenBy(x => x.DisplayName, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(x => x.UniqueIndex)
-            .ThenByDescending(x => x.Amount)
-            .ThenByDescending(x => x.Uses)
-            .ThenBy(x => x.ExclusiveString, StringComparer.Ordinal)
-            .ToList();
+        packedItems.Sort(CompareSortablePayloads);
+        List<SortableItemPayload> sortedItems = packedItems;
 
         // 5) Kapasite guvenligi: Cikti asla mevcut aktif yuva sayisini asamaz
         if (sortedItems.Count > sortableStorageSlots.Count)
@@ -428,5 +420,45 @@ public static class InventorySortEngine
         }
 
         return false;
+    }
+
+    private static int CompareSortablePayloads(SortableItemPayload a, SortableItemPayload b)
+    {
+        if (ReferenceEquals(a, b))
+        {
+            return 0;
+        }
+
+        int catCmp = ((int)a.Category).CompareTo((int)b.Category);
+        if (catCmp != 0)
+        {
+            return catCmp;
+        }
+
+        int nameCmp = StringComparer.OrdinalIgnoreCase.Compare(a.DisplayName, b.DisplayName);
+        if (nameCmp != 0)
+        {
+            return nameCmp;
+        }
+
+        int idxCmp = a.UniqueIndex.CompareTo(b.UniqueIndex);
+        if (idxCmp != 0)
+        {
+            return idxCmp;
+        }
+
+        int amtCmp = b.Amount.CompareTo(a.Amount);
+        if (amtCmp != 0)
+        {
+            return amtCmp;
+        }
+
+        int usesCmp = b.Uses.CompareTo(a.Uses);
+        if (usesCmp != 0)
+        {
+            return usesCmp;
+        }
+
+        return StringComparer.Ordinal.Compare(a.ExclusiveString, b.ExclusiveString);
     }
 }

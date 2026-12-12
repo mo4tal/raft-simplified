@@ -29,9 +29,6 @@ internal sealed class StackSizeConfig
 
     public StackSizeConfig(ConfigFile config)
     {
-        config.SettingChanged += (_, _) => InvalidateCache();
-        config.ConfigReloaded += (_, _) => InvalidateCache();
-
         Enabled = config.Bind(
             "General",
             "Enabled",
