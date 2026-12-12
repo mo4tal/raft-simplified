@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>MobHealthBar</AssemblyName>
+    <RootNamespace>RaftSimplified.MobHealthBar</RootNamespace>
+    <Version>1.0.0</Version>
+    <Description>Vanilla Raft estetiğinde, sıfır bulanıklıklı ekran uzayı yansıtmalı yaratık can barı, gecikmeli hasar izi (damage-chip) ve Türkçe yaratık isimleri.</Description>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>$(RaftManagedDir)/Unity.TextMeshPro.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextCoreFontEngineModule">
+      <HintPath>$(RaftManagedDir)/UnityEngine.TextCoreFontEngineModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>
