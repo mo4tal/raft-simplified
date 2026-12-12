@@ -157,10 +157,20 @@ public class PlayerCompassCoreTests
         Assert.Equal("S", CompassStringTable.GetMajorTickLabel(180, useTurkish: false));
         Assert.Equal("W", CompassStringTable.GetMajorTickLabel(270, useTurkish: false));
 
+        Assert.Equal("Radar Sinyali", CompassStringTable.GetRadarLandmarkLabel(0, useTurkish: true));
         Assert.Equal("Radyo Kulesi", CompassStringTable.GetRadarLandmarkLabel(4, useTurkish: true));
+        Assert.Equal("Enkaz Sal", CompassStringTable.GetRadarLandmarkLabel(5, useTurkish: true));
+        Assert.Equal("Sahipsiz Tekne", CompassStringTable.GetRadarLandmarkLabel(6, useTurkish: true));
+        Assert.Equal("Radar Hedefi", CompassStringTable.GetRadarLandmarkLabel(7, useTurkish: true));
+        Assert.Equal("Balboa Adası", CompassStringTable.GetRadarLandmarkLabel(9, useTurkish: true));
+        Assert.Equal("Karavan Kasabası", CompassStringTable.GetRadarLandmarkLabel(10, useTurkish: true));
         Assert.Equal("Tangaroa", CompassStringTable.GetRadarLandmarkLabel(11, useTurkish: true));
+        Assert.Equal("Varuna Noktası", CompassStringTable.GetRadarLandmarkLabel(12, useTurkish: true));
         Assert.Equal("Utopia", CompassStringTable.GetRadarLandmarkLabel(14, useTurkish: true));
+        Assert.Equal("Radar Sinyali", CompassStringTable.GetRadarLandmarkLabel(999, useTurkish: true));
         Assert.Equal("Radio Tower", CompassStringTable.GetRadarLandmarkLabel(4, useTurkish: false));
+        Assert.Equal("Balboa Island", CompassStringTable.GetRadarLandmarkLabel(9, useTurkish: false));
+        Assert.Equal("Caravan Town", CompassStringTable.GetRadarLandmarkLabel(10, useTurkish: false));
     }
 
     [Fact]
@@ -467,7 +477,7 @@ public class PlayerCompassCoreTests
 
         Assert.Equal("⚠ Tromb", CompassMath.FormatEmergencyPlayerLabel("Tromb", supportsWarningGlyph: true));
         Assert.Equal("[!] Tromb", CompassMath.FormatEmergencyPlayerLabel("Tromb", supportsWarningGlyph: false));
-        Assert.Equal("⚠ Arkadaş", CompassMath.FormatEmergencyPlayerLabel("", supportsWarningGlyph: true));
+        Assert.Equal("⚠ Oyuncu", CompassMath.FormatEmergencyPlayerLabel("", supportsWarningGlyph: true));
     }
 
     [Fact]

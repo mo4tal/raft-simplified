@@ -1,7 +1,7 @@
-# 👥 `CrewStatusHud` (`v1.1.0`) — Co-op Ekip Durum Barı & Canlı Senkronizasyon
+# 👥 `CrewStatusHud` (`v1.1.1`) — Co-op Ekip Durum Barı & Canlı Senkronizasyon
 
 - **Plugin GUID:** `com.mo4tal.raft.crew-status-hud`
-- **Sürüm:** `1.1.0`
+- **Sürüm:** `1.1.1`
 - **Varsayılan Kısayol:** `F11` (`ToggleHotkey`)
 
 **CrewStatusHud**, co-op Raft oturumlarında ekip arkadaşlarınızın (ve isteğe bağlı olarak 3. şahıs kameradaki kendi karakterinizin) baş üstü **Can**, **Bonus Can**, **Susuzluk**, **Açlık**, **Nefes** ve **Zırh / Durum Rozeti** bilgilerini Vanilla Raft ahşap/parşömen estetiğinde, sıfır bulanıklıklı `Screen-Space Overlay` (`1920x1080`, `sortingOrder = -9`) kanvas üzerinde ve kare başına **`0 B`** GC tahsisatıyla gösterir.

@@ -41,17 +41,17 @@ public static class CompassStringTable
     // Raft ChunkPointType enum sırasına (0..14) birebir karşılık gelen sıfır-tahsisli radar etiketleri
     private static readonly string[] TurkishRadarLabels =
     {
-        "Radar",           // 0: None
+        "Radar Sinyali",   // 0: None
         "Küçük Ada",       // 1: Landmark_Small
         "Büyük Ada",       // 2: Landmark_Big
         "Kaptan Adası",    // 3: Landmark_Pilot
         "Radyo Kulesi",    // 4: Landmark_RadioTower
-        "Terk Sal",        // 5: Landmark_FloatingRaft
-        "Tekne",           // 6: Landmark_Boat
+        "Enkaz Sal",       // 5: Landmark_FloatingRaft
+        "Sahipsiz Tekne",  // 6: Landmark_Boat
         "Radar Hedefi",    // 7: Landmark_Test
         "Vasagatan",       // 8: Landmark_Vasagatan
-        "Balboa",          // 9: Landmark_Balboa
-        "Karavan Adası",   // 10: Landmark_CaravanIsland
+        "Balboa Adası",    // 9: Landmark_Balboa
+        "Karavan Kasabası",// 10: Landmark_CaravanIsland
         "Tangaroa",        // 11: Landmark_Tangaroa
         "Varuna Noktası",  // 12: Landmark_VarunaPoint
         "Temperance",      // 13: Landmark_Temperance
@@ -60,7 +60,7 @@ public static class CompassStringTable
 
     private static readonly string[] EnglishRadarLabels =
     {
-        "Radar",
+        "Radar Signal",
         "Small Island",
         "Large Island",
         "Pilot Island",
@@ -69,7 +69,7 @@ public static class CompassStringTable
         "Abandoned Boat",
         "Radar Target",
         "Vasagatan",
-        "Balboa",
+        "Balboa Island",
         "Caravan Town",
         "Tangaroa",
         "Varuna Point",

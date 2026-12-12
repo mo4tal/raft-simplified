@@ -101,13 +101,13 @@ internal sealed class SeaChartConfig
             "01. Genel",
             "Enabled",
             true,
-            "SeaChart (Yarı-3D HUD Minimap + Parşömen Deniz Haritası) modunu etkinleştirir.");
+            "SeaChart (Yarı-3D Mini Harita + Tam Ekran Deniz Haritası) modunu etkinleştirir.");
 
         ToggleMapKey = config.Bind(
             "01. Genel",
             "ToggleMapKey",
             KeyCode.M,
-            "Tam ekran etkileşimli Parşömen Deniz Haritasını açıp kapatma tuşu (varsayılan M).");
+            "Tam ekran etkileşimli Deniz Haritasını açıp kapatma tuşu (varsayılan M).");
 
         MinimapCycleKey = config.Bind(
             "01. Genel",
@@ -125,7 +125,7 @@ internal sealed class SeaChartConfig
             "02. Ilerleme ve Uretim",
             "ShareCraftWithCrew",
             true,
-            "true ise ekip arkadaşlarından biri Parşömen Haritayı ürettiğinde diğer oyuncular da co-op oturumunda harita erişimi kazanır.");
+            "true ise ekip arkadaşlarından biri Deniz Haritasını ürettiğinde diğer oyuncular da co-op oturumunda harita erişimi kazanır.");
 
         MinimapAnchor = config.Bind(
             "03. Minimap Gorunumu",
@@ -176,7 +176,7 @@ internal sealed class SeaChartConfig
             "MaxPins",
             12,
             new ConfigDescription(
-                "Aynı anda haritada tutulabilecek maksimum kalıcı pin sayısı.",
+                "Aynı anda haritada tutulabilecek maksimum kalıcı işaret sayısı.",
                 new AcceptableValueRange<int>(1, 16)));
 
         EnableSemi3DRelief = config.Bind(

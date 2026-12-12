@@ -236,7 +236,7 @@ public static class SeaChartAtmosphereMath
     /// </summary>
     public static string FormatEmergencyPlayerLabel(string? playerName, bool supportsWarningGlyph = true)
     {
-        string clean = string.IsNullOrWhiteSpace(playerName) ? "Arkadaş" : playerName.Trim();
+        string clean = string.IsNullOrWhiteSpace(playerName) ? "Oyuncu" : playerName.Trim();
         return supportsWarningGlyph ? string.Concat("⚠ ", clean) : string.Concat("[!] ", clean);
     }
 

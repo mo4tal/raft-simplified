@@ -1,7 +1,7 @@
-# 🧭 `PlayerCompass` (`v1.1.4`) — Vanilla Uyumlu SDF HUD Pusulası & Dinamik Hedef İşaretleyicileri
+# 🧭 `PlayerCompass` (`v1.1.5`) — Vanilla Uyumlu SDF HUD Pusulası & Dinamik Hedef İşaretleyicileri
 
 Plugin GUID: `com.mo4tal.raft.player-compass`  
-Sürüm: `1.1.4`  
+Sürüm: `1.1.5`  
 Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
 **PlayerCompass**, ekranın üst-ortasına Raft'ın sıcak ahşap/fildişi görsel diliyle %100 uyumlu, her çözünürlükte (`800p` Steam Deck, `1080p`, `1440p`, `4K`) jilet netliğinde SDF `TextMeshProUGUI` tipografisiyle çizilen ve kare başına **sıfır bellek tahsisi (`0 B/frame`)** yapan modern bir pusula şeridi ekler.
@@ -21,7 +21,7 @@ Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 3. **Şerit Altı Dinamik Hedef İşaretleyicileri:**
    - **Co-op Takım Arkadaşları & Acil Durum Köprüsü (`v1.1.4`):** Çok oyunculu oturumdaki her oyuncunun adını ve anlık mesafesini (`Ahmet` / `24m`, `Tromb` / `101m`) gerçek zamanlı gösterir. `CrewStatusHud` (`CrewStatusExternalApi.TryGetPlayerSummary`, `Delegate.CreateDelegate` önbellekli) veya vanilla baygınlık yedeği (`PlayerScript.IsDead`, hayattaki uzak oyuncunun bayat `<= 0` HP değeri asla sahte baygın/kritik uyarısı vermez) üzerinden baygın (`isDowned`) ya da kritik (`isCritical`) arkadaşları nabız yapan kırmızı-kehribar renk, uyarı üçgeni ve `⚠` etiketiyle pusulada öne çıkarır (`isDowned` oyuncular arka yönde kalsa bile pusula kenarına sabitlenir).
    - **Akıllı `Sal` İşaretleyicisi (`ShowRaftMarker = true`):** Salın üzerindeyken ekranı kirletmemek için tamamen gizlenir; adaya çıktığınızda veya dalış yaptığınızda (`>= 20m`, çift eşikli histerezis ile `16m` altında kapanır) otomatik belirerek salınızın yönünü ve mesafesini gösterir.
-   - **Aktif Alıcı (`Reciever`) Radar Hedefi:** Salınızda bataryası açık ve anten sinyali tam bir `Reciever` çalışıyorsa kilitlenen hikâye noktasını (`Radyo Kulesi`, `Vasagatan`, `Balboa`, `Karavan Adası`, `Tangaroa`, `Varuna Noktası`, `Temperance`, `Utopia`) veya en yakın radar sinyalini gösterir.
+   - **Aktif Alıcı (`Reciever`) Radar Hedefi:** Salınızda bataryası açık ve anten sinyali tam bir `Reciever` çalışıyorsa kilitlenen hikâye noktasını (`Radyo Kulesi`, `Vasagatan`, `Balboa Adası`, `Karavan Kasabası`, `Tangaroa`, `Varuna Noktası`, `Temperance`, `Utopia`) veya en yakın radar sinyalini gösterir.
    - **Kişisel Hızlı İşaret (`QuickPingKey`):** İsteğe bağlı tuş atamasıyla baktığınız noktaya `WorldShiftManager` kaydırma korumalı kişisel hedef işareti bırakabilirsiniz.
    - **Çakışma Önleyici Pusula, Üretim Menüsü Bastırma & Etiket Çözücü:** Aynı kerterizde üst üste gelen hedeflerin isimlerini yatayda nazikçe ayırıp dikeyde kademelendirir; `SeaChart` modal haritası veya `Tab` içinde aktif `CraftingMenu` açıkken otomatik gizlenir ve `ResolveSafeCompassLayout` ile yan HUD sınırlarını korur (`v1.1.3`).
 

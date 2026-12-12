@@ -16,7 +16,7 @@ internal static class CompassFontManager
     private const string SharedTurkishSdfAssetName = "RaftTurkishFallback_DynamicSDF";
     private const string RequiredTurkishGlyphs = "çÇğĞıİöÖşŞüÜ";
     private const string CompassPrewarmCharacters =
-        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzçğıİöşüÇĞÖŞÜ.,+-/() ";
+        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzçğıİöşüÇĞÖŞÜâîûÂÎÛ.,+-/()[]!°•— ";
 
     private static TMP_FontAsset? _primaryFontAsset;
     private static Material? _shadowedMaterial;

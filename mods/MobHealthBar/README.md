@@ -1,7 +1,7 @@
-# 🎯 `MobHealthBar` (`v1.1.3`) — Vanilla Raft Estetiğinde Yaratık Can Barı
+# 🎯 `MobHealthBar` (`v1.1.4`) — Vanilla Raft Estetiğinde Yaratık Can Barı
 
 Plugin GUID: `com.mo4tal.raft.mob-health-bar`  
-Sürüm: `1.1.3`
+Sürüm: `1.1.4`
 
 **MobHealthBar**, Redbeet Interactive tarafından Raft'ın kendi kullanıcı arayüzü için tasarlanmış hissi veren, her mesafede sıfır bulanıklıklı (`Screen-Space Overlay` projeksiyonlu), RPG gecikmeli hasar izli (`damage-chip`) ve kare başına **`0 B` GC tahsisatlı** baş üstü yaratık can barı eklentisidir.
 
@@ -17,7 +17,7 @@ Sürüm: `1.1.3`
    - **Evcil Hayvan Konforu:** Sal üzerindeki tam canlı (`%100 HP`) evcil hayvanlar (`Lama`, `Keçi`, `Tavuk`) varsayılan olarak gizlenir; yalnızca yaralandıklarında veya yakından doğrudan nişan alındığında sakin zeytin/kehribar tonuyla görünür. İsim etiketi (`Name Tag`) verilmiş evcil hayvanların özel adlarını destekler.
 
 3. **Tam Türkçe Yaratık İsimleri & Çapraz Platform Keskin SDF Tipografi:**
-   - Windows ve Linux/Proton üzerinde `ç, ğ, ı, İ, ö, ş, ü, Ç, Ğ, Ö, Ş, Ü` karakterlerini kutu (`□`) hatası olmadan keskin SDF `TextMeshProUGUI` ile çizer (`Köpekbalığı`, `Martı`, `Çığlıkçı Kuş`, `Beyaz Çığlıkçı Kuş`, `Balon Balığı`, `Yaban Domuzu`, `Çamur Domuzu`, `Sinsi Sıçan`, `Laboratuvar Sıçanı`, `Ayı`, `Kutup Ayısı`, `Anne Ayı`, `Fener Balığı`, `Gergedan Köpekbalığı`, `Sırtlan`, `Alfa Sırtlan`, `Hizmetçi Robot`, `Buz Böceği`, `Lama`, `Keçi`, `Tavuk`).
+   - Windows ve Linux/Proton üzerinde `ç, ğ, ı, İ, ö, ş, ü, Ç, Ğ, Ö, Ş, Ü` karakterlerini kutu (`□`) hatası olmadan keskin SDF `TextMeshProUGUI` ile çizer (`Köpekbalığı`, `Martı`, `Çığlıkçı`, `Beyaz Çığlıkçı`, `Balon Balığı`, `Yaban Domuzu`, `Çamur Domuzu`, `Sinsi Sıçan`, `Deney Sıçanı`, `Ayı`, `Kutup Ayısı`, `Anne Ayı`, `Fener Balığı`, `Gergedan Köpekbalığı`, `Sırtlan`, `Alfa Sırtlan`, `Hizmetçi Robot`, `Buz Böceği`, `Lama`, `Keçi`, `Tavuk`).
    - Yapılandırmadan `Turkish`, `English` veya `GameLocalized` seçilebilir.
 
 4. **Çok Oyunculu (Host & Client) Tam Uyum ve `0 B/frame` Performans:**
