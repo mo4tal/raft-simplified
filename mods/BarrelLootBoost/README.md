@@ -1,10 +1,10 @@
-# BarrelLootBoost (`v3.1.3`)
+# BarrelLootBoost (`v3.1.4`)
 
 **GUID:** `com.mo4tal.raft.barrel-loot-boost`  
-**Sürüm:** `3.1.3`  
+**Sürüm:** `3.1.4`  
 **Hedef:** Raft (`netstandard2.1`, BepInEx 5 + HarmonyX + TextMeshPro SDF)
 
-## Öne Çıkan Özellikler (`v3.1.3`)
+## Öne Çıkan Özellikler (`v3.1.4`)
 
 Denizdeki tüm yüzen variller (`Pickup_Floating_Barrel`), yüzen kasalar (`Pickup_Floating_Box`) ve ada/kule/sal kasaları (`LandmarkCrate*`) toplandığında **elle toplama**, **basılı tutma (`PickupChanneling`)**, **kanca (`Hook`)** ve **toplama ağı (`ItemCollector`)** yollarının tamamında **%100 Saf ADD (Üstüne Ekleme)** mantığıyla çalışır.
 
@@ -26,7 +26,7 @@ Ayrıca büyük **Konvoy İkramiye Kademeleri** (`%5.0` Bereketli Akıntı `+5x`
 - **Vanilla Ahşap Kartlar & `PlayerCompass` Tarzı F8 Rozeti:** Sağ üst `F8` rozeti `PlayerCompass` ile uyumlu kenarlıksız yumuşak vinyet formunda olup menüler açıkken (`CanvasHelper.ActiveMenu != None`) otomatik gizlenir. `Tab` ilerleme kartı ve sağ üst Toast kartları vanilla Envanter mat dalga odunu (`#735334`→`#63462A`, `#3E2A17`, `#9E7D54`) tonlarına geçirilmiş, `_xpFillBar` koyu-sprite tint hatası beyaz/şerit dolguyla (`GetWhiteFillSprite()`) giderilmiştir.
 - **`Bind` Sonrası Olaylar & 3+ Oyuncu Rölesi:** `SettingChanged`/`ConfigReloaded` olayları tüm `Config.Bind` çağrıları tamamlandıktan sonra bağlanır ve `DetachEvents()` ile temizlenir; `Message_IngameChat` + Host `RPCExclude` rölesiyle 3+ oyuncu co-op senkronu sağlanır, uzak `[RSG]` lore eşlemesi yerel `SalvageXp`'yi ezmez ve `WorldProgressStore` UTF-8 ile okur/yazar.
 - **Sohbet Kirliliği Olmadan Sağ Üst Geçici Bildirimler (`ToastNotificationQueue` + `BarrelStatusUiController`):**
-  - Konvoy Kaydı (`Lore`), Ustalık Seviyesi (`1..15`), Sal Evresi (`Evre 1..4`), Efsanevi İkramiye (`10x`) ve Sal Savunma uyarıları artık sol alt sohbet kutusuna (`CreateLocalChatMessage`) kesilerek düşmek yerine **sağ üst köşede** 9-dilimli sıcak ahşap/parşömen bildirim kartları olarak görünür (`MirrorAutomaticEventsToChat = false` varsayılan).
+  - Konvoy (`Lore`), Ustalık (`1..15`), Sal (`Evre 1..4`), Efsanevi İkramiye (`10x`) ve Sal Savunması uyarıları artık sol alt sohbet kutusuna (`CreateLocalChatMessage`) kesilerek düşmek yerine **sağ üst köşede** 9-dilimli sıcak ahşap/parşömen bildirim kartları olarak görünür (`MirrorAutomaticEventsToChat = false` varsayılan); `[RSG|1|ATTACK|...]` metin ve renkleri `RaftQoL` ile %100 aynıdır ve istasyon/evre adları `TurkishLocalization` v1.2.0 ile birebir hizalıdır (`Evre 2: Seyir ve Bakır`, `Eritme Fırını`, `Elektrikli Fırın`, `Şarj Cihazı`, `Alıcı`, `Geri Dönüştürücü`, `Biyoyakıt Arıtıcı`).
   - Her kartta kategori vurgu şeridi, yüksek kontrastlı prosedürel ikon, tek satır üst etiket, `%100` net `WordWrap` açıklama ve yumuşak süre çubuğu bulunur; aynı olaylar `CoalesceKey` ile yerinde güncellenir, envanter, `SeaChart` tam ekran haritası ve `Dialogue_UI` altyazıları açıkken örtüşmeyi önlemek için gizlenip süreleri otomatik duraklatılır.
   - `BarrelStatusUiController.EnqueueExternalToast(...)` köprüsü sayesinde diğer modlar (`RaftQoL`, `SeaChart`) da aynı sağ üst bildirim tasarımını kullanır.
 - **Jilet Gibi Keskin SDF Türkçe Tipografi (`BarrelUiStyle` + `TextMeshProUGUI`):**

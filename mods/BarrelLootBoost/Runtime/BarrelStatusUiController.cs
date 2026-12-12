@@ -167,9 +167,10 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
 
         if (payload.Kind == GlobalSyncEventKind.RaftAttackAlert)
         {
+            string armorTag = GlobalSyncProtocol.ResolveAttackArmorTag(payload.DetailText);
             _instance._activeAttackBanner = payload.IsArmoredBlock
-                ? $"[!] Saldırı: 2x Zırh (%{payload.BlockHealthPercent})"
-                : $"[!] Saldırı Altında (%{payload.BlockHealthPercent})";
+                ? $"[!] Saldırı: {armorTag} (%{payload.BlockHealthPercent})"
+                : $"[!] Saldırı (%{payload.BlockHealthPercent})";
             _instance._attackBannerExpiresAt = Time.unscaledTime + 7.5f;
         }
 

@@ -47,14 +47,14 @@ internal sealed class StackSizeConfig
             "General",
             "RoundToMultipleOfFive",
             true,
-            "true ise hesaplanan stack limitlerini temiz 5'in katlarına yuvarlar (örn. 5 -> 15, 20 -> 50).");
+            "true ise hesaplanan yığın limitlerini temiz 5'in katlarına yuvarlar (örn. 5 -> 15, 20 -> 50).");
 
         MaxStackSize = config.Bind(
             "General",
             "MaxStackSize",
             250,
             new ConfigDescription(
-                "Tek bir slotta izin verilen en yüksek stack limiti (kayıt/ağ güvenliği için short üst sınırı altındadır).",
+                "Tek bir slotta izin verilen en yüksek yığın limiti (kayıt/ağ güvenliği için short üst sınırı altındadır).",
                 new AcceptableValueRange<int>(20, 9999)));
 
         MinimumBoostedStackSize = config.Bind(
@@ -62,7 +62,7 @@ internal sealed class StackSizeConfig
             "MinimumBoostedStackSize",
             0,
             new ConfigDescription(
-                "İstiflenebilir eşyalar için isteğe bağlı taban limit (0 = kapalı; örn. 50 yapılırsa tüm stackable eşyalar en az 50 olur).",
+                "İstiflenebilir eşyalar için isteğe bağlı taban yığın limiti (0 = kapalı; örn. 50 yapılırsa tüm istiflenebilir eşyalar en az 50 olur).",
                 new AcceptableValueRange<int>(0, 999)));
 
         ExcludeMultiUseItems = config.Bind(
@@ -105,13 +105,13 @@ internal sealed class StackSizeConfig
             "Overrides",
             "ExcludedItems",
             string.Empty,
-            "Stack limiti değiştirilmeyecek ItemManager adları (virgülle ayrılmış).");
+            "Yığın limiti değiştirilmeyecek ItemManager adları (virgülle ayrılmış).");
 
         ItemOverrides = config.Bind(
             "Overrides",
             "ItemOverrides",
             string.Empty,
-            "Eşyaya özel doğrudan stack limitleri (EsyaAdi:Limit biçiminde virgülle ayrılmış, örn. Plank:100,Plastic:100).");
+            "Eşyaya özel doğrudan yığın limitleri (EsyaAdi:Limit biçiminde virgülle ayrılmış, örn. Plank:100,Plastic:100).");
 
         RefreshScalarCaches();
     }

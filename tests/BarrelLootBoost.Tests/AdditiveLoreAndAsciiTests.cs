@@ -129,7 +129,8 @@ public class AdditiveLoreAndAsciiTests
         Assert.Equal(3, cappedAtStage0.SubDegree);
         Assert.True(cappedAtStage0.IsWaitingForNextStage);
         Assert.Equal(100, cappedAtStage0.SalvageXp);
-        Assert.Contains("Smelter", cappedAtStage0.NextStageHowToUpgrade);
+        Assert.Contains("Eritme Fırını", cappedAtStage0.NextStageHowToUpgrade);
+        Assert.DoesNotContain("(Smelter)", cappedAtStage0.NextStageHowToUpgrade);
 
         DetailedMasteryInfo unlockedStage1 = ProgressionEvaluator.EvaluateMastery(
             ProgressionStage.Stage1_SmelterMetal,
@@ -293,7 +294,21 @@ public class AdditiveLoreAndAsciiTests
         Assert.False(emptyGuide.CanNavigateNextLore);
         Assert.DoesNotContain("|", emptyGuide.PersonalSummaryLine);
         Assert.DoesNotContain("|", emptyGuide.GlobalSummaryLine);
+        Assert.Contains(">Sal:</color>", emptyGuide.GlobalSummaryLine);
+        Assert.Contains(">Konvoy:</color>", emptyGuide.GlobalSummaryLine);
+        Assert.Contains(">Ustalık:</color>", emptyGuide.PersonalSummaryLine);
+        Assert.DoesNotContain("Ortak Sal:", emptyGuide.GlobalSummaryLine);
+        Assert.DoesNotContain("Kişisel Ustalık:", emptyGuide.PersonalSummaryLine);
         Assert.InRange(emptyGuide.XpFillRatio, 0.24f, 0.26f);
+
+        DetailedMasteryInfo waitingMastery = ProgressionEvaluator.EvaluateMastery(ProgressionStage.Stage0_EarlyRaft, salvageXp: 80);
+        BarrelGuideViewModel waitingGuide = BarrelUiFormatter.BuildGuideModel(
+            ProgressionStage.Stage0_EarlyRaft,
+            waitingMastery,
+            totalBarrels: 40,
+            sharedLoreMask: 0u,
+            requestedLoreChapterId: 0);
+        Assert.Equal("80 XP • Sonraki Evre Bekleniyor", waitingGuide.XpBarLabel);
 
         // Kayıt 1, 2 ve 3 açıkken sayfalama: 1 -> ileri açık / geri kapalı; 2 -> her ikisi açık; 3 -> geri açık / ileri kapalı
         uint mask123 = LoreCatalog.MarkUnlocked(LoreCatalog.MarkUnlocked(LoreCatalog.MarkUnlocked(0u, 1), 2), 3);
@@ -337,23 +352,53 @@ public class AdditiveLoreAndAsciiTests
     [Fact]
     public void LoreAndStageGuidance_UseAlignedTurkishLocalizationTerms()
     {
+        Assert.Equal("Evre 2: Seyir ve Bakır", ProgressionEvaluator.GetStageDisplayName(ProgressionStage.Stage2_NavigationCopper));
+
+        foreach (ProgressionStage stage in Enum.GetValues<ProgressionStage>())
+        {
+            foreach (ProgressionMode mode in Enum.GetValues<ProgressionMode>())
+            {
+                string guidance = ProgressionEvaluator.GetNextStageGuidance(stage, new ProgressionOptions(true, mode));
+                Assert.DoesNotContain("(Smelter)", guidance, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("(Receiver)", guidance, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("(Recycler)", guidance, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        foreach (LoreChapter ch in LoreCatalog.All)
+        {
+            Assert.DoesNotContain("(Smelter)", ch.NextHint, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("(Receiver)", ch.NextHint, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("(Recycler)", ch.NextHint, StringComparison.OrdinalIgnoreCase);
+        }
+
         LoreChapter? varunaChapter = LoreCatalog.GetById(12);
         Assert.NotNull(varunaChapter);
         Assert.Contains("Varuna Noktası", varunaChapter!.StoryText, StringComparison.Ordinal);
-        Assert.Contains("Elektrikli Eritme Fırını", varunaChapter.NextHint, StringComparison.Ordinal);
-        Assert.Contains("Pil Şarj Cihazı", varunaChapter.NextHint, StringComparison.Ordinal);
+        Assert.Contains("Elektrikli Fırın", varunaChapter.NextHint, StringComparison.Ordinal);
+        Assert.Contains("Şarj Cihazı", varunaChapter.NextHint, StringComparison.Ordinal);
 
         string hybridStage3 = ProgressionEvaluator.GetNextStageGuidance(
             ProgressionStage.Stage3_BiofuelIndustry,
             new ProgressionOptions(true, ProgressionMode.Hybrid));
-        Assert.Contains("Elektrikli Eritme Fırını", hybridStage3, StringComparison.Ordinal);
-        Assert.Contains("Pil Şarj Cihazı", hybridStage3, StringComparison.Ordinal);
+        Assert.Contains("Elektrikli Fırın", hybridStage3, StringComparison.Ordinal);
+        Assert.Contains("Şarj Cihazı", hybridStage3, StringComparison.Ordinal);
         Assert.Contains("Varuna Noktası", hybridStage3, StringComparison.Ordinal);
 
         string storyStage3 = ProgressionEvaluator.GetNextStageGuidance(
             ProgressionStage.Stage3_BiofuelIndustry,
             new ProgressionOptions(true, ProgressionMode.StoryOnly));
         Assert.Contains("Varuna Noktası", storyStage3, StringComparison.Ordinal);
+
+        var armoredAttack = new GlobalSyncPayload(GlobalSyncEventKind.RaftAttackAlert, isArmoredBlock: true, blockHealthPercent: 85, detailText: "2x Zirh");
+        Assert.Equal(
+            "<color=#E6A85C>[Sal Savunması]</color> Zırhlı temele saldırı! (2x Zırh • Can: %85)",
+            GlobalSyncProtocol.FormatGlobalChatAnnouncement(armoredAttack));
+
+        var unarmoredAttack = new GlobalSyncPayload(GlobalSyncEventKind.RaftAttackAlert, isArmoredBlock: false, blockHealthPercent: 60);
+        Assert.Equal(
+            "<color=#E07A68>[Sal Savunması]</color> Köpekbalığı sal temelini ısırıyor! (Can: %60)",
+            GlobalSyncProtocol.FormatGlobalChatAnnouncement(unarmoredAttack));
     }
 
     [Fact]

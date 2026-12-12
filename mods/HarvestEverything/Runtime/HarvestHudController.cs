@@ -673,6 +673,18 @@ internal sealed class HarvestHudController : MonoBehaviour
         TMP_FontAsset? sharedFallback = TryFindSharedTurkishTmpFallback();
         if (sharedFallback != null)
         {
+            if (sharedFallback.atlasPopulationMode == AtlasPopulationMode.Dynamic)
+            {
+                try
+                {
+                    sharedFallback.TryAddCharacters(TurkishWarmupChars, out _);
+                }
+                catch
+                {
+                    // Paylasilan SDF atlas on isitma atlandi
+                }
+            }
+
             return sharedFallback;
         }
 

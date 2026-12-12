@@ -301,5 +301,22 @@ public sealed class HarvestYieldAndSessionTests
         Assert.Same(first, second);
         Assert.Contains("Ahşap", first);
         Assert.Contains("3/5", first);
+
+        Assert.Equal("Çevre Hasadı: Açık", HarvestHudTextTable.ModeEnabledToast);
+        Assert.Equal("Çevre Hasadı: Kapalı", HarvestHudTextTable.ModeProtectedToast);
+
+        Assert.Equal("Nesne", HarvestHudTextTable.GetMaterialLabel(HarvestMaterialKind.None));
+        Assert.Equal("Ahşap", HarvestHudTextTable.GetMaterialLabel(HarvestMaterialKind.Wood));
+        Assert.Equal("Bitki", HarvestHudTextTable.GetMaterialLabel(HarvestMaterialKind.Foliage));
+        Assert.Equal("Kasa", HarvestHudTextTable.GetMaterialLabel(HarvestMaterialKind.Crate));
+        Assert.Equal("Kaya", HarvestHudTextTable.GetMaterialLabel(HarvestMaterialKind.Stone));
+        Assert.Equal("Hurda", HarvestHudTextTable.GetMaterialLabel(HarvestMaterialKind.Metal));
+        Assert.Equal("Plastik", HarvestHudTextTable.GetMaterialLabel(HarvestMaterialKind.Plastic));
+        Assert.Equal("Cam", HarvestHudTextTable.GetMaterialLabel(HarvestMaterialKind.Glass));
+
+        foreach (HarvestMaterialKind kind in Enum.GetValues<HarvestMaterialKind>())
+        {
+            Assert.DoesNotContain("/", HarvestHudTextTable.GetMaterialLabel(kind));
+        }
     }
 }

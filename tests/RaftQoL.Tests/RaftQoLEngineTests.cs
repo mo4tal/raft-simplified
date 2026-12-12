@@ -267,13 +267,16 @@ public class RaftQoLEngineTests
     [Fact]
     public void AsciiText_FormatForDisplay_PreservesTurkishUnicodeOrSanitizesWithZeroAllocAsciiFastPath()
     {
-        const string turkishMsg = "<color=#FF9E64>[Sal Savunma]</color> Köpekbalığı güçlendirilmiş zemine saldırıyor! (2x Zırh Aktif | İğne & Şişe)";
+        const string turkishMsg = "<color=#E6A85C>[Sal Savunması]</color> Zırhlı temele saldırı! (2x Zırh • Can: %85 | İğne & Şişe)";
         Assert.Same(turkishMsg, AsciiText.FormatForDisplay(turkishMsg, supportsTurkishUnicode: true));
 
         string fallback = AsciiText.FormatForDisplay(turkishMsg, supportsTurkishUnicode: false);
         Assert.Equal(
-            "<color=#FF9E64>[Sal Savunma]</color> Kopekbaligi guclendirilmis zemine saldiriyor! (2x Zirh Aktif | Igne & Sise)",
+            "<color=#E6A85C>[Sal Savunmasi]</color> Zirhli temele saldiri! (2x Zirh * Can: %85 | Igne & Sise)",
             fallback);
+
+        const string extendedSymbols = "→ • ✓ — – … “Test” ‘a’ âîû ÂÎÛ";
+        Assert.Equal("-> * OK - - ... \"Test\" 'a' aiu AIU", AsciiText.Sanitize(extendedSymbols));
 
         const string pureAscii = "Plank +50 | Plastic +25";
         Assert.Same(pureAscii, AsciiText.Sanitize(pureAscii));

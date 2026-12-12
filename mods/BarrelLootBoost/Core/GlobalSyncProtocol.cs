@@ -164,6 +164,16 @@ public static class GlobalSyncProtocol
         return true;
     }
 
+    public static string ResolveAttackArmorTag(string? rawDetailText)
+    {
+        if (string.IsNullOrWhiteSpace(rawDetailText))
+        {
+            return "2x Zırh";
+        }
+
+        return rawDetailText!.Trim().Replace("Zirh", "Zırh", StringComparison.Ordinal);
+    }
+
     public static string FormatGlobalChatAnnouncement(
         GlobalSyncPayload payload,
         string? senderName = null,
@@ -183,7 +193,7 @@ public static class GlobalSyncProtocol
             {
                 string stageName = ProgressionEvaluator.GetStageDisplayName(payload.Stage);
                 string reason = string.IsNullOrEmpty(payload.DetailText) ? string.Empty : $" ({payload.DetailText})";
-                formatted = $"<color=#6BE3FF>[Sal Seviyesi]</color> Ekip yeni aşamaya geçti -> <b>{stageName}</b>{reason}";
+                formatted = $"<color=#6BE3FF>[Sal]</color> Ekip yeni evreye geçti -> <b>{stageName}</b>{reason}";
                 break;
             }
 
@@ -193,12 +203,12 @@ public static class GlobalSyncProtocol
                 if (ch != null)
                 {
                     formatted =
-                        $"<color=#FFD27D>[Konvoy Kaydı #{ch.Id}/{LoreCatalog.TotalChapters}]</color> {who} mühürlü kayıt buldu: " +
+                        $"<color=#FFD27D>[Konvoy #{ch.Id}/{LoreCatalog.TotalChapters}]</color> {who} mühürlü kayıt buldu: " +
                         $"<b>{ch.Title}</b> — \"{ch.StoryText}\"";
                 }
                 else
                 {
-                    formatted = $"<color=#FFD27D>[Konvoy Kaydı #{payload.ChapterId}]</color> {who} yeni bir konvoy şişesi keşfetti!";
+                    formatted = $"<color=#FFD27D>[Konvoy #{payload.ChapterId}]</color> {who} yeni bir konvoy şişesi keşfetti!";
                 }
                 break;
             }
@@ -212,9 +222,11 @@ public static class GlobalSyncProtocol
 
             case GlobalSyncEventKind.RaftAttackAlert:
             {
+                string armorTag = ResolveAttackArmorTag(payload.DetailText);
+                int hpPct = payload.BlockHealthPercent;
                 formatted = payload.IsArmoredBlock
-                    ? $"<color=#FF9E64>[Sal Savunma]</color> Köpekbalığı güçlendirilmiş zemine saldırıyor! (2x Zırh Koruması • Can: %{payload.BlockHealthPercent})"
-                    : $"<color=#FF7A7A>[Sal Savunma]</color> Dikkat: Köpekbalığı sal temelini ısırıyor! (Can: %{payload.BlockHealthPercent})";
+                    ? $"<color=#E6A85C>[Sal Savunması]</color> Zırhlı temele saldırı! ({armorTag} • Can: %{hpPct})"
+                    : $"<color=#E07A68>[Sal Savunması]</color> Köpekbalığı sal temelini ısırıyor! (Can: %{hpPct})";
                 break;
             }
 

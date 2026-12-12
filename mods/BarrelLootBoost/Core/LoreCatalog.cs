@@ -204,7 +204,7 @@ public static class LoreCatalog
                 storyText:
                     "Ufukta eğri bir Radyo Kulesi belirdi ama çıplak ahşap salımız fırtınaya dayanamadı. " +
                     "Kuleye varacak olanlar önce kili ve metali ateşte eritmeyi öğrenmeli.",
-                nextHint: "Evre 1'i açmak için Eritme Fırını (Smelter) veya Metal Külçe araştır.",
+                nextHint: "Evre 1'i açmak için Eritme Fırını veya Metal Külçe araştır.",
                 relicRewards: new[]
                 {
                     new ItemGrant("Clay", 3),
@@ -258,7 +258,7 @@ public static class LoreCatalog
                 storyText:
                     "Radyo Kulesi'nin tepesinden parazitli bir acil çağrı yakaladık: Vasagatan adında terk edilmiş bir yat. " +
                     "Alıcı, anten ve bakır devre kurabilenler rotayı oraya çevirsin.",
-                nextHint: "Evre 2 için Alıcı (Receiver), Anten veya Bakır Külçe araştır ya da Vasagatan'a ulaş.",
+                nextHint: "Evre 2 için Alıcı, Anten veya Bakır Külçe araştır ya da Vasagatan'a ulaş.",
                 relicRewards: new[]
                 {
                     new ItemGrant("Glass", 3),
@@ -312,7 +312,7 @@ public static class LoreCatalog
                 storyText:
                     "Balboa röle istasyonları devreye girince konvoyun hayatta kalan kollarından haber aldık: " +
                     "Güneyde Karavan Kasabası ve okyanus ortasındaki kubbeli şehir Tangaroa varmış.",
-                nextHint: "Evre 3 için Biyoyakıt Arıtıcı, Bal Peteği araştır veya Karavan/Tangaroa'ya ulaş.",
+                nextHint: "Evre 3 için Biyoyakıt Arıtıcı, Bal Peteği araştır veya Karavan Kasabası / Tangaroa'ya ulaş.",
                 relicRewards: new[]
                 {
                     new ItemGrant("CopperIngot", 2),
@@ -366,7 +366,7 @@ public static class LoreCatalog
                 storyText:
                     "Tangaroa kulesi denize fırladığında son seyir defteri ortaya çıktı: " +
                     "Yarısı sulara gömülü dev vinç ikizleri Varuna Noktası'nda titanyum ve elektrik çağı başlıyor.",
-                nextHint: "Evre 4 için Elektrikli Eritme Fırını, Pil Şarj Cihazı, Titanyum araştır veya Varuna Noktası'na ulaş.",
+                nextHint: "Evre 4 için Elektrikli Fırın, Şarj Cihazı, Titanyum araştır veya Varuna Noktası'na ulaş.",
                 relicRewards: new[]
                 {
                     new ItemGrant("BioFuel", 3),

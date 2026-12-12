@@ -71,6 +71,16 @@ public static class AsciiText
                 case '–': sb.Append('-'); break;
                 case '•': sb.Append('*'); break;
                 case '…': sb.Append("..."); break;
+                case '“':
+                case '”':
+                case '«':
+                case '»': sb.Append('"'); break;
+                case '‘':
+                case '’': sb.Append('\''); break;
+                case '✓':
+                case '✔': sb.Append("OK"); break;
+                case '×': sb.Append('x'); break;
+                case '\u00A0': sb.Append(' '); break;
                 default:
                     if ((c >= 32 && c <= 126) || c == '\n' || c == '\r' || c == '\t')
                     {
