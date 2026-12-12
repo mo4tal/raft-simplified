@@ -38,14 +38,14 @@ Bu belge, **Raft Simplified** platformu üzerinde uygulanan mod koleksiyonunu ve
   - 15/15 radar ve konum etiketi `SeaChart v1.3.1` ile %100 eşitlendi (`Enkaz Sal`, `Sahipsiz Tekne`, `Balboa Adası`, `Karavan Kasabası`, `Varuna Noktası`, `Radar Sinyali`/`Radar Hedefi`); boş oyuncu yedeği `Oyuncu` olarak hizalandı.
 
 ### 7. Varsayılan Stratejik Minimap, Dinamik Yarı-3D Otopilot & Deniz Haritası — `SeaChart` (`v1.4.0`) _(Uygulandı)_
-- **Durum:** Uygulandı; `Semi3DDynamicDirector` dâhil C# xUnit ve Python sözleşme testleriyle doğrulandı ([mods/SeaChart](../mods/SeaChart/README.md)).
+- **Durum:** Uygulandı; `44` C# xUnit testi (`Semi3DDynamicDirector` dâhil) + Python sözleşme testleriyle doğrulandı ([mods/SeaChart](../mods/SeaChart/README.md)).
 - **Gerçekleştirilen Davranış (`v1.4.0`):**
   - Küçük HUD minimap varsayılan olarak **Stratejik (`MinimapDisplayMode.Strategic`)** kiple başlar (128 hücreli deliksiz 2.5D sal silüeti + 24 segmentli havuzlanmış seyir izi, `0` `Camera.Render()` yükü).
   - `[M]` tam ekran Deniz Haritası üst araç çubuğuna (`Minimap: Stratejik / Yarı-3D`) ve sağ yan panele senkron segmentli kip seçici eklendi; seçim anında `.cfg` dosyasına kaydedilir.
   - **`Semi3DDynamicDirector` Dinamik Yarı-3D Otopilotu:** Bakış yönü (yatay/dikey), gidiş/sürüklenme yönü, derinlik/rakım ve 6 bağlama (`RaftDeck`, `OpenSeaSailing`, `SurfaceSwim`, `UnderwaterDive`, `IslandExploration`, `HighAltitude`) göre ileri odak kaydırması, 1:1 piksel kilitli işaretçiler, perspektif FOV konisi, dönüş yatışı, sualtı yüzey opaklık sönümü + dinamik yakın kırpma kesiti, batimetrik/gece ortam ışığı tabanı ve keskin `320×320` RT sunar (`0 B/frame`).
 
 ### 8. Bildirim Birleştirici, 2x Zırh Savunması & Envanter Sırala — `RaftQoL` (`v1.3.4`) _(Uygulandı)_
-- **Durum:** Uygulandı; `SortButtonHierarchyPolicy` ve `InventoryHeaderLayoutMath` dâhil C# xUnit + Python sözleşme testleriyle doğrulandı ([mods/RaftQoL](../mods/RaftQoL/README.md)).
+- **Durum:** Uygulandı; `58` C# xUnit testi (`SortButtonHierarchyPolicy` ve `InventoryHeaderLayoutMath` dâhil) + Python sözleşme testleriyle doğrulandı ([mods/RaftQoL](../mods/RaftQoL/README.md)).
 - **Gerçekleştirilen Davranış (`v1.3.4`):**
   - `Storage_Small` prefab'ından klonlanan `Sort button` yapısındaki `highlight` alt nesnesinin `ButtonSound : IPointerDownHandler` + `targetGraphic.raycastTarget = true` nedeniyle tıklamaları yutması kök nedeninden giderildi: **`SortButtonHierarchyPolicy`** ile kök buton dışındaki tüm alt grafiklerin `raycastTarget = false` yapılması, alt `ButtonSound`/`EventTrigger`/`UiMagnet`/`Selectable` bileşenlerinin temizlenmesi ve sıralama sonrası bayat ipucu (`SetItemDescription(null)`) temizliği eklendi. `[RSG|1|ATTACK|...]` uyumu ve `+N` birleştirme korunur.
 
