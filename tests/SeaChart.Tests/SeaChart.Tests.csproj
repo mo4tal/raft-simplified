@@ -27,5 +27,6 @@
     <Compile Include="..\..\mods\SeaChart\Core\WorldKeyResolver.cs" Link="Core\WorldKeyResolver.cs" />
     <Compile Include="..\..\mods\SeaChart\Core\SeaChartTelemetryKinematics.cs" Link="Core\SeaChartTelemetryKinematics.cs" />
     <Compile Include="..\..\mods\SeaChart\Core\RaftElevationGridMath.cs" Link="Core\RaftElevationGridMath.cs" />
+    <Compile Include="..\..\mods\SeaChart\Core\Semi3DDynamicDirector.cs" Link="Core\Semi3DDynamicDirector.cs" />
   </ItemGroup>
 </Project>

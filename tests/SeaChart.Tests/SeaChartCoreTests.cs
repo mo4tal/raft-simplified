@@ -902,4 +902,315 @@ public sealed class SeaChartCoreTests
         Assert.True(a.IsRevealed(600.0, -400.0));
         Assert.Equal(1, a.TrailCount);
     }
+
+    [Fact]
+    public void MinimapDisplayMode_DefaultsToStrategic()
+    {
+        Assert.Equal(MinimapDisplayMode.Strategic, default(MinimapDisplayMode));
+        Assert.Equal(0, (int)MinimapDisplayMode.Strategic);
+        Assert.Equal(1, (int)MinimapDisplayMode.Semi3D);
+    }
+
+    [Fact]
+    public void Semi3DDynamicDirector_ClassifiesAllSixContextsAndComputesExpectedRangesAndPitches()
+    {
+        var director = new Semi3DDynamicDirector();
+
+        // 1) RaftDeck (sal üzerinde durgun)
+        Semi3DDirectorPose deck = director.Update(new Semi3DDirectorInput(
+            playerAbsX: 0, playerAbsZ: 0, playerWorldY: 1.0f, seaLevelY: 0f,
+            lookYawDeg: 0f, lookPitchDeg: 0f, rotateWithHeading: true,
+            isOnRaft: true, isInWater: false, isSubmerged: false, isSprinting: false, isMoving: false,
+            raftDistMeters: 2f, raftSpeedMps: 0.0f, hasRaftDrift: false, raftDriftHeadingDeg: 0f,
+            basePresetRangeMeters: 200f, configuredBasePitchDeg: 52f, unscaledTime: 1.0f));
+        Assert.Equal(Semi3DContextKind.RaftDeck, deck.Context);
+        Assert.InRange(deck.CameraPitchDeg, 47.5f, 48.5f);
+        Assert.InRange(deck.EffectiveOrthoHalfMeters, 107f, 109f); // 200 * 0.54 = 108
+        Assert.InRange(deck.WaterSurfaceOpacity, 0.79f, 0.81f);
+        Assert.Equal(1.0f, deck.DynamicNearClipMeters, 3);
+
+        // 2) OpenSeaSailing (sal üzerinde hızlı seyir -> eğim 39..45° arası düşer, menzil açılır)
+        director.Reset();
+        Semi3DDirectorPose sailing = director.Update(new Semi3DDirectorInput(
+            playerAbsX: 0, playerAbsZ: 0, playerWorldY: 1.0f, seaLevelY: 0f,
+            lookYawDeg: 90f, lookPitchDeg: 0f, rotateWithHeading: true,
+            isOnRaft: true, isInWater: false, isSubmerged: false, isSprinting: false, isMoving: false,
+            raftDistMeters: 1f, raftSpeedMps: 4.5f, hasRaftDrift: true, raftDriftHeadingDeg: 90f,
+            basePresetRangeMeters: 200f, configuredBasePitchDeg: 52f, unscaledTime: 1.0f));
+        Assert.Equal(Semi3DContextKind.OpenSeaSailing, sailing.Context);
+        Assert.InRange(sailing.CameraPitchDeg, 39.0f, 45.0f);
+        Assert.True(sailing.EffectiveOrthoHalfMeters > deck.EffectiveOrthoHalfMeters);
+
+        // 3) SurfaceSwim (su yüzeyinde yüzme)
+        director.Reset();
+        Semi3DDirectorPose swim = director.Update(new Semi3DDirectorInput(
+            playerAbsX: 0, playerAbsZ: 0, playerWorldY: -0.1f, seaLevelY: 0f,
+            lookYawDeg: 180f, lookPitchDeg: 0f, rotateWithHeading: true,
+            isOnRaft: false, isInWater: true, isSubmerged: false, isSprinting: false, isMoving: true,
+            raftDistMeters: 25f, raftSpeedMps: 0f, hasRaftDrift: false, raftDriftHeadingDeg: 0f,
+            basePresetRangeMeters: 200f, configuredBasePitchDeg: 52f, unscaledTime: 1.0f));
+        Assert.Equal(Semi3DContextKind.SurfaceSwim, swim.Context);
+        Assert.InRange(swim.CameraPitchDeg, 49.5f, 50.5f);
+        Assert.InRange(swim.EffectiveOrthoHalfMeters, 119f, 121f); // 200 * 0.60 = 120
+
+        // 4) UnderwaterDive (derin dalış -> dik eğim 56..65°, dar menzil 0.45x, su yüzeyi 0, nearClip aktif)
+        director.Reset();
+        Semi3DDirectorPose dive = director.Update(new Semi3DDirectorInput(
+            playerAbsX: 0, playerAbsZ: 0, playerWorldY: -12.0f, seaLevelY: 0f,
+            lookYawDeg: 45f, lookPitchDeg: 0f, rotateWithHeading: true,
+            isOnRaft: false, isInWater: true, isSubmerged: true, isSprinting: false, isMoving: true,
+            raftDistMeters: 40f, raftSpeedMps: 0f, hasRaftDrift: false, raftDriftHeadingDeg: 0f,
+            basePresetRangeMeters: 200f, configuredBasePitchDeg: 52f, unscaledTime: 1.0f));
+        Assert.Equal(Semi3DContextKind.UnderwaterDive, dive.Context);
+        Assert.InRange(dive.CameraPitchDeg, 56.0f, 65.0f);
+        Assert.InRange(dive.EffectiveOrthoHalfMeters, 89f, 91f); // 200 * 0.45 = 90
+        Assert.Equal(0f, dive.WaterSurfaceOpacity, 3);
+        Assert.True(dive.DynamicNearClipMeters > 1.0f);
+        Assert.True(dive.UnderwaterBlend01 >= 0.75f);
+        Assert.Equal(-12, dive.DepthOrAltitudeMetersRounded);
+
+        // 5) IslandExploration (adada saldan >=16m uzakta)
+        director.Reset();
+        Semi3DDirectorPose island = director.Update(new Semi3DDirectorInput(
+            playerAbsX: 0, playerAbsZ: 0, playerWorldY: 3.0f, seaLevelY: 0f,
+            lookYawDeg: 0f, lookPitchDeg: 0f, rotateWithHeading: true,
+            isOnRaft: false, isInWater: false, isSubmerged: false, isSprinting: false, isMoving: true,
+            raftDistMeters: 32f, raftSpeedMps: 0f, hasRaftDrift: false, raftDriftHeadingDeg: 0f,
+            basePresetRangeMeters: 200f, configuredBasePitchDeg: 52f, unscaledTime: 1.0f));
+        Assert.Equal(Semi3DContextKind.IslandExploration, island.Context);
+        Assert.InRange(island.CameraPitchDeg, 51.5f, 52.5f);
+        Assert.InRange(island.EffectiveOrthoHalfMeters, 135f, 137f); // 200 * 0.68 = 136
+
+        // 6) HighAltitude (yüksek tepe/kule >= 7.5m)
+        director.Reset();
+        Semi3DDirectorPose highAlt = director.Update(new Semi3DDirectorInput(
+            playerAbsX: 0, playerAbsZ: 0, playerWorldY: 18.4f, seaLevelY: 0f,
+            lookYawDeg: 270f, lookPitchDeg: 0f, rotateWithHeading: true,
+            isOnRaft: false, isInWater: false, isSubmerged: false, isSprinting: false, isMoving: false,
+            raftDistMeters: 50f, raftSpeedMps: 0f, hasRaftDrift: false, raftDriftHeadingDeg: 0f,
+            basePresetRangeMeters: 200f, configuredBasePitchDeg: 52f, unscaledTime: 1.0f));
+        Assert.Equal(Semi3DContextKind.HighAltitude, highAlt.Context);
+        Assert.InRange(highAlt.CameraPitchDeg, 55.5f, 56.5f);
+        Assert.InRange(highAlt.EffectiveOrthoHalfMeters, 163f, 165f); // 200 * 0.82 = 164
+        Assert.True(highAlt.AltitudeBlend01 > 0.5f);
+        Assert.Equal(18, highAlt.DepthOrAltitudeMetersRounded);
+    }
+
+    [Fact]
+    public void Semi3DDynamicDirector_UnderwaterSurfaceCutawayNearClipClearanceAndBathymetricBlend()
+    {
+        var director = new Semi3DDynamicDirector();
+
+        // Su üstü (-0.1m): su opaklığı 0.80, nearClip 1.0, underwaterBlend 0
+        Semi3DDirectorPose above = director.Update(new Semi3DDirectorInput(
+            0, 0, -0.1f, 0f, 0f, 0f, true, false, true, false, false, false,
+            10f, 0f, false, 0f, 90f, 52f, 1.0f));
+        Assert.Equal(0.80f, above.WaterSurfaceOpacity, 3);
+        Assert.Equal(1.0f, above.DynamicNearClipMeters, 3);
+        Assert.Equal(0f, above.UnderwaterBlend01, 3);
+
+        // Yarı dalış (-1.25m, tam batmamış): su yüzeyi 0.80 ile 0.0 arasında pürüzsüz erimeli, nearClip hâlâ 1.0 (> -2.0m)
+        director.Reset();
+        Semi3DDirectorPose midFade = director.Update(new Semi3DDirectorInput(
+            0, 0, -1.25f, 0f, 0f, 0f, true, false, true, false, false, false,
+            10f, 0f, false, 0f, 90f, 52f, 1.0f));
+        Assert.InRange(midFade.WaterSurfaceOpacity, 0.30f, 0.50f);
+        Assert.Equal(1.0f, midFade.DynamicNearClipMeters, 3);
+
+        // Derin dalış (-15.0m): su yüzeyi tamamen 0, nearClip yükselir ama oyuncunun üstünde >= 5.5m boşluk bırakır
+        director.Reset();
+        Semi3DDirectorPose deep = director.Update(new Semi3DDirectorInput(
+            0, 0, -15.0f, 0f, 0f, 0f, true, false, true, true, false, true,
+            30f, 0f, false, 0f, 90f, 52f, 1.0f));
+        Assert.Equal(0f, deep.WaterSurfaceOpacity, 3);
+        Assert.InRange(deep.DynamicNearClipMeters, 50f, 214f);
+        float sinPitch = MathF.Sin(deep.CameraPitchDeg * (MathF.PI / 180f));
+        float verticalClearanceAbovePlayer = (220f - deep.DynamicNearClipMeters) * sinPitch;
+        Assert.True(verticalClearanceAbovePlayer >= 5.5f,
+            $"Su altı nearClip oyuncu üstünde >= 5.5m boşluk bırakmalı (hesaplanan={verticalClearanceAbovePlayer:0.00}m)");
+        Assert.InRange(deep.UnderwaterBlend01, 0.9f, 1.0f);
+    }
+
+    [Fact]
+    public void Semi3DDynamicDirector_EmaSmoothingIsFramerateIndependentAndBanksSafelyOnTurn()
+    {
+        // 60 FPS vs 20 FPS aynı 0.6s geçiş süresinde neredeyse özdeş eğim/menzil üretmeli
+        var dir60 = new Semi3DDynamicDirector();
+        var dir20 = new Semi3DDynamicDirector();
+
+        Semi3DDirectorInput StartInput(float t) => new(
+            0, 0, 1.0f, 0f, 0f, 0f, true, true, false, false, false, false,
+            0f, 0f, false, 0f, 200f, 52f, t);
+
+        Semi3DDirectorInput SailInput(float t) => new(
+            0, t * 4.0, 1.0f, 0f, 40f, -15f, true, true, false, false, false, false,
+            0f, 4.0f, true, 40f, 200f, 52f, t);
+
+        dir60.Update(StartInput(0f));
+        dir20.Update(StartInput(0f));
+
+        Semi3DDirectorPose pose60 = default;
+        for (int i = 1; i <= 36; i++)
+        {
+            pose60 = dir60.Update(SailInput(i / 60f));
+        }
+
+        Semi3DDirectorPose pose20 = default;
+        for (int i = 1; i <= 12; i++)
+        {
+            pose20 = dir20.Update(SailInput(i / 20f));
+        }
+
+        Assert.InRange(MathF.Abs(pose60.CameraPitchDeg - pose20.CameraPitchDeg), 0f, 0.35f);
+        Assert.InRange(MathF.Abs(pose60.EffectiveOrthoHalfMeters - pose20.EffectiveOrthoHalfMeters), 0f, 1.2f);
+        Assert.InRange(pose60.HorizonBankDeg, -4.5f, 4.5f);
+        Assert.InRange(pose60.FovConePerspectiveScaleY, 0.58f, 1.0f);
+
+        // Hızlı sağa dönüşte horizon bank sıfır dışı ve [-4.5, +4.5] aralığında olmalı
+        var turnDir = new Semi3DDynamicDirector();
+        turnDir.Update(StartInput(0f));
+        float maxAbsBank = 0f;
+        for (int i = 1; i <= 15; i++)
+        {
+            float t = i * 0.03f;
+            float yaw = i * 12f; // 400°/s dönüş
+            Semi3DDirectorPose p = turnDir.Update(new Semi3DDirectorInput(
+                0, 0, 1.0f, 0f, yaw, 0f, true, true, false, false, false, false,
+                0f, 0f, false, 0f, 200f, 52f, t));
+            Assert.InRange(p.HorizonBankDeg, -4.5f, 4.5f);
+            maxAbsBank = MathF.Max(maxAbsBank, MathF.Abs(p.HorizonBankDeg));
+        }
+
+        Assert.True(maxAbsBank > 0.5f, "Hızlı dönüşte ufuk yatışı tepki vermeli");
+    }
+
+    [Fact]
+    public void Semi3DDynamicDirector_CourseLeadForwardLookAheadAndOneToOneMarkerAlignment()
+    {
+        var director = new Semi3DDynamicDirector();
+
+        // Kuzey-yukarı (RotateWithHeading=false) iken kamera yaw kesin 0° kalmalı
+        Semi3DDirectorPose northUp = director.Update(new Semi3DDirectorInput(
+            0, 0, 1.0f, 0f, 135f, 0f, rotateWithHeading: false,
+            isOnRaft: true, isInWater: false, isSubmerged: false, isSprinting: false, isMoving: false,
+            raftDistMeters: 0f, raftSpeedMps: 3.5f, hasRaftDrift: true, raftDriftHeadingDeg: 90f,
+            basePresetRangeMeters: 200f, configuredBasePitchDeg: 52f, unscaledTime: 1.0f));
+        Assert.Equal(0f, northUp.CameraYawDeg, 3);
+        Assert.Equal(0f, northUp.HorizonBankDeg, 3);
+
+        // RotateWithHeading=true: oyuncu 0° (Kuzey) bakarken sal 60° (KD) yönüne 4.0 m/s sürükleniyor -> pozitif ama <=18° ön-takip
+        director.Reset();
+        Semi3DDirectorPose leading = director.Update(new Semi3DDirectorInput(
+            0, 0, 1.0f, 0f, 0f, 0f, rotateWithHeading: true,
+            isOnRaft: true, isInWater: false, isSubmerged: false, isSprinting: false, isMoving: false,
+            raftDistMeters: 0f, raftSpeedMps: 4.0f, hasRaftDrift: true, raftDriftHeadingDeg: 60f,
+            basePresetRangeMeters: 200f, configuredBasePitchDeg: 52f, unscaledTime: 1.0f));
+        Assert.InRange(leading.CameraYawDeg, 1.0f, 18.0f);
+
+        // Dikey bakış açısı modülasyonu: aşağı (+60°) bakış pitch'i artırır, yukarı (-60°) bakış azaltır
+        director.Reset();
+        Semi3DDirectorPose lookDown = director.Update(new Semi3DDirectorInput(
+            0, 0, 1.0f, 0f, 0f, +60f, true, true, false, false, false, false,
+            0f, 0f, false, 0f, 200f, 52f, 1.0f));
+        director.Reset();
+        Semi3DDirectorPose lookUp = director.Update(new Semi3DDirectorInput(
+            0, 0, 1.0f, 0f, 0f, -60f, true, true, false, false, false, false,
+            0f, 0f, false, 0f, 200f, 52f, 1.0f));
+        Assert.True(lookDown.CameraPitchDeg > lookUp.CameraPitchDeg + 6f);
+
+        // İleri bakış odak kaydırması + 1:1 piksel kilitli işaretçi hizalama doğrulaması:
+        // Odak ileri kaydığında, oyuncu ekran pozisyonu aşağı (-Y) kayar ama (hedef - oyuncu) göreceli ekran vektörü birebir korunur!
+        director.Reset();
+        Semi3DDirectorPose aheadPose = director.Update(new Semi3DDirectorInput(
+            playerAbsX: 100, playerAbsZ: 200, playerWorldY: 1.0f, seaLevelY: 0f,
+            lookYawDeg: 0f, lookPitchDeg: 0f, rotateWithHeading: true,
+            isOnRaft: true, isInWater: false, isSubmerged: false, isSprinting: false, isMoving: false,
+            raftDistMeters: 0f, raftSpeedMps: 4.5f, hasRaftDrift: true, raftDriftHeadingDeg: 0f,
+            basePresetRangeMeters: 200f, configuredBasePitchDeg: 52f, unscaledTime: 1.0f));
+        Assert.True(aheadPose.FocusOffsetWorldZ > 25f, "Seyir halinde odak öne (+Z) kaymalı");
+
+        float focusX = 100f + aheadPose.FocusOffsetWorldX;
+        float focusY = 1.0f + aheadPose.FocusOffsetWorldY;
+        float focusZ = 200f + aheadPose.FocusOffsetWorldZ;
+
+        // Oyuncu ve +40m ilerideki bir ada hedefi aynı odak referansıyla projekte edildiğinde
+        IsometricProjectionMath.WorldDeltaToScreenOffset(
+            100f - focusX, 1.0f - focusY, 200f - focusZ,
+            aheadPose.CameraYawDeg, aheadPose.CameraPitchDeg, aheadPose.EffectiveOrthoHalfMeters, 90f,
+            out float pSx, out float pSy);
+        IsometricProjectionMath.WorldDeltaToScreenOffset(
+            125f - focusX, 1.0f - focusY, 240f - focusZ,
+            aheadPose.CameraYawDeg, aheadPose.CameraPitchDeg, aheadPose.EffectiveOrthoHalfMeters, 90f,
+            out float tSx, out float tSy);
+        IsometricProjectionMath.WorldDeltaToScreenOffset(
+            25f, 0f, 40f,
+            aheadPose.CameraYawDeg, aheadPose.CameraPitchDeg, aheadPose.EffectiveOrthoHalfMeters, 90f,
+            out float relSx, out float relSy);
+
+        Assert.True(pSy < -10f, "İleri odak kaymasında oyuncu kadranın alt yarısında konumlanıp önümüzü açmalı");
+        Assert.Equal(relSx, tSx - pSx, 3);
+        Assert.Equal(relSy, tSy - pSy, 3);
+    }
+
+    [Fact]
+    public void Semi3DDynamicDirector_SurvivesNaNInfinityNegativeDtAndWorldShiftSpikes()
+    {
+        var director = new Semi3DDynamicDirector();
+
+        Semi3DDirectorPose nanPose = director.Update(new Semi3DDirectorInput(
+            playerAbsX: double.NaN, playerAbsZ: double.PositiveInfinity,
+            playerWorldY: float.NaN, seaLevelY: float.NegativeInfinity,
+            lookYawDeg: float.NaN, lookPitchDeg: float.PositiveInfinity,
+            rotateWithHeading: true, isOnRaft: true, isInWater: false, isSubmerged: false,
+            isSprinting: true, isMoving: true,
+            raftDistMeters: float.NaN, raftSpeedMps: float.PositiveInfinity,
+            hasRaftDrift: true, raftDriftHeadingDeg: float.NaN,
+            basePresetRangeMeters: float.NaN, configuredBasePitchDeg: float.NaN,
+            unscaledTime: float.NaN));
+
+        AssertPoseFinite(in nanPose);
+
+        // Normal hareket ardından WorldShift sıçraması (+5000m tek karede) ve zaman geri sarması
+        Semi3DDirectorPose p1 = director.Update(new Semi3DDirectorInput(
+            10, 20, 1f, 0f, 30f, 5f, true, true, false, false, false, true,
+            1f, 2f, true, 30f, 200f, 52f, 10.0f));
+        AssertPoseFinite(in p1);
+
+        Semi3DDirectorPose spike = director.Update(new Semi3DDirectorInput(
+            5010, -4980, 1f, 0f, 30f, 5f, true, true, false, false, false, true,
+            1f, 2f, true, 30f, 200f, 52f, 10.016f));
+        AssertPoseFinite(in spike);
+        Assert.True(MathF.Abs(spike.FocusOffsetWorldX) < 150f);
+        Assert.True(MathF.Abs(spike.FocusOffsetWorldZ) < 150f);
+
+        Semi3DDirectorPose timeRewind = director.Update(new Semi3DDirectorInput(
+            5010, -4980, 1f, 0f, 120f, 0f, true, true, false, false, false, false,
+            1f, 0f, false, 0f, 200f, 52f, 5.0f));
+        AssertPoseFinite(in timeRewind);
+    }
+
+    private static void AssertPoseFinite(in Semi3DDirectorPose pose)
+    {
+        Assert.False(float.IsNaN(pose.CameraYawDeg) || float.IsInfinity(pose.CameraYawDeg));
+        Assert.False(float.IsNaN(pose.CameraPitchDeg) || float.IsInfinity(pose.CameraPitchDeg));
+        Assert.False(float.IsNaN(pose.EffectiveOrthoHalfMeters) || float.IsInfinity(pose.EffectiveOrthoHalfMeters));
+        Assert.False(float.IsNaN(pose.FocusOffsetWorldX) || float.IsInfinity(pose.FocusOffsetWorldX));
+        Assert.False(float.IsNaN(pose.FocusOffsetWorldY) || float.IsInfinity(pose.FocusOffsetWorldY));
+        Assert.False(float.IsNaN(pose.FocusOffsetWorldZ) || float.IsInfinity(pose.FocusOffsetWorldZ));
+        Assert.False(float.IsNaN(pose.HorizonBankDeg) || float.IsInfinity(pose.HorizonBankDeg));
+        Assert.False(float.IsNaN(pose.FovConePerspectiveScaleY) || float.IsInfinity(pose.FovConePerspectiveScaleY));
+        Assert.False(float.IsNaN(pose.WaterSurfaceOpacity) || float.IsInfinity(pose.WaterSurfaceOpacity));
+        Assert.False(float.IsNaN(pose.DynamicNearClipMeters) || float.IsInfinity(pose.DynamicNearClipMeters));
+        Assert.False(float.IsNaN(pose.UnderwaterBlend01) || float.IsInfinity(pose.UnderwaterBlend01));
+        Assert.False(float.IsNaN(pose.AltitudeBlend01) || float.IsInfinity(pose.AltitudeBlend01));
+
+        Assert.InRange(pose.CameraPitchDeg, IsometricProjectionMath.MinPitchDegrees, IsometricProjectionMath.MaxPitchDegrees);
+        Assert.InRange(pose.EffectiveOrthoHalfMeters, 28f, 420f);
+        Assert.InRange(pose.HorizonBankDeg, -4.5f, 4.5f);
+        Assert.InRange(pose.FovConePerspectiveScaleY, 0.58f, 1.0f);
+        Assert.InRange(pose.WaterSurfaceOpacity, 0f, 0.80f);
+        Assert.InRange(pose.DynamicNearClipMeters, 1.0f, 520.0f);
+        Assert.InRange(pose.UnderwaterBlend01, 0f, 1f);
+        Assert.InRange(pose.AltitudeBlend01, 0f, 1f);
+    }
 }
