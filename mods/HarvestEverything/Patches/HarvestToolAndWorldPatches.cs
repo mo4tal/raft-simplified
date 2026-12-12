@@ -1,0 +1,461 @@
+using System;
+using HarmonyLib;
+using RaftSimplified.HarvestEverything.Core;
+using RaftSimplified.HarvestEverything.Runtime;
+using Steamworks;
+using UltimateWater;
+using UnityEngine;
+
+namespace RaftSimplified.HarvestEverything.Patches;
+
+[HarmonyPatch]
+internal static class HarvestToolAndWorldPatches
+{
+    private const byte AxeStateSkip = 0;
+    private const byte AxeStateOutsideMask = 1;
+    private const byte AxeStateInsideMask = 2;
+
+    private static readonly AccessTools.FieldRef<Axe, Network_Player> AxePlayerNetworkRef =
+        AccessTools.FieldRefAccess<Axe, Network_Player>("playerNetwork");
+
+    private static readonly AccessTools.FieldRef<Axe, Block> AxeAimedBlockRef =
+        AccessTools.FieldRefAccess<Axe, Block>("aimedAtBlock");
+
+    private static readonly AccessTools.FieldRef<UsableTool, Network_Player> UsableToolPlayerRef =
+        AccessTools.FieldRefAccess<UsableTool, Network_Player>("playerNetwork");
+
+    private static readonly AccessTools.FieldRef<MeleeWeapon, float> MeleeAttackRangeRef =
+        AccessTools.FieldRefAccess<MeleeWeapon, float>("attackRange");
+
+    private static readonly AccessTools.FieldRef<Shovel, PickupItem> ShovelCurrentTargetRef =
+        AccessTools.FieldRefAccess<Shovel, PickupItem>("currentTarget");
+
+    private static readonly AccessTools.FieldRef<Shovel, TreasurePointManager> ShovelTreasureMgrRef =
+        AccessTools.FieldRefAccess<Shovel, TreasurePointManager>("treasurePointManager");
+
+    private static readonly AccessTools.FieldRef<UseableItem, bool> UseableIsChannelingRef =
+        AccessTools.FieldRefAccess<UseableItem, bool>("isChanellingItem");
+
+    private static readonly AccessTools.FieldRef<Hook, Network_Player> HookPlayerRef =
+        AccessTools.FieldRefAccess<Hook, Network_Player>("playerNetwork");
+
+    private static readonly AccessTools.FieldRef<Hook, PersonController> HookPersonControllerRef =
+        AccessTools.FieldRefAccess<Hook, PersonController>("personController");
+
+    private const float HookScrapeIntervalSeconds = 0.55f;
+    private static float _hookScrapeTimer;
+    private static int _hookScrapeTargetId;
+
+    // =========================================================================
+    // 1. BALTA (Axe_Stone, Axe, Axe_Titanium) -> Axe.OnAxeHit()
+    // =========================================================================
+
+    [HarmonyPatch(typeof(Axe), nameof(Axe.OnAxeHit), new Type[0])]
+    [HarmonyPrefix]
+    private static void AxeOnAxeHitPrefix(Axe __instance, out byte __state)
+    {
+        __state = AxeStateSkip;
+        if (__instance == null || !__instance.gameObject.activeInHierarchy || !HarvestRuntimeController.CanHarvestRightNow())
+        {
+            return;
+        }
+
+        Network_Player? player = AxePlayerNetworkRef(__instance);
+        if (player == null)
+        {
+            player = __instance.GetComponentInParent<Network_Player>();
+        }
+
+        if (player == null || !player.IsLocalPlayer || AxeAimedBlockRef(__instance) != null)
+        {
+            return;
+        }
+
+        if (Helper.HitAtCursor(out RaycastHit vanillaHit, 5f, __instance.hitmask))
+        {
+            if (vanillaHit.transform != null && vanillaHit.transform.CompareTag("Tree"))
+            {
+                HarvestableTree? vanillaTree = vanillaHit.transform.GetComponentInParent<HarvestableTree>();
+                if (vanillaTree != null && !vanillaTree.Depleted)
+                {
+                    // Vanilla kesilebilir ağaç: oyunun kendi sistemine bırak
+                    return;
+                }
+            }
+
+            __state = AxeStateInsideMask;
+            return;
+        }
+
+        __state = AxeStateOutsideMask;
+    }
+
+    [HarmonyPatch(typeof(Axe), nameof(Axe.OnAxeHit), new Type[0])]
+    [HarmonyPostfix]
+    private static void AxeOnAxeHitPostfix(Axe __instance, byte __state)
+    {
+        if (__state == AxeStateSkip || __instance == null)
+        {
+            return;
+        }
+
+        try
+        {
+            Network_Player? player = AxePlayerNetworkRef(__instance) ?? __instance.GetComponentInParent<Network_Player>();
+            if (player == null || !player.IsLocalPlayer)
+            {
+                return;
+            }
+
+            float range = Mathf.Clamp(Plugin.Settings.HarvestRange.Value, 2f, 8f);
+            bool foundHit = Helper.HitAtCursor(out RaycastHit hit, range, __instance.hitmask, QueryTriggerInteraction.Ignore);
+            bool usedAxeMask = foundHit && __state == AxeStateInsideMask;
+
+            if (!foundHit)
+            {
+                foundHit = Helper.HitAtCursor(out hit, range, HarvestRuntimeController.GetHarvestRaycastMask(), QueryTriggerInteraction.Ignore);
+            }
+
+            if (!foundHit || hit.collider == null)
+            {
+                return;
+            }
+
+            HarvestRuntimeController.TryProcessToolHit(
+                player,
+                HarvestToolKind.Axe,
+                hit,
+                vanillaAlreadyConsumedDurability: usedAxeMask,
+                axeInstance: __instance);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogError($"Balta çevre hasadı işlenirken hata: {ex}");
+        }
+    }
+
+    // =========================================================================
+    // 2. PALA (Machete) -> Machete.OnMeleeHit()
+    // =========================================================================
+
+    [HarmonyPatch(typeof(Machete), nameof(Machete.OnMeleeHit), new Type[0])]
+    [HarmonyPrefix]
+    private static void MacheteOnMeleeHitPrefix(Machete __instance, out bool __state)
+    {
+        __state = false; // __state == true ise çevre hasadı denenecek
+        if (__instance == null || !__instance.gameObject.activeInHierarchy || !HarvestRuntimeController.CanHarvestRightNow())
+        {
+            return;
+        }
+
+        Network_Player? player = UsableToolPlayerRef(__instance);
+        if (player == null || !player.IsLocalPlayer)
+        {
+            return;
+        }
+
+        float vanillaAttackRange = Mathf.Max(3f, MeleeAttackRangeRef(__instance));
+        if (Helper.HitAtCursor(out RaycastHit combatHit, vanillaAttackRange, __instance.attackMask) &&
+            combatHit.collider != null)
+        {
+            // Canlı yaratık veya Balboa/Tangaroa hikaye sarmaşığı ("MacheteInteract") varsa müdahale etme
+            if (combatHit.collider.transform.GetComponentInParent<Network_Entity_Redirect>() != null ||
+                combatHit.transform.CompareTag("MacheteInteract"))
+            {
+                return;
+            }
+        }
+
+        __state = true;
+    }
+
+    [HarmonyPatch(typeof(Machete), nameof(Machete.OnMeleeHit), new Type[0])]
+    [HarmonyPostfix]
+    private static void MacheteOnMeleeHitPostfix(Machete __instance, bool __state)
+    {
+        if (!__state || __instance == null)
+        {
+            return;
+        }
+
+        try
+        {
+            Network_Player? player = UsableToolPlayerRef(__instance);
+            if (player == null || !player.IsLocalPlayer)
+            {
+                return;
+            }
+
+            float range = Mathf.Clamp(Plugin.Settings.HarvestRange.Value, 2f, 8f);
+            if (Helper.HitAtCursor(out RaycastHit hit, range, HarvestRuntimeController.GetHarvestRaycastMask(), QueryTriggerInteraction.Ignore) &&
+                hit.collider != null)
+            {
+                HarvestRuntimeController.TryProcessToolHit(
+                    player,
+                    HarvestToolKind.Machete,
+                    hit,
+                    vanillaAlreadyConsumedDurability: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogError($"Pala çevre hasadı işlenirken hata: {ex}");
+        }
+    }
+
+    // =========================================================================
+    // 3. KÜREK (Shovel) -> Shovel.DigDown()
+    // =========================================================================
+
+    [HarmonyPatch(typeof(Shovel), nameof(Shovel.DigDown), new Type[0])]
+    [HarmonyPrefix]
+    private static void ShovelDigDownPrefix(Shovel __instance, out bool __state)
+    {
+        __state = false;
+        if (__instance == null || !__instance.gameObject.activeInHierarchy || !HarvestRuntimeController.CanHarvestRightNow())
+        {
+            return;
+        }
+
+        Network_Player? player = UsableToolPlayerRef(__instance);
+        if (player == null || !player.IsLocalPlayer)
+        {
+            return;
+        }
+
+        // Vanilla toprak yığını veya gömülü hazine noktası kazılıyorsa müdahale etme
+        if (ShovelCurrentTargetRef(__instance) != null && UseableIsChannelingRef(__instance))
+        {
+            return;
+        }
+
+        TreasurePointManager? treasureMgr = ShovelTreasureMgrRef(__instance) ?? ComponentManager<TreasurePointManager>.Value;
+        if (treasureMgr != null)
+        {
+            TreasurePoint? closest = treasureMgr.GetClosestTreasurePointTo(
+                player.FeetPosition,
+                5f,
+                includeUnBuried: false,
+                includeUnrevealed: false,
+                out float dist);
+
+            if (closest != null && dist < 3f)
+            {
+                return;
+            }
+        }
+
+        __state = true;
+    }
+
+    [HarmonyPatch(typeof(Shovel), nameof(Shovel.DigDown), new Type[0])]
+    [HarmonyPostfix]
+    private static void ShovelDigDownPostfix(Shovel __instance, bool __state)
+    {
+        if (!__state || __instance == null)
+        {
+            return;
+        }
+
+        try
+        {
+            Network_Player? player = UsableToolPlayerRef(__instance);
+            if (player == null || !player.IsLocalPlayer)
+            {
+                return;
+            }
+
+            float range = Mathf.Clamp(Plugin.Settings.HarvestRange.Value, 2f, 8f);
+            if (Helper.HitAtCursor(out RaycastHit hit, range, HarvestRuntimeController.GetHarvestRaycastMask(), QueryTriggerInteraction.Ignore) &&
+                hit.collider != null)
+            {
+                HarvestRuntimeController.TryProcessToolHit(
+                    player,
+                    HarvestToolKind.Shovel,
+                    hit,
+                    vanillaAlreadyConsumedDurability: false,
+                    shovelInstance: __instance);
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogError($"Kürek çevre hasadı işlenirken hata: {ex}");
+        }
+    }
+
+    // =========================================================================
+    // 4. KANCA (Hook_Plastic, Hook_Scrap, Hook_Titanium) -> Hook.HandleGathering(PickupItem)
+    // =========================================================================
+
+    [HarmonyPatch(typeof(Hook), "HandleGathering", new[] { typeof(PickupItem) })]
+    [HarmonyPostfix]
+    private static void HookHandleGatheringPostfix(Hook __instance, PickupItem item)
+    {
+        if (__instance == null || item != null)
+        {
+            ResetHookScrapeProgress();
+            return;
+        }
+
+        try
+        {
+            if (!HarvestRuntimeController.CanHarvestRightNow())
+            {
+                ResetHookScrapeProgress();
+                return;
+            }
+
+            Network_Player? player = HookPlayerRef(__instance);
+            PersonController? pc = HookPersonControllerRef(__instance);
+            if (player == null || !player.IsLocalPlayer || pc == null || __instance.throwable == null)
+            {
+                ResetHookScrapeProgress();
+                return;
+            }
+
+            bool underwater = pc.SubmersionState != SubmersionState.None || pc.controllerType == ControllerType.Water;
+            CustomInputConfig? inputCfg = SimpleMonoBehaviourSingleton<CustomInputConfig>.Instance;
+            if (!underwater || inputCfg == null || !inputCfg.IsPressed(__instance.throwable.ThrowableAction, "LMB"))
+            {
+                ResetHookScrapeProgress();
+                return;
+            }
+
+            float range = Mathf.Clamp(Plugin.Settings.HarvestRange.Value, 2f, 8f);
+            if (!Helper.HitAtCursor(out RaycastHit hit, range, HarvestRuntimeController.GetHarvestRaycastMask(), QueryTriggerInteraction.Ignore) ||
+                hit.collider == null ||
+                !HarvestRuntimeController.TryInspectCollider(
+                    hit.collider,
+                    HarvestToolKind.Hook,
+                    out Transform? propRoot,
+                    out _,
+                    out _,
+                    out _) ||
+                propRoot == null)
+            {
+                ResetHookScrapeProgress();
+                return;
+            }
+
+            int targetId = propRoot.GetInstanceID();
+            if (targetId != _hookScrapeTargetId)
+            {
+                _hookScrapeTargetId = targetId;
+                _hookScrapeTimer = 0f;
+            }
+
+            _hookScrapeTimer += Time.deltaTime;
+            CanvasHelper? canvas = ComponentManager<CanvasHelper>.Value;
+            if (_hookScrapeTimer >= HookScrapeIntervalSeconds)
+            {
+                _hookScrapeTimer = 0f;
+                if (canvas != null)
+                {
+                    canvas.SetLoadCircle(state: false);
+                }
+
+                HarvestRuntimeController.TryProcessToolHit(
+                    player,
+                    HarvestToolKind.Hook,
+                    hit,
+                    vanillaAlreadyConsumedDurability: false);
+            }
+            else if (canvas != null)
+            {
+                canvas.SetLoadCircle(Mathf.Clamp01(_hookScrapeTimer / HookScrapeIntervalSeconds));
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogError($"Kanca su altı çevre hasadı işlenirken hata: {ex}");
+        }
+    }
+
+    private static void ResetHookScrapeProgress()
+    {
+        if (_hookScrapeTimer > 0f)
+        {
+            CanvasHelper? canvas = ComponentManager<CanvasHelper>.Value;
+            if (canvas != null)
+            {
+                canvas.SetLoadCircle(state: false);
+            }
+        }
+
+        _hookScrapeTimer = 0f;
+        _hookScrapeTargetId = 0;
+    }
+
+    // =========================================================================
+    // 5. ADA (LANDMARK) VE DÜNYA YAŞAM DÖNGÜSÜ YAMALARI
+    // =========================================================================
+
+    [HarmonyPatch(typeof(Landmark), nameof(Landmark.ResetPickups), new Type[0])]
+    [HarmonyPostfix]
+    private static void LandmarkResetPickupsPostfix(Landmark __instance)
+    {
+        HarvestRuntimeController.OnLandmarkReset(__instance);
+    }
+
+    [HarmonyPatch(typeof(Landmark), nameof(Landmark.OnRemove), new Type[0])]
+    [HarmonyPostfix]
+    private static void LandmarkOnRemovePostfix(Landmark __instance)
+    {
+        HarvestRuntimeController.OnLandmarkRemoved(__instance);
+    }
+
+    [HarmonyPatch(typeof(Helper), nameof(Helper.OnLeaveGame), new Type[0])]
+    [HarmonyPostfix]
+    private static void HelperOnLeaveGamePostfix()
+    {
+        ResetHookScrapeProgress();
+        HarvestRuntimeController.ResetWorldSession();
+    }
+
+    // =========================================================================
+    // 6. CO-OP ÇOK OYUNCULU KIRILMA EŞLEME (SIFIR CHAT SIZINTISI & SIFIR .RGD ETKİSİ)
+    // =========================================================================
+
+    [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.HandleChatMessageInput), new[] { typeof(string), typeof(Network_UserId) })]
+    [HarmonyPrefix]
+    private static bool ChatManagerHandleInputPrefix(ChatManager __instance, string text, Network_UserId textWriterSteamID)
+    {
+        if (!HarvestSyncProtocol.TryDecode(text, out PropBreakSyncMessage syncMessage))
+        {
+            return true;
+        }
+
+        try
+        {
+            if (Plugin.Settings.Enabled.Value && Plugin.Settings.SyncPropBreakInMultiplayer.Value)
+            {
+                Network_Player? localPlayer = ComponentManager<Network_Player>.Value;
+                bool isFromRemote = localPlayer == null || textWriterSteamID != localPlayer.steamID;
+
+                if (isFromRemote)
+                {
+                    HarvestRuntimeController.ApplyRemotePropBreak(syncMessage);
+
+                    // Host ise diğer co-op istemcilere de ilet
+                    if (Raft_Network.IsHost && __instance != null && __instance.network != null)
+                    {
+                        var relay = new Message_IngameChat(Messages.Ingame_Chat_Message, __instance, textWriterSteamID, text);
+                        __instance.network.RPCExclude(
+                            relay,
+                            Target.Other,
+                            textWriterSteamID,
+                            EP2PSend.k_EP2PSendReliable,
+                            NetworkChannel.Channel_Game);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogDebug($"Co-op çevre kırılma paketi işlenemedi: {ex.Message}");
+        }
+
+        // Protokol paketinin sohbet penceresinde görünmesini her koşulda engelle
+        return false;
+    }
+}
