@@ -55,6 +55,8 @@ internal static class SeaChartWorldStore
 
     public static void EnsureLoadedForCurrentWorld()
     {
+        bool loadedFresh = false;
+        bool recipeLearned = false;
         lock (Sync)
         {
             string key = ResolveWorldKey();
@@ -69,6 +71,13 @@ internal static class SeaChartWorldStore
             ActiveState.Waypoints.ConfigureMaxPins(Plugin.Settings?.Cached.MaxPins ?? WaypointRegistry.DefaultMaxPins);
 
             LoadFromDiskLocked(key);
+            loadedFresh = true;
+            recipeLearned = ActiveState.RecipeLearned;
+        }
+
+        if (loadedFresh)
+        {
+            SeaChartRecipeRegistrar.SyncLearnedStateToMenu(recipeLearned);
         }
     }
 

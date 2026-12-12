@@ -25,16 +25,16 @@ import config  # noqa: E402
 
 HAS_RAFT_INSTALL = config.RAFT_ASSEMBLY_CSHARP.is_file()
 
-# v3.1.0 paketindeki 8 mod: ad -> (GUID, sürüm)
+# v3.1.1 paketindeki 8 mod: ad -> (GUID, sürüm)
 EXPECTED_MODS: dict[str, tuple[str, str]] = {
     "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.0"),
     "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.0.2"),
     "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.1.0"),
     "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.0"),
     "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.2.0"),
-    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.0.0"),
+    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.0.1"),
     "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.2"),
-    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.0.2"),
+    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.0.3"),
 }
 
 # Varsayılan kısayollar: mod -> KeyCode listesi (KeyCode.None olanlar hariç)
@@ -1108,14 +1108,14 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
     def test_makefile_version_and_release_targets(self) -> None:
         makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.1\.0$")
+        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.1\.1$")
         self.assertIn("RaftSimplified-v$(VERSION)-Full.zip", makefile)
         self.assertIn("RaftSimplified-v$(VERSION)-ModOnly.zip", makefile)
         self.assertIn("SHA256SUMS-v$(VERSION).txt", makefile)
 
     def test_readme_documents_all_seven_mods_and_hotkeys(self) -> None:
         readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("v3.1.0", readme)
+        self.assertIn("v3.1.1", readme)
         for name in EXPECTED_MODS:
             self.assertIn(name, readme)
         for key_set in EXPECTED_DEFAULT_HOTKEYS.values():
@@ -1186,6 +1186,35 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
             self.assertNotIn("CreateDynamicFontFromOSFont", active_code, rel)
             self.assertNotIn("Arial.ttf", active_code, rel)
             self.assertNotIn("GetPathsToOSFonts", active_code, rel)
+
+    def test_item_manager_load_all_items_postfixes_never_recurse(self) -> None:
+        # ItemManager.GetAllItems() her çağrıda LoadAllItems()'ı çağırır; bu yüzden hiçbir LoadAllItems Postfix'i
+        # içeriden ItemManager.GetAllItems()/LoadAllItems() çağırmamalı (StackOverflowException donmasını önler).
+        sea_patches = (PROJECT_ROOT / "mods" / "SeaChart" / "Patches" / "SeaChartPatches.cs").read_text(encoding="utf-8")
+        sea_active = "\n".join(l for l in sea_patches.splitlines() if not l.lstrip().startswith("//"))
+        self.assertIn('"allAvailableItems"', sea_active)
+        self.assertIn("_isRegisteringItems", sea_active)
+        self.assertNotIn("ItemManager.GetAllItems(", sea_active)
+        self.assertNotIn("ItemManager.LoadAllItems(", sea_active)
+
+        i2_src = (PROJECT_ROOT / "mods" / "TurkishLocalization" / "Runtime" / "I2IntegrationManager.cs").read_text(
+            encoding="utf-8"
+        )
+        i2_active = "\n".join(l for l in i2_src.splitlines() if not l.lstrip().startswith("//"))
+        self.assertIn('"allAvailableItems"', i2_active)
+        self.assertIn("_isLocalizingItems", i2_active)
+        m_loc = re.search(r"public static void LocalizeLoadedItemsIfReady\(\).*?(?=\n\s*(?:private|public|internal)\s|\Z)", i2_active, re.S)
+        self.assertIsNotNone(m_loc)
+        self.assertNotIn("ItemManager.GetAllItems(", m_loc.group(0))
+        self.assertNotIn("ItemManager.LoadAllItems(", m_loc.group(0))
+
+        patch_block_re = re.compile(r'\[HarmonyPatch\(typeof\(ItemManager\),\s*"LoadAllItems".*?(?=\[HarmonyPatch\(|\Z)', re.S)
+        for cs_path in sorted((PROJECT_ROOT / "mods").glob("*/Patches/*.cs")):
+            active = "\n".join(l for l in cs_path.read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("//"))
+            for match in patch_block_re.finditer(active):
+                block = match.group(0)
+                self.assertNotIn("ItemManager.GetAllItems(", block, f"{cs_path} LoadAllItems yaması GetAllItems çağıramaz")
+                self.assertNotIn("ItemManager.LoadAllItems(", block, f"{cs_path} LoadAllItems yaması kendini çağıramaz")
 
 
 if __name__ == "__main__":

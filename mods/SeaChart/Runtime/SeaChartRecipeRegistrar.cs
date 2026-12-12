@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using I2.Loc;
 using UnityEngine;
 
 namespace RaftSimplified.SeaChart.Runtime;
@@ -17,6 +18,9 @@ internal static class SeaChartRecipeRegistrar
 {
     public const int SeaChartItemIndex = 24701;
     public const string SeaChartUniqueName = "SeaChart_Parchment";
+
+    private static readonly HarmonyLib.AccessTools.FieldRef<object, string?> CurrentLanguageFieldRef =
+        HarmonyLib.AccessTools.FieldRefAccess<string?>(typeof(LocalizationManager), "mCurrentLanguage");
 
     private static Item_Base? _registeredItem;
     private static Sprite? _itemIconSprite;
@@ -81,8 +85,7 @@ internal static class SeaChartRecipeRegistrar
 
         item.settings_Inventory = template.settings_Inventory.Clone();
         item.settings_Inventory.LocalizationTerm = "Item/SeaChart_Parchment";
-        item.settings_Inventory.DisplayName = "Denizci Parşömen Haritası";
-        item.settings_Inventory.Description = "Yarı-3D mini harita (F10) ve tam ekran keşif haritası (M) açar; kalıcı pinlerle pusulana yön verir.";
+        ApplyLocalizedItemText(item);
         item.settings_Inventory.Sprite = _itemIconSprite;
 
         item.settings_recipe = template.settings_recipe.Clone();
@@ -158,19 +161,59 @@ internal static class SeaChartRecipeRegistrar
         }
     }
 
+    private static void ApplyLocalizedItemText(Item_Base item)
+    {
+        string defaultName = "Sea Chart Parchment";
+        string defaultDesc = "Unlocks the Semi-3D HUD Minimap (F10) and Interactive World Sea Chart (M) with persistent compass pins.";
+
+        string? rawLang = null;
+        try
+        {
+            rawLang = CurrentLanguageFieldRef(null!);
+            if (LocalizationManager.Sources != null &&
+                LocalizationManager.Sources.Count > 0 &&
+                !string.IsNullOrEmpty(rawLang))
+            {
+                string? term = LocalizationManager.GetTranslation("Item/SeaChart_Parchment");
+                if (!string.IsNullOrEmpty(term))
+                {
+                    int at = term.IndexOf('@');
+                    if (at >= 0)
+                    {
+                        item.settings_Inventory.DisplayName = term.Substring(0, at);
+                        item.settings_Inventory.Description = term.Substring(at + 1);
+                        return;
+                    }
+
+                    item.settings_Inventory.DisplayName = term;
+                    item.settings_Inventory.Description = defaultDesc;
+                    return;
+                }
+            }
+        }
+        catch
+        {
+            // Güvenli varsayılana düş
+        }
+
+        bool isTurkish = string.Equals(rawLang, "Turkish", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(rawLang, "Türkçe", StringComparison.OrdinalIgnoreCase);
+        if (isTurkish)
+        {
+            item.settings_Inventory.DisplayName = "Denizci Parşömen Haritası";
+            item.settings_Inventory.Description = "Yarı-3D mini harita (F10) ve tam ekran keşif haritası (M) açar; kalıcı pinlerle pusulana yön verir.";
+        }
+        else
+        {
+            item.settings_Inventory.DisplayName = defaultName;
+            item.settings_Inventory.Description = defaultDesc;
+        }
+    }
+
     public static void ReleaseAssets()
     {
-        if (_itemIconSprite != null)
-        {
-            Texture2D? tex = _itemIconSprite.texture;
-            UnityEngine.Object.Destroy(_itemIconSprite);
-            if (tex != null)
-            {
-                UnityEngine.Object.Destroy(tex);
-            }
-
-            _itemIconSprite = null;
-        }
+        // _itemIconSprite dokusu ParchmentProceduralArt.ReleaseAll() içinde serbest bırakılır; burada çift Destroy önlenir.
+        _itemIconSprite = null;
 
         if (_registeredItem != null)
         {

@@ -4,11 +4,11 @@ Bu belge, **Raft Simplified** platformu üzerinde uygulanan mod koleksiyonunu ve
 
 ---
 
-## Uygulanan Modlar (`v3.1.0` Koleksiyonu — 8 Mod)
+## Uygulanan Modlar (`v3.1.1` Koleksiyonu — 8 Mod)
 
-### 1. Tam Türkçe Dil Desteği & Dinamik SDF Font Motoru — `TurkishLocalization` (`v1.0.2`) _(Uygulandı)_
-- **Durum:** Uygulandı; `40` C# xUnit testi + Python `I2.Loc` ikili sözleşme testleriyle doğrulandı ([mods/TurkishLocalization](../mods/TurkishLocalization/README.md)).
-- **Gerçekleştirilen Davranış (`v1.0.2`):**
+### 1. Tam Türkçe Dil Desteği & Dinamik SDF Font Motoru — `TurkishLocalization` (`v1.0.3`) _(Uygulandı)_
+- **Durum:** Uygulandı; `40` C# xUnit testi + Python `I2.Loc` / `ItemManager` özyineleme önleme sözleşme testleriyle doğrulandı ([mods/TurkishLocalization](../mods/TurkishLocalization/README.md)).
+- **Gerçekleştirilen Davranış (`v1.0.3`):**
   - **`I2Languages` Tam Çevirisi (`SeaChart` Dâhil):** `Raft_Data/resources.assets` içinden çıkarılan tüm menü, ayar, kontrol, grafik, ses, HUD etkileşim (`Game/*`), üretim, radar, batarya, görev eşyası, `305` eşya (`Item/*`), `238` yapı bloğu (`Block/*`), `87` Not Defteri hikâye sayfası (`Story/*`) ve `Item/SeaChart_Parchment` terimi `%100` `@` ayracı ve `{[ItemX]}` yer tutucu eşliğiyle Türkçeleştirildi.
   - **Yerleşik Dil Seçici & `Insert` Kısayolu:** `LanguageSourceData` içine doğal `Türkçe` (`tr`) dilini ekler; oyun içinde `Insert` tuşuyla anlık dil geçişi ve `.tsv`/`.json` kullanıcı geçersiz kılma desteği sunar.
   - **Başlangıç Özyineleme (`StackOverflowException`) Koruması:** `LocalizationManager.mCurrentLanguage` ham alanı `AccessTools.FieldRefAccess` ile doğrudan O(1) okunarak `InitializeIfNeeded() → UpdateSources()` sırasındaki yeniden girişli sonsuz döngü kesin olarak önlenir; sahne öncesi `Awake` güvenli `LocalizeEvent` yayını ve çok katmanlı yeniden-giriş kilitleri içerir.
@@ -37,9 +37,10 @@ Bu belge, **Raft Simplified** platformu üzerinde uygulanan mod koleksiyonunu ve
 - **Gerçekleştirilen Davranış (`v1.1.0`):**
   - **Dar Ekran Koruması & `SeaChart` Pin Köprüsü:** `ResolveSafeCompassWidth` ile dar en-boy oranlarında HUD çakışması engellenir; `CompassExternalMarkerApi` ve 24 yuvalı havuz ile `SeaChart` üzerinden eklenen özel renkli/ikonlu pinler pusula şeridinde (`PinFlag`, `PinAnchor`, `PinWarning`, `PinStar`) ve `WorldShiftManager` kaydırmasında senkronize izlenir (`F7` kısayolu).
 
-### 6. Yarı-3D HUD Minimap & Parşömen Deniz Haritası — `SeaChart` (`v1.0.0`) _(Uygulandı)_
-- **Durum:** Uygulandı; `14` C# xUnit testi (`SeaChart.Tests` — 500 noktalı projeksiyon/iz fuzz testi dâhil) + Python ikili sözleşme testleriyle doğrulandı ([mods/SeaChart](../mods/SeaChart/README.md)).
-- **Gerçekleştirilen Davranış (`v1.0.0`):**
+### 6. Yarı-3D HUD Minimap & Parşömen Deniz Haritası — `SeaChart` (`v1.0.1`) _(Uygulandı)_
+- **Durum:** Uygulandı; `14` C# xUnit testi (`SeaChart.Tests` — 500 noktalı projeksiyon/iz fuzz testi dâhil) + Python ikili/özyineleme sözleşme testleriyle doğrulandı ([mods/SeaChart](../mods/SeaChart/README.md)).
+- **Gerçekleştirilen Davranış (`v1.0.1`):**
+  - **Özyinelemesiz `ItemManager` Kaydı (`v1.0.1` Başlangıç Düzeltmesi):** `ItemManager.GetAllItems()` her çağrıda `LoadAllItems()` tetiklediği için `LoadAllItemsPostfix` içinden `allAvailableItems` alanı doğrudan okunup `_isRegisteringItems` kilidiyle korunarak `StackOverflowException` başlangıç donması kökten giderildi; `PreloadAllItems` ve `LearnItemNetworked` desteği eklendi.
   - **Doğal İlerleme Kapısı (Araştırma Masası & Navigasyon Üretimi):** Oyunun en başında değil, Bakır ve Asma Yapışkanı evresinde `2x VineGoo + 1x CopperIngot + 2x Feather + 4x Rope` malzemeleriyle Araştırma Masası'ndan açılıp `Tab → Navigasyon` sekmesinden envanter yuvası işgal etmeden üretilir (`[RSM|1|...]`).
   - **Yarı-3D HUD Minimap (`F10`):** `camera.enabled = false` disipliniyle `15 Hz` aralıklı manuel `Render()` yapan `Semi3DReliefRenderer`, dönen K/D/G/B halkası, rüzgâr oku, co-op arkadaşlar, aktif alıcı sinyalleri ve kenar-kıstırmalı pinler.
   - **Tam Ekran Etkileşimli Parşömen Harita (`M` / `Esc`):** `128×128` kayan pencereli bit-paketlenmiş keşif sisi (`FogOfWarGrid`), `256` adımlı sal seyir izi, olay-tabanlı 2.5D sal kat planı, keşfedilmiş adalar, yakınlaştır/kaydır (`40m..3500m`), Stratejik ↔ Yarı-3D Canlı İzometrik görünüm, 12 özel renkli/ikonlu pin ve atomik `.chart` yan kaydı (`0.18s` `DelayedShift` korumalı `double` koordinatlar).

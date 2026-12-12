@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using BepInEx;
 using HarmonyLib;
@@ -29,6 +30,9 @@ internal static class I2IntegrationManager
     private static readonly AccessTools.FieldRef<PauseMenu, Raft_Network?> PauseMenuNetworkRef =
         AccessTools.FieldRefAccess<PauseMenu, Raft_Network?>("network");
 
+    private static readonly FieldInfo? AllAvailableItemsField =
+        AccessTools.Field(typeof(ItemManager), "allAvailableItems");
+
     private static readonly LocalizationLifecycleGuard LifecycleGuard = new();
     private static readonly HashSet<int> RegisteredSourceHashes = new();
     private static string _previousNonTurkishLanguage = "English";
@@ -38,6 +42,7 @@ internal static class I2IntegrationManager
     private static bool _isActivatingLanguage;
     private static bool _isRegisteringSources;
     private static bool _isInitializingManager;
+    private static bool _isLocalizingItems;
 
     internal static bool IsUpdatingSources => _isUpdatingSources || LifecycleGuard.IsUpdatingSources;
 
@@ -414,15 +419,15 @@ internal static class I2IntegrationManager
 
     public static void LocalizeLoadedItemsIfReady()
     {
+        if (_isLocalizingItems || !ItemManager.ItemsLoaded)
+        {
+            return;
+        }
+
+        _isLocalizingItems = true;
         try
         {
-            if (!ItemManager.ItemsLoaded)
-            {
-                return;
-            }
-
-            List<Item_Base>? allItems = ItemManager.GetAllItems();
-            if (allItems == null)
+            if (AllAvailableItemsField?.GetValue(null) is not List<Item_Base> allItems || allItems.Count == 0)
             {
                 return;
             }
@@ -447,6 +452,10 @@ internal static class I2IntegrationManager
         catch (Exception ex)
         {
             Plugin.Log?.LogDebug($"Esya isimleri guncellenirken hata: {ex.Message}");
+        }
+        finally
+        {
+            _isLocalizingItems = false;
         }
     }
 

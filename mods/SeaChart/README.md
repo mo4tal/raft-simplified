@@ -1,7 +1,7 @@
-# 🗺️ `SeaChart` (`v1.0.0`) — Yarı-3D HUD Minimap & Üretilebilir Denizci Parşömen Haritası
+# 🗺️ `SeaChart` (`v1.0.1`) — Yarı-3D HUD Minimap & Üretilebilir Denizci Parşömen Haritası
 
 Plugin GUID: `com.mo4tal.raft.sea-chart`  
-Sürüm: `1.0.0`  
+Sürüm: `1.0.1`  
 Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX + TextMeshPro SDF)
 
 **SeaChart**, Raft'ın oynanış ilerlemesine ve denizci parşömen estetiğine %100 entegre, Araştırma Masası'ndan öğrenilip üretilebilen çift katmanlı bir navigasyon sistemidir.

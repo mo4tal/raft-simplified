@@ -15,7 +15,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.turkish-localization";
     public const string PluginName = "TurkishLocalization";
-    public const string PluginVersion = "1.0.2";
+    public const string PluginVersion = "1.0.3";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static TurkishLocalizationConfig Settings { get; private set; } = null!;

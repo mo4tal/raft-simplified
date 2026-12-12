@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using RaftSimplified.SeaChart.Core;
 using RaftSimplified.SeaChart.Runtime;
@@ -10,6 +12,11 @@ namespace RaftSimplified.SeaChart.Patches;
 [HarmonyPatch]
 internal static class SeaChartPatches
 {
+    private static readonly FieldInfo? AllAvailableItemsField =
+        AccessTools.Field(typeof(ItemManager), "allAvailableItems");
+
+    private static bool _isRegisteringItems;
+
     private static readonly AccessTools.FieldRef<SelectedRecipeBox, PlayerInventory?> SelectedBoxInvRef =
         AccessTools.FieldRefAccess<SelectedRecipeBox, PlayerInventory?>("playerInventory");
 
@@ -23,21 +30,41 @@ internal static class SeaChartPatches
     [HarmonyPostfix]
     private static void LoadAllItemsPostfix()
     {
-        try
+        TryRegisterSeaChartItemDirectly();
+    }
+
+    [HarmonyPatch(typeof(ItemManager), nameof(ItemManager.PreloadAllItems))]
+    [HarmonyPostfix]
+    private static void PreloadAllItemsPostfix(ref IEnumerator __result)
+    {
+        if (__result == null)
         {
-            List<Item_Base> all = ItemManager.GetAllItems();
-            SeaChartRecipeRegistrar.EnsureRegisteredInAllAvailableItems(all);
+            return;
         }
-        catch (Exception ex)
+
+        __result = WrapPreload(__result);
+    }
+
+    private static IEnumerator WrapPreload(IEnumerator inner)
+    {
+        while (inner.MoveNext())
         {
-            Plugin.Log?.LogDebug($"SeaChart LoadAllItems kaydı hatası: {ex.Message}");
+            yield return inner.Current;
         }
+
+        TryRegisterSeaChartItemDirectly();
     }
 
     [HarmonyPatch(typeof(ItemManager), nameof(ItemManager.GetAllItems))]
     [HarmonyPostfix]
     private static void GetAllItemsPostfix(ref List<Item_Base> __result)
     {
+        if (_isRegisteringItems || __result == null)
+        {
+            return;
+        }
+
+        _isRegisteringItems = true;
         try
         {
             SeaChartRecipeRegistrar.EnsureRegisteredInAllAvailableItems(__result);
@@ -45,6 +72,35 @@ internal static class SeaChartPatches
         catch
         {
             // Yoksay
+        }
+        finally
+        {
+            _isRegisteringItems = false;
+        }
+    }
+
+    private static void TryRegisterSeaChartItemDirectly()
+    {
+        if (_isRegisteringItems || !ItemManager.ItemsLoaded)
+        {
+            return;
+        }
+
+        _isRegisteringItems = true;
+        try
+        {
+            if (AllAvailableItemsField?.GetValue(null) is List<Item_Base> all && all.Count > 0)
+            {
+                SeaChartRecipeRegistrar.EnsureRegisteredInAllAvailableItems(all);
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"SeaChart ItemManager kaydı hatası: {ex.Message}");
+        }
+        finally
+        {
+            _isRegisteringItems = false;
         }
     }
 
@@ -155,6 +211,28 @@ internal static class SeaChartPatches
         catch (Exception ex)
         {
             Plugin.Log?.LogDebug($"SeaChart ResearchMenuItem.LearnButton prefix hatası: {ex.Message}");
+            return true;
+        }
+    }
+
+    [HarmonyPatch(typeof(Inventory_ResearchTable), nameof(Inventory_ResearchTable.LearnItemNetworked), new[] { typeof(Item_Base), typeof(Network_UserId) })]
+    [HarmonyPrefix]
+    private static bool LearnItemNetworkedPrefix(Inventory_ResearchTable __instance, Item_Base item, Network_UserId researcherID)
+    {
+        try
+        {
+            if (item == null || item.UniqueIndex != SeaChartRecipeRegistrar.SeaChartItemIndex)
+            {
+                return true;
+            }
+
+            // Gamepad / Steam Deck ve ağ akışında sanal 24701 indeksini vanilla P2P RPC paketine sızdırmadan yerelde öğren
+            __instance?.LearnItem(item, researcherID);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"SeaChart LearnItemNetworked prefix hatası: {ex.Message}");
             return true;
         }
     }
