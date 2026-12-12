@@ -1,11 +1,21 @@
 @echo off
 setlocal
+title Raft Simplified - Windows Kurulum Yardimcisi
 chcp 65001 >nul
 set "PS_SCRIPT=%~dp0install-windows.ps1"
 if not exist "%PS_SCRIPT%" (
-    echo [HATA] install-windows.ps1 bulunamadi!
-    echo Lutfen once ZIP dosyasina sag tiklayip "Tumunu Ayikla..." ile klasore cikarin
-    echo ve ardindan cikarilan klasordeki KUR-WINDOWS.bat dosyasini calistirin.
+    echo.
+    echo +----------------------------------------------------------------+
+    echo ^|  [HATA] install-windows.ps1 bulunamadi!                        ^|
+    echo +----------------------------------------------------------------+
+    echo ^|  Bu dosyayi dogrudan ZIP penceresinin icinden calistirmis      ^|
+    echo ^|  olabilirsiniz. Lutfen su adimlari izleyin:                    ^|
+    echo ^|                                                                ^|
+    echo ^|  1. ZIP dosyasina sag tiklayip "Tumunu Ayikla..." secin.       ^|
+    echo ^|  2. Cikarilan klasoru acin.                                    ^|
+    echo ^|  3. KUR-WINDOWS.bat dosyasini o klasorden calistirin.          ^|
+    echo +----------------------------------------------------------------+
+    echo.
     pause
     exit /b 1
 )

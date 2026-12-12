@@ -16,6 +16,12 @@ $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
+try {
+    $Host.UI.RawUI.WindowTitle = "Raft Simplified - Windows Kurulum Yardimcisi"
+} catch { }
+
+$script:BoxInnerWidth = 68
+
 function Join-PathSafe {
     param(
         [string]$BasePath,
@@ -65,11 +71,165 @@ function Unblock-FileSafe {
     }
 }
 
-function Write-Banner {
-    Write-Host "==========================================================" -ForegroundColor Cyan
-    Write-Host "  Raft Simplified — Windows Otomatik Kurulum Yardımcısı" -ForegroundColor Cyan
-    Write-Host "==========================================================" -ForegroundColor Cyan
+function Format-BoxRow {
+    param(
+        [string]$Text,
+        [int]$InnerWidth = 64
+    )
+    if ($null -eq $Text) { $Text = "" }
+    $contentWidth = $InnerWidth - 2
+    if ($Text.Length -gt $contentWidth) {
+        $Text = $Text.Substring(0, $contentWidth - 3) + "..."
+    }
+    $pad = $contentWidth - $Text.Length
+    return "│ " + $Text + (" " * $pad) + " │"
+}
+
+function Write-BoxCard {
+    param(
+        [string[]]$Lines,
+        [ConsoleColor]$BorderColor = [ConsoleColor]::Cyan,
+        [ConsoleColor]$TitleColor = [ConsoleColor]::White,
+        [ConsoleColor]$BodyColor = [ConsoleColor]::Gray
+    )
+    $w = $script:BoxInnerWidth
+    $rule = "─" * $w
+    Write-Host ("┌" + $rule + "┐") -ForegroundColor $BorderColor
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        $lineText = $Lines[$i]
+        if ($lineText -eq "---") {
+            Write-Host ("├" + $rule + "┤") -ForegroundColor $BorderColor
+        } else {
+            $color = if ($i -eq 0) { $TitleColor } else { $BodyColor }
+            Write-Host (Format-BoxRow -Text $lineText -InnerWidth $w) -ForegroundColor $color
+        }
+    }
+    Write-Host ("└" + $rule + "┘") -ForegroundColor $BorderColor
+}
+
+function Write-HeaderCard {
+    param(
+        [string]$ModeLabel,
+        [string]$PurposeLine
+    )
     Write-Host ""
+    Write-BoxCard -BorderColor Cyan -TitleColor Cyan -BodyColor Gray -Lines @(
+        "RAFT SIMPLIFIED  |  Windows Kurulum Yardimcisi",
+        "---",
+        ("Islem Modu : " + $ModeLabel),
+        ("Amac       : " + $PurposeLine)
+    )
+}
+
+function Write-StepHeader {
+    param(
+        [int]$Step,
+        [int]$Total,
+        [string]$Title
+    )
+    Write-Host ""
+    Write-Host ("[{0}/{1}] {2}" -f $Step, $Total, $Title) -ForegroundColor Cyan
+    Write-Host ("─" * ($script:BoxInnerWidth + 2)) -ForegroundColor DarkGray
+}
+
+function Write-KvRow {
+    param(
+        [string]$Label,
+        [string]$Value,
+        [ConsoleColor]$ValueColor = [ConsoleColor]::White
+    )
+    $paddedLabel = $Label.PadRight(18)
+    Write-Host ("  " + $paddedLabel + ": ") -ForegroundColor DarkGray -NoNewline
+    Write-Host $Value -ForegroundColor $ValueColor
+}
+
+function Wrap-BoxText {
+    param(
+        [string]$Text,
+        [int]$MaxWidth = 60
+    )
+    $result = New-Object System.Collections.Generic.List[string]
+    if ([string]::IsNullOrWhiteSpace($Text)) {
+        $result.Add("")
+        return @($result)
+    }
+    $words = $Text -split "\s+"
+    $current = ""
+    foreach ($word in $words) {
+        if ([string]::IsNullOrEmpty($word)) { continue }
+        if ($current.Length -eq 0) {
+            if ($word.Length -le $MaxWidth) {
+                $current = $word
+            } else {
+                $idx = 0
+                while ($idx -lt $word.Length) {
+                    $take = [math]::Min($MaxWidth, $word.Length - $idx)
+                    $chunk = $word.Substring($idx, $take)
+                    if ($idx + $take -lt $word.Length) {
+                        $result.Add($chunk)
+                    } else {
+                        $current = $chunk
+                    }
+                    $idx += $take
+                }
+            }
+        } elseif (($current.Length + 1 + $word.Length) -le $MaxWidth) {
+            $current = $current + " " + $word
+        } else {
+            $result.Add($current)
+            if ($word.Length -le $MaxWidth) {
+                $current = $word
+            } else {
+                $current = ""
+                $idx = 0
+                while ($idx -lt $word.Length) {
+                    $take = [math]::Min($MaxWidth, $word.Length - $idx)
+                    $chunk = $word.Substring($idx, $take)
+                    if ($idx + $take -lt $word.Length) {
+                        $result.Add($chunk)
+                    } else {
+                        $current = $chunk
+                    }
+                    $idx += $take
+                }
+            }
+        }
+    }
+    if ($current.Length -gt 0) {
+        $result.Add($current)
+    }
+    return @($result)
+}
+
+function Write-ErrorBox {
+    param(
+        [string]$Message,
+        [string[]]$Hints
+    )
+    $w = $script:BoxInnerWidth
+    $rule = "─" * $w
+    $wrapped = @(Wrap-BoxText -Text ("[HATA] " + $Message) -MaxWidth ($w - 2))
+    Write-Host ""
+    Write-Host ("┌" + $rule + "┐") -ForegroundColor Red
+    Write-Host (Format-BoxRow -Text "KURULUM HATASI" -InnerWidth $w) -ForegroundColor Red
+    Write-Host ("├" + $rule + "┤") -ForegroundColor Red
+    foreach ($wl in $wrapped) {
+        Write-Host (Format-BoxRow -Text $wl -InnerWidth $w) -ForegroundColor Red
+    }
+    Write-Host ("└" + $rule + "┘") -ForegroundColor Red
+    if ($null -ne $Hints -and $Hints.Count -gt 0) {
+        Write-Host ""
+        Write-Host "Cozum Ipuclari:" -ForegroundColor Yellow
+        foreach ($hint in $Hints) {
+            Write-Host ("  - " + $hint) -ForegroundColor Gray
+        }
+    }
+}
+
+function Format-SizeKb {
+    param([long]$Bytes)
+    $kb = $Bytes / 1024.0
+    return [string]::Format([System.Globalization.CultureInfo]::InvariantCulture, "{0,6:0.0} KB", $kb)
 }
 
 function Test-ValidRaftDir {
@@ -196,12 +356,12 @@ function Find-RaftDirectory {
     }
 
     Write-Host "[UYARI] Raft kurulum klasörü otomatik bulunamadı." -ForegroundColor Yellow
-    Write-Host "Klasörü bulmak için: Steam -> Raft (Sağ Tık) -> Yönet -> Yerel dosyalara göz at" -ForegroundColor Gray
-    Write-Host "Açılan klasörün adres çubuğundaki yolu kopyalayıp aşağıya yapıştırın." -ForegroundColor Gray
+    Write-Host "        Steam -> Raft (Sağ Tık) -> Yönet -> Yerel dosyalara göz at" -ForegroundColor Gray
+    Write-Host "        Açılan klasörün adres çubuğundaki yolu kopyalayıp aşağıya yapıştırın." -ForegroundColor Gray
     Write-Host ""
 
     while ($true) {
-        $entered = Read-Host "Raft klasör yolu (çıkmak için boş bırakıp Enter)"
+        $entered = Read-Host "Raft klasör yolu (iptal için boş bırakıp Enter)"
         if ([string]::IsNullOrWhiteSpace($entered)) {
             throw "Kurulum kullanıcı tarafından iptal edildi."
         }
@@ -216,8 +376,8 @@ function Find-RaftDirectory {
 function Backup-RaftSaves {
     $saveDir = Join-PathSafe $env:USERPROFILE "AppData\LocalLow\Redbeet Interactive\Raft\User"
     if (-not (Test-DirSafe $saveDir)) {
-        Write-Host "[BİLGİ] Kayıt klasörü henüz yok (oyun ilk kez açılmamış olabilir); yedekleme atlandı." -ForegroundColor DarkGray
-        return
+        Write-Host "[BİLGİ] Kayıt klasörü henüz yok (oyun ilk kez açılmamış olabilir); yedekleme atlandı." -ForegroundColor Gray
+        return $null
     }
 
     $zipDest = $null
@@ -242,12 +402,14 @@ function Backup-RaftSaves {
             [System.IO.Compression.CompressionLevel]::Optimal,
             $true
         )
-        Write-Host "[OK] Kayıt yedeği alındı -> $zipDest" -ForegroundColor Green
+        Write-Host "[OK] Kayıt yedeği alındı: $zipDest" -ForegroundColor Green
+        return $zipDest
     } catch {
         if (-not [string]::IsNullOrWhiteSpace($zipDest) -and (Test-FileSafe $zipDest)) {
             try { Remove-Item -LiteralPath $zipDest -Force -ErrorAction SilentlyContinue } catch { }
         }
         Write-Host "[UYARI] Kayıt yedeği alınırken hata oluştu (kuruluma devam ediliyor): $($_.Exception.Message)" -ForegroundColor Yellow
+        return $null
     }
 }
 
@@ -345,7 +507,7 @@ function Install-FromGitRepo {
             $bepZip = @(Get-ChildItem -LiteralPath $cacheDir -Filter "BepInEx_win_x64_*.zip" | Sort-Object Name) | Select-Object -Last 1
         }
         if ($null -eq $bepZip) {
-            Write-Host "[BİLGİ] Resmi BepInEx 5 (win_x64) GitHub üzerinden indiriliyor..." -ForegroundColor Cyan
+            Write-Host "[BİLGİ] Resmi BepInEx 5 (win_x64) GitHub üzerinden indiriliyor..." -ForegroundColor Gray
             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
             $headers = @{ "User-Agent" = "RaftSimplified/1.0" }
             $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/BepInEx/BepInEx/releases?per_page=20" -Headers $headers -TimeoutSec 20
@@ -377,7 +539,7 @@ function Install-FromGitRepo {
     }
 
     $dllCount = 0
-    foreach ($modDir in @(Get-ChildItem -LiteralPath $modsRoot -Directory)) {
+    foreach ($modDir in @(Get-ChildItem -LiteralPath $modsRoot -Directory | Sort-Object Name)) {
         $dllPath = Join-PathSafe $modDir.FullName ("bin\Release\" + $modDir.Name + ".dll")
         if (Test-FileSafe $dllPath) {
             $destDll = Join-PathSafe $pluginDestDir ($modDir.Name + ".dll")
@@ -390,7 +552,7 @@ function Install-FromGitRepo {
     if ($dllCount -eq 0) {
         throw "Derlenmiş mod DLL'i bulunamadı. Önce 'dotnet build RaftSimplified.sln -c Release' çalıştırın veya GitHub Releases'tan hazır ZIP indirin."
     }
-    Write-Host "[OK] $dllCount mod DLL kopyalandı -> $pluginDestDir" -ForegroundColor Green
+    Write-Host "[OK] $dllCount mod DLL kopyalandı: $pluginDestDir" -ForegroundColor Green
 }
 
 function Invoke-Uninstall {
@@ -403,7 +565,7 @@ function Invoke-Uninstall {
         Remove-Item -LiteralPath $pluginsDir -Recurse -Force
         Write-Host "[OK] Mod klasörü kaldırıldı: $pluginsDir" -ForegroundColor Green
     } else {
-        Write-Host "[BİLGİ] Mod klasörü zaten kurulu değil: $pluginsDir" -ForegroundColor DarkGray
+        Write-Host "[BİLGİ] Mod klasörü zaten kurulu değil: $pluginsDir" -ForegroundColor Gray
     }
 
     if ($RemoveBepInEx) {
@@ -424,9 +586,21 @@ function Invoke-Uninstall {
             Remove-Item -LiteralPath $logFile -Force
         }
         Write-Host "[OK] BepInEx altyapısı kaldırıldı (BepInEx\config ayarlarınız korundu)." -ForegroundColor Green
-    } else {
-        Write-Host "[BİLGİ] Raft artık vanilla olarak açılacaktır. Ayar dosyalarınız korundu." -ForegroundColor Gray
     }
+
+    Write-Host ""
+    $summaryTitle = if ($RemoveBepInEx) { "TAM KALDIRMA TAMAMLANDI" } else { "VANILLA'YA DONUS TAMAMLANDI" }
+    $summaryBody = if ($RemoveBepInEx) {
+        "Modlar ve BepInEx 5 cekirdegi kaldirildi."
+    } else {
+        "Raft Simplified modlari kaldirildi; Raft vanilla acilacak."
+    }
+    Write-BoxCard -BorderColor Green -TitleColor Green -BodyColor Gray -Lines @(
+        $summaryTitle,
+        "---",
+        $summaryBody,
+        "Kisisel ayarlariniz (BepInEx\config) guvenle korundu."
+    )
 }
 
 function Ensure-BepInExCoreConfig {
@@ -537,9 +711,21 @@ function Ensure-BepInExCoreConfig {
 }
 
 $exitCode = 0
+$backupZipPath = $null
 try {
-    Write-Banner
+    $isUninstallMode = [bool]($Uninstall -or $FullUninstall)
+    if ($FullUninstall) {
+        Write-HeaderCard -ModeLabel "Tam Kaldirma" -PurposeLine "Mod DLL dosyalari ve BepInEx 5 cekirdegi kaldirilir"
+        $totalSteps = 3
+    } elseif ($Uninstall) {
+        Write-HeaderCard -ModeLabel "Vanilla'ya Donus" -PurposeLine "Mod DLL dosyalari kaldirilir, ayarlariniz korunur"
+        $totalSteps = 3
+    } else {
+        Write-HeaderCard -ModeLabel "Kurulum / Guncelleme" -PurposeLine "BepInEx 5, mod kurulumu, yedekleme ve dogrulama"
+        $totalSteps = 5
+    }
 
+    Write-StepHeader -Step 1 -Total $totalSteps -Title "On Denetim"
     $running = @(Get-Process -Name "Raft" -ErrorAction SilentlyContinue)
     if ($running.Count -gt 0) {
         Write-Host "[UYARI] Raft şu anda çalışıyor görünüyor. Dosyaların kilitlenmemesi için oyunu kapatmanız önerilir." -ForegroundColor Yellow
@@ -547,28 +733,36 @@ try {
             throw "Raft çalışırken kurulum yapılamaz."
         }
         $null = Read-Host "Oyunu kapattıktan sonra devam etmek için Enter'a basın (iptal: Ctrl+C)"
+    } else {
+        Write-Host "[OK] Raft süreci kapalı; dosya kilidi tespit edilmedi." -ForegroundColor Green
     }
 
+    Write-StepHeader -Step 2 -Total $totalSteps -Title "Raft Klasor Tespiti"
     $targetRaft = Find-RaftDirectory -ExplicitDir $RaftDir
     Write-Host "[OK] Raft klasörü bulundu: $targetRaft" -ForegroundColor Green
 
-    if ($Uninstall -or $FullUninstall) {
+    if ($isUninstallMode) {
+        Write-StepHeader -Step 3 -Total $totalSteps -Title "Kaldirma Islemi"
         Invoke-Uninstall -TargetRaftDir $targetRaft -RemoveBepInEx:([bool]$FullUninstall)
     } else {
-        if (-not $SkipBackup) {
-            Backup-RaftSaves
+        Write-StepHeader -Step 3 -Total $totalSteps -Title "Kayit Yedegi"
+        if ($SkipBackup) {
+            Write-Host "[BİLGİ] Kayıt yedeklemesi atlandı (-SkipBackup)." -ForegroundColor Gray
+        } else {
+            $backupZipPath = Backup-RaftSaves
         }
 
+        Write-StepHeader -Step 4 -Total $totalSteps -Title "Mod ve Cekirdek Dagitim"
         $scriptDirResolved = (Get-FullPathSafe $PSScriptRoot).TrimEnd('\')
         $raftDirResolved = (Get-FullPathSafe $targetRaft).TrimEnd('\')
 
         if ([string]::Equals($scriptDirResolved, $raftDirResolved, [System.StringComparison]::OrdinalIgnoreCase)) {
-            Write-Host "[BİLGİ] Kurucu doğrudan Raft klasörünün içinde; dosya kopyalama atlanıp doğrulanıyor..." -ForegroundColor Cyan
+            Write-Host "[BİLGİ] Kurucu doğrudan Raft klasörünün içinde; dosya kopyalama atlanıp doğrulanıyor..." -ForegroundColor Gray
         } elseif (Test-DirSafe (Join-PathSafe $PSScriptRoot "BepInEx")) {
             $res = Copy-PackageTree -SourceRoot $PSScriptRoot -TargetRaftDir $targetRaft -OverwriteConfig:([bool]$ForceConfig)
             Write-Host "[OK] Paket dosyaları kopyalandı ($($res.Copied) dosya)." -ForegroundColor Green
             if ($res.Preserved -gt 0) {
-                Write-Host "[BİLGİ] Mevcut $($res.Preserved) yapılandırma (.cfg) dosyanız korundu." -ForegroundColor DarkGray
+                Write-Host "[BİLGİ] Mevcut $($res.Preserved) yapılandırma (.cfg) dosyanız korundu." -ForegroundColor Gray
             }
         } elseif (Test-DirSafe (Join-PathSafe $PSScriptRoot "..\mods")) {
             $repoRoot = Get-FullPathSafe (Join-PathSafe $PSScriptRoot "..")
@@ -579,46 +773,69 @@ try {
             throw "Kurulacak mod kaynağı bulunamadı (BepInEx\ veya ..\mods\ mevcut değil)."
         }
 
+        Write-StepHeader -Step 5 -Total $totalSteps -Title "Zirh ve Dogrulama"
         Ensure-BepInExCoreConfig -TargetRaftDir $targetRaft
 
-        Write-Host ""
-        Write-Host "--- Kurulum Doğrulaması ---" -ForegroundColor Cyan
         $winhttpOk = Test-FileSafe (Join-PathSafe $targetRaft "winhttp.dll")
         $bepCoreOk = Test-FileSafe (Join-PathSafe $targetRaft "BepInEx\core\BepInEx.dll")
         $pluginDir = Join-PathSafe $targetRaft "BepInEx\plugins\RaftSimplified"
         $plugins = @(if (Test-DirSafe $pluginDir) {
-            Get-ChildItem -LiteralPath $pluginDir -Filter "*.dll" -File
+            Get-ChildItem -LiteralPath $pluginDir -Filter "*.dll" -File | Sort-Object Name
         })
 
         if (-not ($winhttpOk -and $bepCoreOk)) {
-            Write-Host "[HATA] BepInEx 5 çekirdek dosyaları eksik (winhttp.dll=$winhttpOk, BepInEx.dll=$bepCoreOk)!" -ForegroundColor Red
-            Write-Host "Eğer ilk kez kurulum yapıyorsanız 'ModOnly' yerine 'Full' ZIP paketini indirmelisiniz." -ForegroundColor Yellow
+            Write-ErrorBox -Message "BepInEx 5 çekirdek dosyaları eksik (winhttp.dll=$winhttpOk, BepInEx.dll=$bepCoreOk)." -Hints @(
+                "İlk kez kurulum yapıyorsanız 'ModOnly' yerine 'Full' ZIP paketini indirin.",
+                "ZIP arşivini çalıştırmadan önce 'Tümünü Ayıkla...' ile gerçek bir klasöre çıkarın."
+            )
             $exitCode = 1
         } elseif ($plugins.Count -eq 0) {
-            Write-Host "[HATA] BepInEx\plugins\RaftSimplified içinde hiç mod DLL'i bulunamadı!" -ForegroundColor Red
+            Write-ErrorBox -Message "BepInEx\plugins\RaftSimplified içinde hiç mod DLL'i bulunamadı." -Hints @(
+                "İndirilen ZIP dosyasının eksiksiz ayıklandığından emin olun.",
+                "Antivirüs yazılımı DLL dosyalarını karantinaya almış olabilir; izin listesini kontrol edin."
+            )
             $exitCode = 1
         } else {
             Write-Host "[OK] BepInEx 5 çekirdeği hazır (winhttp.dll + BepInEx.dll)" -ForegroundColor Green
             Write-Host "[OK] BepInEx yasam dongusu zirhi aktif (HideManagerGameObject = true)" -ForegroundColor Green
             foreach ($p in $plugins) {
-                Write-Host "[OK] Yüklü mod: $($p.Name)" -ForegroundColor Green
+                $padLen = [math]::Max(2, 32 - $p.Name.Length)
+                $sizeTxt = Format-SizeKb -Bytes $p.Length
+                Write-Host ("[OK] Yüklü mod: {0}{1}{2}" -f $p.Name, (" " * $padLen), $sizeTxt) -ForegroundColor Green
             }
+
             Write-Host ""
-            Write-Host "==========================================================" -ForegroundColor Green
-            Write-Host "  KURULUM TAMAMLANDI!" -ForegroundColor Green
-            Write-Host "==========================================================" -ForegroundColor Green
-            Write-Host "1. Windows'ta Steam Başlatma Seçeneği eklemenize GEREK YOKTUR."
-            Write-Host "2. Steam'den Raft'ı normal şekilde başlatabilirsiniz."
-            Write-Host "3. Kontrol için oyun açıldıktan sonra şu dosyaya bakabilirsiniz:"
-            Write-Host "   $(Join-PathSafe $targetRaft 'BepInEx\LogOutput.log')"
-            Write-Host "4. Ayarlar (ilk açılış sonrası oluşur):"
-            Write-Host "   $(Join-PathSafe $targetRaft 'BepInEx\config')\com.mo4tal.raft.*.cfg"
-            Write-Host "5. Varsayılan kısayollar: Insert=Türkçe dil geçişi | F6=Can barları | F7=Pusula | F8=Varil rehberi | F9=Çevre hasadı | F10=Minimap | F11=Ekip durum barları | M=Deniz Haritası"
+            Write-BoxCard -BorderColor Green -TitleColor Green -BodyColor White -Lines @(
+                ("KURULUM TAMAMLANDI  ({0} mod aktif)" -f $plugins.Count),
+                "---",
+                "Windows'ta Steam Baslatma Secenegi eklemenize GEREK YOKTUR.",
+                "Steam'den Raft'i normal sekilde baslatabilirsiniz."
+            )
+
+            Write-Host ""
+            Write-Host "Ozet Yollar" -ForegroundColor Cyan
+            Write-Host ("─" * ($script:BoxInnerWidth + 2)) -ForegroundColor DarkGray
+            Write-KvRow -Label "Log Dosyasi" -Value (Join-PathSafe $targetRaft "BepInEx\LogOutput.log")
+            Write-KvRow -Label "Ayar Dosyalari" -Value ((Join-PathSafe $targetRaft "BepInEx\config") + "\com.mo4tal.raft.*.cfg")
+            $backupSummary = if ($SkipBackup) {
+                "Atlandi (-SkipBackup)"
+            } elseif (-not [string]::IsNullOrWhiteSpace($backupZipPath)) {
+                $backupZipPath
+            } else {
+                "Olusturulmadi (kayit klasoru henuz yok)"
+            }
+            Write-KvRow -Label "Kayit Yedegi" -Value $backupSummary -ValueColor Gray
+
+            Write-Host ""
+            Write-Host "Varsayilan Oyun Ici Kisayollar" -ForegroundColor Cyan
+            Write-Host ("─" * ($script:BoxInnerWidth + 2)) -ForegroundColor DarkGray
+            Write-Host "  Insert=Türkçe dil geçişi       |  F9=Çevre hasadı" -ForegroundColor Gray
+            Write-Host "  F6=Can barları                 |  F10=Minimap menzil/gizle" -ForegroundColor Gray
+            Write-Host "  F7=Pusula                      |  F11=Ekip durum barları" -ForegroundColor Gray
+            Write-Host "  F8=Varil rehberi               |  M=Deniz Haritası" -ForegroundColor Gray
         }
     }
 } catch {
-    Write-Host ""
-    Write-Host "[HATA] $($_.Exception.Message)" -ForegroundColor Red
     $ex = $_.Exception
     $isAccessDenied = $false
     $isIoLock = $false
@@ -627,11 +844,19 @@ try {
         elseif ($ex -is [System.IO.IOException]) { $isIoLock = $true }
         $ex = $ex.InnerException
     }
+    $hints = New-Object System.Collections.Generic.List[string]
     if ($isAccessDenied) {
-        Write-Host "[İPUCU] Hedef klasöre yazma izni yok (Program Files altında olabilir). KUR-WINDOWS.bat dosyasına sağ tıklayıp 'Yönetici olarak çalıştır' seçeneğini deneyin." -ForegroundColor Yellow
-    } elseif ($isIoLock) {
-        Write-Host "[İPUCU] Bir dosya başka bir program tarafından kilitli olabilir. Raft oyununun tamamen kapalı olduğundan ve antivirüsün dosyayı engellemediğinden emin olun." -ForegroundColor Yellow
+        $hints.Add("Hedef klasöre yazma izni yok (Program Files altında olabilir). KUR-WINDOWS.bat dosyasına sağ tıklayıp 'Yönetici olarak çalıştır' seçeneğini deneyin.")
     }
+    if ($isIoLock) {
+        $hints.Add("Bir dosya başka bir program tarafından kilitli olabilir. Raft oyununun tamamen kapalı olduğundan ve antivirüsün dosyayı engellemediğinden emin olun.")
+    }
+    if ($hints.Count -eq 0) {
+        $hints.Add("ZIP dosyasını önce 'Tümünü Ayıkla...' ile bir klasöre çıkarıp KUR-WINDOWS.bat dosyasını oradan çalıştırın.")
+        $hints.Add("Windows Defender SmartScreen uyarısı çıkarsa 'Ek bilgi' -> 'Yine de çalıştır' yolunu kullanın.")
+        $hints.Add("Raft oyununun tamamen kapalı olduğundan emin olun.")
+    }
+    Write-ErrorBox -Message $_.Exception.Message -Hints @($hints)
     $exitCode = 1
 }
 

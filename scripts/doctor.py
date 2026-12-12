@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -125,43 +126,102 @@ def badge(ok: bool, warn: bool = False) -> str:
     return "[UYARI]" if warn else "[EKSİK]"
 
 
+def _palette() -> dict[str, str]:
+    if sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+        return {
+            "reset": "\033[0m",
+            "bold": "\033[1m",
+            "dim": "\033[2m",
+            "cyan": "\033[36m",
+            "green": "\033[32m",
+            "yellow": "\033[33m",
+            "red": "\033[31m",
+        }
+    return {k: "" for k in ("reset", "bold", "dim", "cyan", "green", "yellow", "red")}
+
+
 def print_human(report: dict[str, object]) -> None:
+    c = _palette()
     platform_name = "Windows" if IS_WINDOWS else ("Linux / Steam Proton" if IS_LINUX else str(report["platform"]))
     proj = report["project"]  # type: ignore[index]
     raft = report["raft"]  # type: ignore[index]
     bep = report["bepinex"]  # type: ignore[index]
     tools = report["toolchain"]  # type: ignore[index]
 
-    print(f"=== {proj['name']} Ortam Sağlık Raporu ({platform_name}) ===")
-    print(f"{badge(proj['git_initialized'])} Proje kökü: {proj['root']} (git: {proj['git_initialized']})")
-    print(
-        f"{badge(raft['installed'])} Raft kurulumu: {raft['dir']} "
-        f"(Unity {raft['unity_version'] or '?'}, Build {raft['steam_build_id'] or '?'}, "
-        f"{raft['managed_dll_count']} Managed DLL)"
+    title = f"{proj['name']}  |  Ortam Sağlık Raporu ({platform_name})"
+    box_w = max(68, len(title) + 4)
+    rule = "─" * box_w
+
+    def print_section(heading: str) -> None:
+        tail = "─" * max(4, box_w - len(heading) - 4)
+        print(f"\n{c['cyan']}─── {heading} {tail}{c['reset']}")
+
+    def print_row(tag: str, color: str, label: str, value: str) -> None:
+        print(f"  {color}{tag:<8}{c['reset']} {c['dim']}{label:<24}:{c['reset']} {value}")
+
+    def status_color(ok: bool, warn: bool = False) -> str:
+        if ok:
+            return c["green"]
+        return c["yellow"] if warn else c["red"]
+
+    print(f"{c['cyan']}┌{rule}┐{c['reset']}")
+    print(f"{c['bold']}{c['cyan']}│ {title.ljust(box_w - 2)} │{c['reset']}")
+    print(f"{c['cyan']}└{rule}┘{c['reset']}")
+
+    print_section("Proje & Raft")
+    print_row(
+        badge(bool(proj["git_initialized"])),
+        status_color(bool(proj["git_initialized"])),
+        "Proje kökü",
+        f"{proj['root']} (git={proj['git_initialized']})",
     )
-    appdata_label = "Windows AppData kayıt/log" if IS_WINDOWS else "Proton kayıt/log"
-    print(
-        f"{badge(raft['appdata_exists'], warn=True)} {appdata_label}: "
-        f"Player.log={raft['player_log_exists']}, User/={raft['save_user_dir_exists']}"
+    print_row(
+        badge(bool(raft["installed"])),
+        status_color(bool(raft["installed"])),
+        "Raft kurulumu",
+        f"{raft['dir']} (Unity {raft['unity_version'] or '?'}, Build {raft['steam_build_id'] or '?'}, "
+        f"{raft['managed_dll_count']} Managed DLL)",
     )
+    appdata_label = "Windows AppData" if IS_WINDOWS else "Proton kayıt/log"
+    print_row(
+        badge(bool(raft["appdata_exists"]), warn=True),
+        status_color(bool(raft["appdata_exists"]), warn=True),
+        appdata_label,
+        f"Player.log={raft['player_log_exists']}, User/={raft['save_user_dir_exists']}",
+    )
+
+    print_section("Geliştirme Araçları")
     dotnet_hint = (
         "kurulu değil (kurmak için: winget install Microsoft.DotNet.SDK.8)"
         if IS_WINDOWS
         else "kurulu değil (mod derlemek için: bash scripts/setup-toolchain.sh --xdg)"
     )
-    print(f"{badge(bool(tools['dotnet']), warn=True)} .NET SDK: {tools['dotnet'] or dotnet_hint}")
-    print(
-        f"{badge(bool(tools['ilspycmd']), warn=True)} ilspycmd: {tools['ilspycmd'] or 'kurulu değil (metadata için inspect-raft.py hazır)'}"
+    print_row(
+        badge(bool(tools["dotnet"]), warn=True),
+        status_color(bool(tools["dotnet"]), warn=True),
+        ".NET SDK",
+        str(tools["dotnet"] or dotnet_hint),
+    )
+    print_row(
+        badge(bool(tools["ilspycmd"]), warn=True),
+        status_color(bool(tools["ilspycmd"]), warn=True),
+        "ilspycmd",
+        str(tools["ilspycmd"] or "kurulu değil (metadata için inspect-raft.py hazır)"),
     )
     if IS_WINDOWS:
         basic_ok = bool(tools["python"] and tools["git"])
-        print(f"{badge(basic_ok)} Temel araçlar: python, git")
+        basic_val = "python, git"
     else:
         basic_ok = all(tools[k] for k in ("python3", "git", "zip", "unzip", "curl"))
-        print(f"{badge(basic_ok)} Temel araçlar: python3, git, zip, unzip, curl")
-    print(
-        f"{badge(bep['installed_locally'], warn=True)} Yerel BepInEx 5: "
-        f"kurulu={bep['installed_locally']}, önbellek={len(bep['cached_archives'])} arşiv"
+        basic_val = "python3, git, zip, unzip, curl"
+    print_row(badge(basic_ok), status_color(basic_ok), "Temel araçlar", basic_val)
+
+    print_section("BepInEx 5 & Modlar")
+    print_row(
+        badge(bool(bep["installed_locally"]), warn=True),
+        status_color(bool(bep["installed_locally"]), warn=True),
+        "Yerel BepInEx 5",
+        f"kurulu={bep['installed_locally']}, önbellek={len(bep['cached_archives'])} arşiv, log={bep['log_exists']}",
     )
     hide_go = bool(bep["hide_manager_go_enabled"])
     hide_hint = (
@@ -169,13 +229,35 @@ def print_human(report: dict[str, object]) -> None:
         if hide_go
         else "pasif veya BepInEx.cfg eksik (etkinleştirmek için: make deploy)"
     )
-    print(f"{badge(hide_go, warn=True)} BepInEx yaşam döngüsü zırhı: {hide_hint}")
+    print_row(
+        badge(hide_go, warn=True),
+        status_color(hide_go, warn=True),
+        "Yaşam döngüsü zırhı",
+        hide_hint,
+    )
     deployed_map: dict[str, bool] = bep["deployed_plugins"]  # type: ignore[assignment]
     if deployed_map:
-        all_synced = all(deployed_map.values())
-        summary = ", ".join(f"{name}={'güncel' if ok else 'güncel-değil/eksik'}" for name, ok in deployed_map.items())
-        print(f"{badge(all_synced, warn=True)} Dağıtılmış modlar: {summary}")
-    print(f"[BİLGİ] Mod sayısı: {proj['mods_count']} | Paketlenmiş ZIP: {len(proj['dist_packages'])}")
+        synced_count = sum(1 for ok in deployed_map.values() if ok)
+        all_synced = synced_count == len(deployed_map)
+        print_row(
+            badge(all_synced, warn=True),
+            status_color(all_synced, warn=True),
+            "Dağıtılmış modlar",
+            f"{synced_count}/{len(deployed_map)} güncel",
+        )
+        name_w = max(len(name) for name in deployed_map)
+        for name, ok in deployed_map.items():
+            state_txt = "güncel" if ok else "güncel-değil/eksik"
+            state_col = c["green"] if ok else c["yellow"]
+            print(f"             {c['dim']}-{c['reset']} {name.ljust(name_w)}  {state_col}{state_txt}{c['reset']}")
+
+    print_section("Özet")
+    print_row(
+        "[BİLGİ]",
+        c["dim"],
+        "Mod / Paket sayısı",
+        f"{proj['mods_count']} mod projesi | {len(proj['dist_packages'])} paketlenmiş ZIP",
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
