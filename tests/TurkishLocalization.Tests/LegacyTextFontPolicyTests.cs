@@ -301,4 +301,23 @@ public class LegacyTextFontPolicyTests
 
         Assert.Equal(expected, actual);
     }
+
+    [Theory]
+    [InlineData(true, 20, false, 12)]
+    [InlineData(true, 10, false, 10)]
+    [InlineData(false, 20, false, 20)]
+    [InlineData(true, 20, true, 20)]
+    public void ComputeAdjustedBestFitMinSize_LowersMinSizeOnlyForUpgradedNonCounterBestFitTitles(
+        bool resizeTextForBestFit,
+        int currentMinSize,
+        bool isPreservedCounter,
+        int expected)
+    {
+        int actual = LegacyTextFontPolicy.ComputeAdjustedBestFitMinSize(
+            resizeTextForBestFit,
+            currentMinSize,
+            isPreservedCounter);
+
+        Assert.Equal(expected, actual);
+    }
 }

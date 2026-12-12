@@ -110,6 +110,7 @@ public sealed class TargetInspectionSnapshot
     public string RootName { get; set; } = string.Empty;
     public string HierarchyPath { get; set; } = string.Empty;
     public string Tag { get; set; } = string.Empty;
+    public string HitColliderTag { get; set; } = string.Empty;
     public string LayerName { get; set; } = string.Empty;
     public int Layer { get; set; }
     public string MeshName { get; set; } = string.Empty;

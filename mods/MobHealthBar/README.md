@@ -1,7 +1,7 @@
-# 🎯 `MobHealthBar` (`v1.1.2`) — Vanilla Raft Estetiğinde Yaratık Can Barı
+# 🎯 `MobHealthBar` (`v1.1.3`) — Vanilla Raft Estetiğinde Yaratık Can Barı
 
 Plugin GUID: `com.mo4tal.raft.mob-health-bar`  
-Sürüm: `1.1.2`
+Sürüm: `1.1.3`
 
 **MobHealthBar**, Redbeet Interactive tarafından Raft'ın kendi kullanıcı arayüzü için tasarlanmış hissi veren, her mesafede sıfır bulanıklıklı (`Screen-Space Overlay` projeksiyonlu), RPG gecikmeli hasar izli (`damage-chip`) ve kare başına **`0 B` GC tahsisatlı** baş üstü yaratık can barı eklentisidir.
 
@@ -12,7 +12,7 @@ Sürüm: `1.1.2`
    - Envanter, duraklatma menüsü, ara sahne veya vanilla HUD gizleme (`F2`) aktif olduğunda otomatik olarak gizlenir.
 
 2. **%100 Vanilla Raft Görsel Dili × RPG Dokunuşu:**
-   - Başlangıçta bir kez üretilen 9-slice prosedürel dokular: koyu ahşap/kömür çerçeve, `1px` sıcak parşömen iç kenarlık, organik dikey ışık vurgulu dolgu barı ve Boss/Alfa yaratıklar (`Anne Ayı`, `Gergedan Köpekbalığı`, `Alfa Sırtlan`) için özel altın çerçeve + elmas/arma madalyonu.
+   - Başlangıçta bir kez üretilen 9-slice prosedürel dokular: vanilla mat dalga odunu çerçeve (`#6E4E2E`→`#5A3E22`, `#3E2A17`), gömülü bar kuyusu (`#4A331C`), sıcak terakota düşman (`#B84A39`) ve adaçayı yeşili barışçıl (`#7FA35C`) dolgu tonlarıyla Boss/Alfa yaratıklar (`Anne Ayı`, `Gergedan Köpekbalığı`, `Alfa Sırtlan`) için özel altın çerçeve + elmas/arma madalyonu.
    - **Gecikmeli Hasar İzi (`DamageChipState`):** Hasar anında ana can barı anında düşerken sıcak fildişi/altın ikincil bar `~0.22 sn` tutunup yumuşakça yeni can değerine kayar; isteğe bağlı zarif darbe farkı (`-15`) göstergesi sunar.
    - **Evcil Hayvan Konforu:** Sal üzerindeki tam canlı (`%100 HP`) evcil hayvanlar (`Lama`, `Keçi`, `Tavuk`) varsayılan olarak gizlenir; yalnızca yaralandıklarında veya yakından doğrudan nişan alındığında sakin zeytin/kehribar tonuyla görünür. İsim etiketi (`Name Tag`) verilmiş evcil hayvanların özel adlarını destekler.
 
@@ -31,6 +31,6 @@ Sürüm: `1.1.2`
 - `[03. Evcil Hayvanlar]`: `HideFullHpDomestic` (`true`), `ShowDomesticOnAim` (`true`), `DomesticAimMaxDistance` (`10`), `ShowCustomPetNames` (`true`)
 - `[04. Gorunum ve Tipografi]`: `LanguageMode` (`Turkish`), `HpFormat` (`CurrentAndMax`), `ShowCreatureName`, `HitDeltaMode` (`InlineMinimal`), `ChipHoldSeconds`, `ChipGlideSpeed`, `UiScaleMultiplier` (`1.0`), `NearScale` (`0.96`), `FarScale` (`0.68`), `BarOpacity` (`0.78`)
 
-### `v1.1.1` İyileştirmeleri
-- **Kanvas Sınırı Koruması & `OnDestroy` Temizliği:** Tüm bar ve hasar farkı (`HitDeltaGroup`) konumları `_canvasRect.rect` ölçekli ekran kenar boşlukları içinde kırpılarak `4:3`, `16:10` ve ultra geniş (`21:9` / `32:9`) çözünürlüklerde kenardan taşma önlendi; oyun kapanışı dışındaki devre dışı bırakmalarda (`DestroyIfQuitting`) prosedürel dokular güvenle serbest bırakılır.
-- **Tek Geçişli SDF Underlay Optimizasyonu (`v1.1.0+`):** Slot başına 3 ekstra gölge `TextMeshProUGUI` bileşeni yerine paylaşımlı SDF `Underlay` shader materyali, daraltılmış bar boyutları (`128×10 px`, Boss `188×13 px`) ve kare içi `ConfigEntry`/kirli-durum önbelleklemesi.
+### `v1.1.3` İyileştirmeleri
+- **Vanilla Palet, Pusula Y-Koridoru & Altyazı/Harita Gizleme:** Vanilla HUD barlarıyla uyumlu mat dalga odunu ve terakota/adaçayı paleti, `Dialogue_UI.IsShowingDialogue` / `SeaChart` modal harita gizlemesi ve üst-orta `PlayerCompass` Y-koridoru kırpması eklendi.
+- **Tek Geçişli SDF Underlay & Kenar Kırpma (`v1.1.0+`):** Slot başına 3 ekstra gölge `TextMeshProUGUI` bileşeni yerine paylaşımlı SDF `Underlay` shader materyali, daraltılmış bar boyutları (`128×10 px`, Boss `188×13 px`), `_canvasRect.rect` kenar kırpma ve `DestroyIfQuitting` doku temizliği.

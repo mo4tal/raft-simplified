@@ -13,7 +13,9 @@ public static class HarvestSafetyClassifier
     private static readonly string[] RaftComponentPrefixes =
     {
         "Block",
-        "Raft",
+        "RaftBounds",
+        "RaftWeightManager",
+        "RaftFollowParent",
         "Storage_Small",
         "CookingStand",
         "CookingPot",
@@ -193,6 +195,37 @@ public static class HarvestSafetyClassifier
         "camera_rig",
     };
 
+    private static readonly string[] ProtectedUnityTags =
+    {
+        "Player",
+        "MacheteInteract",
+        "Ladder",
+        "Terrain",
+        "TerrainID_SNOW",
+        "TerrainID_ICE",
+        "MeshCombine",
+        "Varuna_Boss_Pillar",
+        "Varuna_Boss_Wall",
+        "AirPillar",
+        "LaserTarget",
+        "Volatile_Barrel",
+        "NetworkSpawnPoint",
+        "RespawnPointBed",
+        "NotPickupable",
+    };
+
+    private static readonly string[] ExactGroundObjectNames =
+    {
+        "plane",
+        "terrain",
+        "ground",
+        "water",
+        "ocean",
+        "sea",
+        "collider_ground",
+        "walkable",
+    };
+
     private static readonly string[] TerrainGroundKeywords =
     {
         "terrain",
@@ -300,6 +333,15 @@ public static class HarvestSafetyClassifier
         "duct",
         "vent_metal",
         "rust",
+        "parabol",
+        "antenna",
+        "satellite",
+        "radar",
+        "cable",
+        "machinery",
+        "engine",
+        "girder",
+        "railing",
     };
 
     private static readonly string[] StoneKeywords =
@@ -319,6 +361,15 @@ public static class HarvestSafetyClassifier
         "gravestone",
         "statue_stone",
         "pillar_stone",
+        "cliff",
+        "crag",
+        "outcrop",
+        "coral",
+        "reef",
+        "clam",
+        "shell",
+        "barnacle",
+        "stalagmite",
     };
 
     private static readonly string[] FoliageKeywords =
@@ -341,6 +392,9 @@ public static class HarvestSafetyClassifier
         "seaweed",
         "plant",
         "flower_deco",
+        "algae",
+        "algea",
+        "sponge",
     };
 
     private static readonly string[] WoodKeywords =
@@ -385,6 +439,24 @@ public static class HarvestSafetyClassifier
         "totem",
         "sign_wood",
         "log",
+        "fl_foundation",
+        "fl_pillar",
+        "fl_roof",
+        "fl_plank",
+        "fl_plywood",
+        "plywood",
+        "stick",
+        "wall",
+        "roof",
+        "pillar",
+        "post",
+        "board",
+        "driftwood",
+        "boathull",
+        "boat_hull",
+        "hull",
+        "mast",
+        "oar",
     };
 
     public static HarvestClassificationResult Classify(
@@ -534,7 +606,50 @@ public static class HarvestSafetyClassifier
             return true;
         }
 
+        if (HasAnyExactComponentToken(s.ComponentTypeNames, "Raft"))
+        {
+            return true;
+        }
+
         return HasAnyComponentToken(s.ComponentTypeNames, RaftComponentPrefixes, exactOrPrefix: true);
+    }
+
+    public static bool IsProtectedUnityTag(string? tag)
+    {
+        if (string.IsNullOrEmpty(tag) || string.Equals(tag, "Untagged", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < ProtectedUnityTags.Length; i++)
+        {
+            if (EqualsIgnoreCase(tag, ProtectedUnityTags[i]))
+            {
+                return true;
+            }
+        }
+
+        return ContainsIgnoreCase(tag, "Quest") ||
+               ContainsIgnoreCase(tag, "Terrain") ||
+               ContainsIgnoreCase(tag, "Varuna_Boss");
+    }
+
+    private static bool HasAnyExactComponentToken(IReadOnlyList<string>? componentNames, string targetToken)
+    {
+        if (componentNames == null || componentNames.Count == 0)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < componentNames.Count; i++)
+        {
+            if (EqualsIgnoreCase(componentNames[i], targetToken))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsPlayerOrLivingEntity(TargetInspectionSnapshot s)
@@ -571,8 +686,7 @@ public static class HarvestSafetyClassifier
             return true;
         }
 
-        if (EqualsIgnoreCase(s.Tag, "MacheteInteract") ||
-            ContainsIgnoreCase(s.Tag, "Quest"))
+        if (IsProtectedUnityTag(s.Tag) || IsProtectedUnityTag(s.HitColliderTag))
         {
             return true;
         }
@@ -604,6 +718,7 @@ public static class HarvestSafetyClassifier
         }
 
         if (EqualsIgnoreCase(s.Tag, "PickupHook") ||
+            EqualsIgnoreCase(s.HitColliderTag, "PickupHook") ||
             EqualsIgnoreCase(s.LayerName, "Item") ||
             EqualsIgnoreCase(s.LayerName, "DropItem") ||
             EqualsIgnoreCase(s.LayerName, "RaycastInteractable"))
@@ -669,6 +784,14 @@ public static class HarvestSafetyClassifier
             if (EqualsIgnoreCase(comp, "Terrain") ||
                 EqualsIgnoreCase(comp, "TerrainCollider") ||
                 EqualsIgnoreCase(comp, "ValidTerrainPointGenerator"))
+            {
+                return true;
+            }
+        }
+
+        for (int i = 0; i < ExactGroundObjectNames.Length; i++)
+        {
+            if (EqualsIgnoreCase(s.ObjectName, ExactGroundObjectNames[i]))
             {
                 return true;
             }

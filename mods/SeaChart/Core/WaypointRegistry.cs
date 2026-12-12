@@ -50,16 +50,17 @@ public sealed class WaypointRegistry
 
     public static readonly PinPaletteColor[] Palette =
     {
-        new("Mercan Kızılı", 232, 86, 72),
-        new("Kehribar Altını", 245, 194, 78),
-        new("Turkuaz Akıntı", 82, 212, 224),
-        new("Zümrüt Ada", 118, 214, 126),
-        new("Parşömen Fildişi", 244, 234, 206),
-        new("Kraliyet Moru", 198, 138, 240),
+        new("Mercan Kızılı", 208, 82, 64),
+        new("Kehribar Altını", 228, 178, 78),
+        new("Deniz Arduvazı", 104, 176, 194),
+        new("Ada Yeşili", 126, 174, 96),
+        new("Parşömen Fildişi", 242, 232, 206),
+        new("Mühür Moru", 172, 122, 196),
     };
 
     private readonly List<SeaChartPin> _pins = new(DefaultMaxPins);
     private int _nextId = 1;
+    private ushort _idNamespaceSalt;
     private int _maxPins = DefaultMaxPins;
 
     public int Count => _pins.Count;
@@ -70,6 +71,11 @@ public sealed class WaypointRegistry
     public void ConfigureMaxPins(int maxPins)
     {
         _maxPins = Math.Clamp(maxPins, 1, 16);
+    }
+
+    public void SetIdNamespaceSeed(ushort ownerSalt)
+    {
+        _idNamespaceSalt = (ushort)(ownerSalt & 0x3FFF);
     }
 
     public void Reset()
@@ -120,10 +126,26 @@ public sealed class WaypointRegistry
             return null;
         }
 
-        int id = forcedId ?? _nextId++;
-        if (id >= _nextId)
+        int id;
+        if (forcedId.HasValue)
         {
-            _nextId = id + 1;
+            id = forcedId.Value;
+            int idSalt = (id >> 16) & 0x3FFF;
+            if (idSalt == _idNamespaceSalt)
+            {
+                int lowSeq = _idNamespaceSalt == 0 ? id : (id & 0xFFFF);
+                if (lowSeq >= _nextId)
+                {
+                    _nextId = lowSeq + 1;
+                }
+            }
+        }
+        else
+        {
+            int seq = _nextId++;
+            id = _idNamespaceSalt == 0
+                ? seq
+                : ((_idNamespaceSalt << 16) | (seq & 0xFFFF));
         }
 
         var pin = new SeaChartPin

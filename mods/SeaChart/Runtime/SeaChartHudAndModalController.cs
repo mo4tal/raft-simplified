@@ -96,6 +96,10 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
     private readonly List<DiscoveredChunkIsland> _discoveredIslands = new(32);
     private readonly CachedRadarBlip[] _cachedRadarBlips = new CachedRadarBlip[MaxRadarBlips];
     private int _cachedRadarBlipCount;
+    private readonly int[] _pinLabelCacheIds = new int[PinRowPoolCount];
+    private readonly int[] _pinLabelCacheDist = new int[PinRowPoolCount];
+    private readonly string?[] _pinLabelCacheBase = new string?[PinRowPoolCount];
+    private readonly string?[] _pinLabelCacheFormatted = new string?[PinRowPoolCount];
     private readonly List<RaycastResult> _raycastResults = new(16);
     private PointerEventData? _pointerEventData;
 
@@ -1596,7 +1600,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                 {
                     PlotModalMarker(ref mCount, (float)(rAbsX - _panOffsetAbsX), (float)(rAbsZ - _panOffsetAbsZ),
                         viewYaw, viewPitch, halfW, halfH, ParchmentProceduralArt.PlayerArrowSprite,
-                        new Color32(118, 224, 245, 255), baseName);
+                        new Color32(126, 198, 214, 255), baseName);
                 }
             }
         }
@@ -1607,9 +1611,10 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             SeaChartPin p = pins[i];
             double dist = AbsoluteSeaCoordinates.Distance2D(playerAbsX, playerAbsZ, p.AbsX, p.AbsZ);
             PinPaletteColor pal = WaypointRegistry.GetColor(p.ColorIndex);
+            string markerText = GetOrFormatPinMarkerText(i, p, dist);
             PlotModalMarker(ref mCount, (float)(p.AbsX - _panOffsetAbsX), (float)(p.AbsZ - _panOffsetAbsZ),
                 viewYaw, viewPitch, halfW, halfH, ParchmentProceduralArt.PinSprites[(int)p.Icon % 6],
-                new Color32(pal.R, pal.G, pal.B, 255), $"{p.Label} ({dist:0}m)");
+                new Color32(pal.R, pal.G, pal.B, 255), markerText);
         }
 
         RefreshDiscoveredIslandsThrottled(state, now);
@@ -1628,7 +1633,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         for (int d = 0; d < _cachedRadarBlipCount && mCount < MaxOverlayMarkers; d++)
         {
             ref CachedRadarBlip blip = ref _cachedRadarBlips[d];
-            Color32 sigColor = blip.Targeted ? new Color32(102, 232, 245, 255) : new Color32(82, 186, 212, 230);
+            Color32 sigColor = blip.Targeted ? new Color32(124, 204, 218, 255) : new Color32(94, 168, 186, 235);
             PlotModalMarker(ref mCount, (float)(blip.AbsX - _panOffsetAbsX), (float)(blip.AbsZ - _panOffsetAbsZ),
                 viewYaw, viewPitch, halfW, halfH, ParchmentProceduralArt.PinSprites[4],
                 sigColor, blip.Label);
@@ -1655,6 +1660,30 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                 $"<b>Durum:</b> {anchorStr} • Blok: {blockCount}\n" +
                 $"<b>Keşif:</b> {state.Fog.RevealedCellCount} deniz sektörü • Pin: {pins.Count}/{state.Waypoints.MaxPins}";
         }
+    }
+
+    private string GetOrFormatPinMarkerText(int pinIndex, SeaChartPin pin, double distanceMeters)
+    {
+        int roundedDist = (int)Math.Round(distanceMeters);
+        if ((uint)pinIndex < (uint)_pinLabelCacheIds.Length &&
+            _pinLabelCacheIds[pinIndex] == pin.Id &&
+            _pinLabelCacheDist[pinIndex] == roundedDist &&
+            string.Equals(_pinLabelCacheBase[pinIndex], pin.Label, StringComparison.Ordinal) &&
+            _pinLabelCacheFormatted[pinIndex] != null)
+        {
+            return _pinLabelCacheFormatted[pinIndex]!;
+        }
+
+        string formatted = $"{pin.Label} ({roundedDist}m)";
+        if ((uint)pinIndex < (uint)_pinLabelCacheIds.Length)
+        {
+            _pinLabelCacheIds[pinIndex] = pin.Id;
+            _pinLabelCacheDist[pinIndex] = roundedDist;
+            _pinLabelCacheBase[pinIndex] = pin.Label;
+            _pinLabelCacheFormatted[pinIndex] = formatted;
+        }
+
+        return formatted;
     }
 
     private void SyncFogOverlayTexture(FogOfWarGrid fog)
@@ -2078,22 +2107,22 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         _minimapWindArrowRect.sizeDelta = new Vector2(18f, 18f);
         var windImg = windGo.AddComponent<Image>();
         windImg.sprite = ParchmentProceduralArt.PlayerArrowSprite;
-        windImg.color = new Color(0.45f, 0.86f, 0.96f, 0.92f);
+        windImg.color = new Color(0.56f, 0.78f, 0.85f, 0.94f);
         windImg.raycastTarget = false;
 
-        // Sağ alt menzil rozeti
-        var zoomPill = CreatePanel("ZoomPill", _minimapRingRect, ParchmentProceduralArt.WoodInsetPanel,
+        // Sağ alt menzil rozeti (Vanilla driftwood)
+        var zoomPill = CreatePanel("ZoomPill", _minimapRingRect, ParchmentProceduralArt.WoodWellSprite,
             new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-4f, 4f), new Vector2(46f, 18f));
         _minimapZoomPillText = CreateTmp("ZoomText", zoomPill.transform, 10f, FontStyles.Bold,
-            new Color(0.96f, 0.90f, 0.74f, 0.98f), TextAlignmentOptions.Center, useUnderlay: true);
+            new Color(0.98f, 0.96f, 0.90f, 0.98f), TextAlignmentOptions.Center, useUnderlay: true);
         SetStretch(_minimapZoomPillText.rectTransform, 2f, 2f, 1f, 1f);
 
-        // Alt telemetri şeridi
-        var telePill = CreatePanel("TelemetryPill", _minimapRect, ParchmentProceduralArt.WoodInsetPanel,
-            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(190f, 28f));
+        // Alt telemetri şeridi (PlayerCompass stili yumuşak kenarsız vinyet)
+        var telePill = CreatePanel("TelemetryPill", _minimapRect, ParchmentProceduralArt.TelemetryVignetteSprite,
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -2f), new Vector2(204f, 28f));
         _minimapTelemetryRect = telePill.GetComponent<RectTransform>();
-        _minimapTelemetryText = CreateTmp("TelemetryText", telePill.transform, 10.0f, FontStyles.Bold,
-            new Color(0.95f, 0.91f, 0.80f, 0.98f), TextAlignmentOptions.Center, useUnderlay: true);
+        _minimapTelemetryText = CreateTmp("TelemetryText", telePill.transform, 11.0f, FontStyles.Bold,
+            new Color(0.98f, 0.96f, 0.91f, 0.99f), TextAlignmentOptions.Center, useUnderlay: true);
         SetStretch(_minimapTelemetryText.rectTransform, 4f, 4f, 2f, 2f);
 
         _minimapRoot.SetActive(false);
@@ -2110,7 +2139,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         backdropGo.transform.SetParent(modalRt, false);
         SetStretch(backdropGo.AddComponent<RectTransform>(), 0f, 0f, 0f, 0f);
         var backdropImg = backdropGo.AddComponent<Image>();
-        backdropImg.color = new Color(0.03f, 0.04f, 0.05f, 0.66f);
+        backdropImg.color = new Color(0.075f, 0.055f, 0.035f, 0.72f);
         backdropImg.raycastTarget = true;
 
         // Ana Parşömen Rulosu (%100 opak parşömen kağıdı + duyarlı boyutlandırma)
@@ -2187,8 +2216,12 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                 if (_modalSemi3DMode) _forceModalRenderNextFrame = true;
             });
 
-        CreateToolbarButton("BtnCloseMap", _headerBarRect, 88f, 32f,
+        Button closeBtn = CreateToolbarButton("BtnCloseMap", _headerBarRect, 88f, 32f,
             "Kapat [M]", out _, () => SetModalOpen(false));
+        if (closeBtn.targetGraphic is Image closeImg && ParchmentProceduralArt.TerracottaButtonSprite != null)
+        {
+            closeImg.sprite = ParchmentProceduralArt.TerracottaButtonSprite;
+        }
 
         // Sol Harita Görünüm Penceresi
         GameObject mapFrame = CreatePanel("MapViewportFrame", _sheetRect, ParchmentProceduralArt.WoodInsetPanel,
@@ -2346,7 +2379,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         hdr.rectTransform.offsetMax = new Vector2(-14f, -90f);
         hdr.text = "Yeni Pin Ayarı (Haritaya Sol Tıkla)";
 
-        var inputBg = CreatePanel("PinNameBox", sideRt, ParchmentProceduralArt.WoodInsetPanel,
+        var inputBg = CreatePanel("PinNameBox", sideRt, ParchmentProceduralArt.WoodWellSprite,
             new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -118f), new Vector2(-28f, 30f), raycastTarget: true);
         var textGo = new GameObject("InputText");
         textGo.transform.SetParent(inputBg.transform, false);
@@ -2355,7 +2388,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         var inputText = textGo.AddComponent<TextMeshProUGUI>();
         if (_font != null) inputText.font = _font;
         inputText.fontSize = 12.2f;
-        inputText.color = Color.white;
+        inputText.color = new Color(0.98f, 0.96f, 0.91f, 1f);
         inputText.raycastTarget = false;
 
         var phGo = new GameObject("Placeholder");
@@ -2364,7 +2397,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         var phText = phGo.AddComponent<TextMeshProUGUI>();
         if (_font != null) phText.font = _font;
         phText.fontSize = 12f;
-        phText.color = new Color(0.75f, 0.70f, 0.60f, 0.65f);
+        phText.color = new Color(0.84f, 0.77f, 0.64f, 0.70f);
         phText.text = "Pin adı yaz (isteğe bağlı)...";
         phText.raycastTarget = false;
 
@@ -2388,11 +2421,19 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             rt.anchoredPosition = new Vector2(16f + (i * 48f), -156f);
             rt.sizeDelta = new Vector2(36f, 24f);
             var img = btnGo.AddComponent<Image>();
-            img.sprite = ParchmentProceduralArt.WoodButtonSprite;
+            img.sprite = ParchmentProceduralArt.ColorSwatchSprite ?? ParchmentProceduralArt.WoodButtonSprite;
+            img.type = Image.Type.Sliced;
             img.color = new Color32(pal.R, pal.G, pal.B, 255);
             img.raycastTarget = true;
             var btn = btnGo.AddComponent<Button>();
             btn.targetGraphic = img;
+            ColorBlock swatchCb = btn.colors;
+            swatchCb.normalColor = Color.white;
+            swatchCb.highlightedColor = new Color(1.10f, 1.08f, 1.04f, 1f);
+            swatchCb.pressedColor = new Color(0.85f, 0.80f, 0.74f, 1f);
+            swatchCb.selectedColor = Color.white;
+            swatchCb.fadeDuration = 0.08f;
+            btn.colors = swatchCb;
             btn.onClick.AddListener(() => { _selectedPinColor = (byte)colorIdx; RefreshSelectionBorders(); });
             _colorSwatchBorders[i] = img;
 
@@ -2407,6 +2448,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             irt.sizeDelta = new Vector2(36f, 28f);
             var ibg = iconGo.AddComponent<Image>();
             ibg.sprite = ParchmentProceduralArt.WoodButtonSprite;
+            ibg.type = Image.Type.Sliced;
             ibg.raycastTarget = true;
             _iconChoiceBorders[i] = ibg;
 
@@ -2416,10 +2458,18 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             var gImg = glyphGo.AddComponent<Image>();
             gImg.sprite = ParchmentProceduralArt.PinSprites[i];
             gImg.preserveAspect = true;
+            gImg.color = new Color(0.98f, 0.95f, 0.88f, 0.98f);
             gImg.raycastTarget = false;
 
             var ibtn = iconGo.AddComponent<Button>();
             ibtn.targetGraphic = ibg;
+            ColorBlock iconCb = ibtn.colors;
+            iconCb.normalColor = Color.white;
+            iconCb.highlightedColor = new Color(1.12f, 1.07f, 0.96f, 1f);
+            iconCb.pressedColor = new Color(0.84f, 0.77f, 0.66f, 1f);
+            iconCb.selectedColor = Color.white;
+            iconCb.fadeDuration = 0.08f;
+            ibtn.colors = iconCb;
             ibtn.onClick.AddListener(() => { _selectedPinIcon = (PinIconKind)iconIdx; RefreshSelectionBorders(); });
         }
 
@@ -2477,7 +2527,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
 
         for (int i = 0; i < PinRowPoolCount; i++)
         {
-            GameObject rowGo = CreatePanel($"PinRow_{i}", _pinListContentRect, ParchmentProceduralArt.WoodInsetPanel,
+            GameObject rowGo = CreatePanel($"PinRow_{i}", _pinListContentRect, ParchmentProceduralArt.WoodWellSprite,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -(i * 36f)), new Vector2(-4f, 32f), raycastTarget: true);
             Image rowImg = rowGo.GetComponent<Image>();
@@ -2494,7 +2544,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             dotImg.raycastTarget = false;
 
             TextMeshProUGUI titleTmp = CreateTmp("PinTitle", rowGo.transform, 11.2f, FontStyles.Bold,
-                Color.white, TextAlignmentOptions.MidlineLeft, useUnderlay: true);
+                new Color(0.98f, 0.96f, 0.91f, 1f), TextAlignmentOptions.MidlineLeft, useUnderlay: true);
             titleTmp.rectTransform.anchorMin = new Vector2(0f, 0f);
             titleTmp.rectTransform.anchorMax = new Vector2(1f, 1f);
             titleTmp.rectTransform.offsetMin = new Vector2(26f, 0f);
@@ -2551,6 +2601,10 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                         SeaChartPatches.BroadcastSyncMessage(new SeaChartSyncMessage { Kind = SeaChartSyncKind.PinDelete, PinId = pinId });
                     }
                 }, pivot: new Vector2(1f, 0.5f), fontSize: 10.5f);
+            if (delBtn.targetGraphic is Image delImg && ParchmentProceduralArt.TerracottaButtonSprite != null)
+            {
+                delImg.sprite = ParchmentProceduralArt.TerracottaButtonSprite;
+            }
 
             rowGo.SetActive(false);
             _pinRows[i] = new PinListRowSlot
@@ -2578,7 +2632,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         img.preserveAspect = true;
         img.raycastTarget = false;
 
-        TextMeshProUGUI lbl = CreateTmp("Lbl", rt, fontSize, FontStyles.Bold, Color.white, TextAlignmentOptions.Top, useUnderlay: true);
+        TextMeshProUGUI lbl = CreateTmp("Lbl", rt, fontSize, FontStyles.Bold, new Color(0.98f, 0.96f, 0.91f, 1f), TextAlignmentOptions.Top, useUnderlay: true);
         lbl.rectTransform.anchorMin = new Vector2(0.5f, 0f);
         lbl.rectTransform.anchorMax = new Vector2(0.5f, 0f);
         lbl.rectTransform.pivot = new Vector2(0.5f, 1f);
@@ -2625,10 +2679,18 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             anchor, anchor, pivot ?? anchor, pos, size, raycastTarget: true);
         var btn = go.AddComponent<Button>();
         btn.targetGraphic = go.GetComponent<Image>();
+        ColorBlock cb = btn.colors;
+        cb.normalColor = Color.white;
+        cb.highlightedColor = new Color(1.12f, 1.07f, 0.96f, 1f);
+        cb.pressedColor = new Color(0.84f, 0.77f, 0.66f, 1f);
+        cb.selectedColor = Color.white;
+        cb.disabledColor = new Color(0.55f, 0.50f, 0.44f, 0.45f);
+        cb.fadeDuration = 0.08f;
+        btn.colors = cb;
         btn.onClick.AddListener(onClick);
 
         labelTmp = CreateTmp("Label", go.transform, fontSize, FontStyles.Bold,
-            new Color(0.98f, 0.94f, 0.84f, 1f), TextAlignmentOptions.Center, useUnderlay: true);
+            new Color(0.98f, 0.96f, 0.91f, 1f), TextAlignmentOptions.Center, useUnderlay: true);
         labelTmp.text = label;
         SetStretch(labelTmp.rectTransform, 4f, 4f, 1f, 1f);
         return btn;

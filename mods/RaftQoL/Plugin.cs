@@ -17,7 +17,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.raft-qol";
     public const string PluginName = "RaftQoL";
-    public const string PluginVersion = "1.3.1";
+    public const string PluginVersion = "1.3.2";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static RaftQoLConfig Settings { get; private set; } = null!;

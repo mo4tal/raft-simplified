@@ -18,7 +18,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.sea-chart";
     public const string PluginName = "SeaChart";
-    public const string PluginVersion = "1.2.0";
+    public const string PluginVersion = "1.2.1";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static SeaChartConfig Settings { get; private set; } = null!;

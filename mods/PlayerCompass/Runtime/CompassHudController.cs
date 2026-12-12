@@ -109,6 +109,8 @@ internal sealed class CompassHudController : MonoBehaviour
     private bool _externalPluginCheckDone;
     private bool _hasSeaChartMod;
     private bool _hasBarrelLootMod;
+    private bool _seaChartModalProbeDone;
+    private Func<bool>? _seaChartModalOpenFn;
 
     private bool _isUiBuilt;
     private bool _hudRootActive;
@@ -578,11 +580,19 @@ internal sealed class CompassHudController : MonoBehaviour
         }
 
         MenuType activeMenu = CanvasHelper.ActiveMenu;
-        if (activeMenu == MenuType.PauseMenu ||
-            activeMenu == MenuType.Cutscene ||
-            activeMenu == MenuType.DeathMenu)
+        if (activeMenu == MenuType.PauseMenu || activeMenu == MenuType.Cutscene || activeMenu == MenuType.DeathMenu || IsSeaChartModalOpen())
         {
             return false;
+        }
+
+        // Envanter/Üretim ekranında SelectedRecipeBox açıksa üst orta pusula şeridiyle çakışmaması için gizle
+        if (activeMenu == MenuType.Inventory)
+        {
+            CraftingMenu? cm = ComponentManager<CraftingMenu>.Value;
+            if (cm != null && cm.gameObject.activeInHierarchy)
+            {
+                return false;
+            }
         }
 
         if (cfg.HideWhenMenuOpen && activeMenu != MenuType.None && activeMenu != MenuType.ChatField)
@@ -598,6 +608,35 @@ internal sealed class CompassHudController : MonoBehaviour
 
         camTransform = ResolveCameraTransform(localPlayer);
         return camTransform != null;
+    }
+
+    private bool IsSeaChartModalOpen()
+    {
+        if (!_seaChartModalProbeDone && Raft_Network.WorldHasBeenRecieved)
+        {
+            _seaChartModalProbeDone = true;
+            try
+            {
+                Type? t = HarmonyLib.AccessTools.TypeByName("RaftSimplified.SeaChart.Runtime.SeaChartHudAndModalController");
+                System.Reflection.MethodInfo? getter = t?.GetProperty(
+                    "IsMapModalOpen",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                    ?.GetGetMethod(nonPublic: true);
+                if (getter != null)
+                {
+                    _seaChartModalOpenFn = Delegate.CreateDelegate(
+                        typeof(Func<bool>),
+                        getter,
+                        throwOnBindFailure: false) as Func<bool>;
+                }
+            }
+            catch
+            {
+                _seaChartModalOpenFn = null;
+            }
+        }
+
+        return _seaChartModalOpenFn != null && _seaChartModalOpenFn();
     }
 
     private static Network_Player? ResolveLocalPlayer()

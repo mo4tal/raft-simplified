@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>HarvestEverything</AssemblyName>
     <RootNamespace>RaftSimplified.HarvestEverything</RootNamespace>
-    <Version>1.0.4</Version>
+    <Version>1.1.0</Version>
     <Description>Hikaye ve sal korumali, sifir .rgd kayit bozulmasi garantili, boyut duyarli cevre ve ada nesnesi hasat modu.</Description>
   </PropertyGroup>
 
@@ -41,6 +41,10 @@
     </Reference>
     <Reference Include="Unity.InputSystem">
       <HintPath>$(RaftManagedDir)/Unity.InputSystem.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.AnimationModule">
+      <HintPath>$(RaftManagedDir)/UnityEngine.AnimationModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

@@ -373,11 +373,28 @@ internal static class HarvestRuntimeController
             baseMask = ~((1 << 2) | (1 << 4));
         }
 
+        // LayerMasks.MASK_IgnorePlayer (0x000b7e33) Tree (15) ve Debris (27) katmanlarını
+        // içermez; dekoratif ağaçlar ve sal/enkaz parçaları için bunları açıkça ekle.
+        int treeLayer = LayerMask.NameToLayer("Tree");
+        int debrisLayer = LayerMask.NameToLayer("Debris");
+        int obstructionLayer = LayerMask.NameToLayer("Obstruction");
+        baseMask |= (1 << 0) | (1 << 15) | (1 << 16) | (1 << 27);
+        if (treeLayer >= 0) baseMask |= 1 << treeLayer;
+        if (debrisLayer >= 0) baseMask |= 1 << debrisLayer;
+        if (obstructionLayer >= 0) baseMask |= 1 << obstructionLayer;
+
+        int uiLayer = LayerMask.NameToLayer("UI");
+        int ignoreRaycastLayer = LayerMask.NameToLayer("Ignore Raycast");
         int excludeMask =
             LayerMasks.MASK_Water.value |
             LayerMasks.MASK_TransparentFX.value |
             LayerMasks.MASK_Players.value |
-            LayerMasks.MASK_RemotePlayer.value;
+            LayerMasks.MASK_RemotePlayer.value |
+            (1 << 2) |
+            (1 << 4) |
+            (1 << 5);
+        if (uiLayer >= 0) excludeMask |= 1 << uiLayer;
+        if (ignoreRaycastLayer >= 0) excludeMask |= 1 << ignoreRaycastLayer;
 
         _cachedHarvestMask = baseMask & ~excludeMask;
         _cachedHarvestMaskInitialized = _cachedHarvestMask != 0;

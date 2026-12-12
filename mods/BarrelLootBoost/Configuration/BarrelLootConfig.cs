@@ -99,7 +99,9 @@ internal sealed class BarrelLootConfig
     public TierConfigEntries Tier2 { get; }
     public TierConfigEntries Tier3 { get; }
 
+    private readonly ConfigFile _configFile;
     private readonly object _cacheSync = new();
+    private bool _eventsAttached;
     private BarrelLootSettings? _cachedSettings;
     private ProbabilisticLootOptions? _cachedProbOptions;
     private BarrelScopeOptions? _cachedScope;
@@ -113,8 +115,7 @@ internal sealed class BarrelLootConfig
 
     public BarrelLootConfig(ConfigFile config)
     {
-        config.SettingChanged += (_, _) => InvalidateCache();
-        config.ConfigReloaded += (_, _) => InvalidateCache();
+        _configFile = config ?? throw new ArgumentNullException(nameof(config));
 
         Enabled = config.Bind(
             "General",
@@ -468,6 +469,32 @@ internal sealed class BarrelLootConfig
         };
 
         RefreshUiOptionsCache();
+
+        _configFile.SettingChanged += OnConfigSettingChanged;
+        _configFile.ConfigReloaded += OnConfigReloaded;
+        _eventsAttached = true;
+    }
+
+    public void DetachEvents()
+    {
+        if (!_eventsAttached)
+        {
+            return;
+        }
+
+        _configFile.SettingChanged -= OnConfigSettingChanged;
+        _configFile.ConfigReloaded -= OnConfigReloaded;
+        _eventsAttached = false;
+    }
+
+    private void OnConfigSettingChanged(object? sender, SettingChangedEventArgs e)
+    {
+        InvalidateCache();
+    }
+
+    private void OnConfigReloaded(object? sender, EventArgs e)
+    {
+        InvalidateCache();
     }
 
     private static TierConfigEntries BindTier(
@@ -610,6 +637,15 @@ internal sealed class BarrelLootConfig
 
     private void RefreshUiOptionsCache()
     {
+        if (Enabled == null ||
+            ShowTopRightToastNotifications == null ||
+            ShowCompactHudStatus == null ||
+            ShowInventoryGuidePanel == null ||
+            ToggleHudKey == null)
+        {
+            return;
+        }
+
         _cachedUiOptions = new CachedBarrelUiOptions(
             enabled: Enabled.Value,
             showTopRightToasts: ShowTopRightToastNotifications.Value,

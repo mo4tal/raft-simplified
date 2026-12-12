@@ -45,6 +45,7 @@ internal static class HarvestToolAndWorldPatches
     private const float HookScrapeIntervalSeconds = 0.55f;
     private static float _hookScrapeTimer;
     private static int _hookScrapeTargetId;
+    private static int _customShovelActiveInstanceId;
 
     // =========================================================================
     // 1. BALTA (Axe_Stone, Axe, Axe_Titanium) -> Axe.OnAxeHit()
@@ -204,8 +205,104 @@ internal static class HarvestToolAndWorldPatches
     }
 
     // =========================================================================
-    // 3. KÜREK (Shovel) -> Shovel.DigDown()
+    // 3. KÜREK (Shovel) -> Shovel.ChannelItem() + Shovel.DigDown()
     // =========================================================================
+
+    [HarmonyPatch(typeof(Shovel), nameof(Shovel.ChannelItem), new Type[0])]
+    [HarmonyPostfix]
+    private static void ShovelChannelItemPostfix(Shovel __instance, ref bool __result)
+    {
+        if (__instance == null)
+        {
+            return;
+        }
+
+        int instanceId = __instance.GetInstanceID();
+        if (__result)
+        {
+            _customShovelActiveInstanceId = 0;
+            return;
+        }
+
+        Network_Player? player = UsableToolPlayerRef(__instance);
+        if (player == null || !player.IsLocalPlayer)
+        {
+            return;
+        }
+
+        try
+        {
+            bool shouldSwingForProp = false;
+            if (__instance.gameObject.activeInHierarchy &&
+                HarvestRuntimeController.CanHarvestRightNow() &&
+                ShovelCurrentTargetRef(__instance) == null)
+            {
+                TreasurePointManager? treasureMgr = ShovelTreasureMgrRef(__instance) ?? ComponentManager<TreasurePointManager>.Value;
+                bool nearBuriedTreasure = false;
+                if (treasureMgr != null)
+                {
+                    TreasurePoint? closest = treasureMgr.GetClosestTreasurePointTo(
+                        player.FeetPosition,
+                        5f,
+                        includeUnBuried: false,
+                        includeUnrevealed: false,
+                        out float dist);
+                    nearBuriedTreasure = closest != null && dist < 3f;
+                }
+
+                if (!nearBuriedTreasure)
+                {
+                    float range = Plugin.Settings.CachedHarvestRange;
+                    if (Helper.HitAtCursor(out RaycastHit hit, range, HarvestRuntimeController.GetHarvestRaycastMask(), QueryTriggerInteraction.Ignore) &&
+                        hit.collider != null &&
+                        HarvestRuntimeController.TryInspectCollider(
+                            hit.collider,
+                            HarvestToolKind.Shovel,
+                            out _,
+                            out _,
+                            out _,
+                            out _))
+                    {
+                        shouldSwingForProp = true;
+                    }
+                }
+            }
+
+            if (shouldSwingForProp)
+            {
+                if (player.Animator != null && player.Animator.anim != null)
+                {
+                    player.Animator.anim.SetBool("ItemHit", true);
+                }
+
+                _customShovelActiveInstanceId = instanceId;
+                __result = true;
+            }
+            else if (_customShovelActiveInstanceId == instanceId)
+            {
+                _customShovelActiveInstanceId = 0;
+                if (player.Animator != null && player.Animator.anim != null)
+                {
+                    player.Animator.anim.SetBool("ItemHit", false);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _customShovelActiveInstanceId = 0;
+            Plugin.Log.LogDebug($"Kürek çevre hasadı yönlendirmesi işlenemedi: {ex.Message}");
+        }
+    }
+
+    [HarmonyPatch(typeof(Shovel), nameof(Shovel.ResetShovel), new Type[0])]
+    [HarmonyPostfix]
+    private static void ShovelResetShovelPostfix(Shovel __instance)
+    {
+        if (__instance != null && _customShovelActiveInstanceId == __instance.GetInstanceID())
+        {
+            _customShovelActiveInstanceId = 0;
+        }
+    }
 
     [HarmonyPatch(typeof(Shovel), nameof(Shovel.DigDown), new Type[0])]
     [HarmonyPrefix]
@@ -408,6 +505,7 @@ internal static class HarvestToolAndWorldPatches
     [HarmonyPostfix]
     private static void HelperOnLeaveGamePostfix()
     {
+        _customShovelActiveInstanceId = 0;
         ResetHookScrapeProgress();
         HarvestRuntimeController.ResetWorldSession();
     }

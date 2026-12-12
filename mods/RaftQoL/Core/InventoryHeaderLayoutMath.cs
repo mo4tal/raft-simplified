@@ -251,14 +251,16 @@ public static class InventoryHeaderLayoutMath
         }
 
         float idealTopY;
-        if (input.HasMeasuredChestMargins)
+        if (input.HasTitleBounds && IsFinite(input.TitleMinY) && IsFinite(input.TitleMaxY) && input.TitleMaxY >= input.TitleMinY)
         {
-            idealTopY = panel.MaxY - desiredTop;
-        }
-        else if (input.HasTitleBounds && IsFinite(input.TitleMinY) && IsFinite(input.TitleMaxY) && input.TitleMaxY >= input.TitleMinY)
-        {
+            // Başlık ("Envanter") sınırları ölçülebiliyorsa sandık kenar boşluğu gelse bile
+            // dikeyde başlık metniyle tam hizala (yatayda desiredRight korunur).
             float titleCenterY = (input.TitleMinY + input.TitleMaxY) * 0.5f;
             idealTopY = titleCenterY + (btnH * 0.5f);
+        }
+        else if (input.HasMeasuredChestMargins)
+        {
+            idealTopY = panel.MaxY - desiredTop;
         }
         else if (input.HasSlotGridTopY && IsFinite(input.SlotGridTopY))
         {

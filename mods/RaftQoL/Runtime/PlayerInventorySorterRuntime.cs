@@ -138,7 +138,9 @@ internal static class PlayerInventorySorterRuntime
             Canvas.ForceUpdateCanvases();
         }
 
-        RectTransform panelRect = ResolveMainInventoryPanelRect(playerInventory);
+        RectTransform inventoryRootRect = playerInventory.GetComponent<RectTransform>() ?? (RectTransform)playerInventory.transform;
+        RectTransform visualPanelRect = ResolveMainInventoryPanelRect(playerInventory);
+        RectTransform buttonHostRect = ResolveInteractiveButtonHostRect(inventoryRootRect, visualPanelRect);
 
         GameObject? templateBtn = TryFindVanillaChestSortButtonPrefab(out ChestSortButtonMetrics metrics);
         _chestMetrics = metrics;
@@ -147,7 +149,7 @@ internal static class PlayerInventorySorterRuntime
         GameObject createdBtn;
         if (templateBtn != null)
         {
-            createdBtn = UnityEngine.Object.Instantiate(templateBtn, panelRect, worldPositionStays: false);
+            createdBtn = UnityEngine.Object.Instantiate(templateBtn, buttonHostRect, worldPositionStays: false);
             createdBtn.name = "RaftSimplified_PlayerSortButton";
 
             RectTransform? rt = createdBtn.GetComponent<RectTransform>();
@@ -157,12 +159,13 @@ internal static class PlayerInventorySorterRuntime
             }
 
             rt.localRotation = Quaternion.identity;
+            NormalizeClonedSortButtonHierarchy(createdBtn, buttonHostRect.gameObject.layer);
             _attachedButtonRect = rt;
-            _attachedPanelRect = panelRect;
+            _attachedPanelRect = visualPanelRect;
         }
         else
         {
-            createdBtn = BuildFallbackVanillaStyledSortButton(panelRect);
+            createdBtn = BuildFallbackVanillaStyledSortButton(buttonHostRect, visualPanelRect);
         }
 
         Button? uiButton = createdBtn.GetComponent<Button>() ?? createdBtn.GetComponentInChildren<Button>(true);
@@ -170,6 +173,8 @@ internal static class PlayerInventorySorterRuntime
         {
             uiButton = createdBtn.AddComponent<Button>();
         }
+
+        EnsureSortButtonInteractable(createdBtn, uiButton);
 
         // Sandık prefab'ından gelen kalıcı (m_PersistentCalls) Sort() bağlantısını tamamen sıfırla;
         // böylece PlayerInventory.Clear() ASLA tetiklenmez ve ekipmanlar %100 korunur!
@@ -181,15 +186,15 @@ internal static class PlayerInventorySorterRuntime
         _attachedSortButton = createdBtn;
         _attachedUiButton = uiButton;
         _boundInventory = playerInventory;
-        _boundCanvas = playerInventory.GetComponentInParent<Canvas>();
+        _boundCanvas = ResolveGoverningCanvas(buttonHostRect) ?? playerInventory.GetComponentInParent<Canvas>();
 
         RepositionButtonOnPanel(playerInventory, forceLayoutUpdate: playerInventory.gameObject.activeInHierarchy);
         _pendingPostOpenSyncFlagIfNeeded(playerInventory);
         SetAttachedButtonEnabledOnInventory(playerInventory, enabled: true);
 
         Plugin.Log.LogInfo(
-            $"Oyuncu envanteri Sırala (Sort) butonu '{panelRect.name}' başlık köşesine eklendi " +
-            $"(kaynak={(templateBtn != null ? "VanillaSandikPrefab" : "ProsedurelKareIkon")}, " +
+            $"Oyuncu envanteri Sırala (Sort) butonu '{buttonHostRect.name}' raycaster tuvaline eklendi " +
+            $"(ölçümPanel='{visualPanelRect.name}', kaynak={(templateBtn != null ? "VanillaSandikPrefab" : "ProsedurelKareIkon")}, " +
             $"konum=({_baseAnchoredPos.x:0.#}, {_baseAnchoredPos.y:0.#})).");
     }
 
@@ -498,13 +503,17 @@ internal static class PlayerInventorySorterRuntime
             }
         }
 
-        RectTransform panelRect = ResolveMainInventoryPanelRect(playerInventory);
-        if (!ReferenceEquals(_attachedSortButton.transform.parent, panelRect))
+        RectTransform inventoryRootRect = playerInventory.GetComponent<RectTransform>() ?? (RectTransform)playerInventory.transform;
+        RectTransform visualPanelRect = ResolveMainInventoryPanelRect(playerInventory);
+        RectTransform buttonHostRect = ResolveInteractiveButtonHostRect(inventoryRootRect, visualPanelRect);
+
+        if (!ReferenceEquals(_attachedSortButton.transform.parent, buttonHostRect))
         {
-            _attachedSortButton.transform.SetParent(panelRect, worldPositionStays: false);
+            _attachedSortButton.transform.SetParent(buttonHostRect, worldPositionStays: false);
         }
 
-        _attachedPanelRect = panelRect;
+        _attachedSortButton.transform.SetAsLastSibling();
+        _attachedPanelRect = visualPanelRect;
 
         RectTransform rt = _attachedButtonRect;
         float scaleX = Mathf.Abs(rt.localScale.x) > 0.1f ? Mathf.Abs(rt.localScale.x) : 1f;
@@ -518,10 +527,17 @@ internal static class PlayerInventorySorterRuntime
             rawBtnH = Mathf.Clamp(rt.rect.height * scaleY, InventoryHeaderLayoutMath.MinButtonSize, InventoryHeaderLayoutMath.MaxButtonSize);
         }
 
-        HeaderRectBounds panelBounds = GetLocalRectBounds(panelRect);
-        bool hasGridTop = TryMeasureSlotGridTopInPanel(playerInventory, panelRect, out float slotGridTopY);
-        bool hasTitle = TryMeasureTitleBoundsInPanel(
-            panelRect,
+        // Görsel BrownBackground panelinin sınırlarını, butonun gerçek konak (raycaster'lı) uzayına dönüştür.
+        // Böylece BrownBackground alt Canvas'ının GraphicRaycaster eksikliğini atlar, tüm tıklamalar işler.
+        HeaderRectBounds hostBounds = GetLocalRectBounds(buttonHostRect);
+        HeaderRectBounds panelBounds = TryGetRectBoundsInSpace(visualPanelRect, buttonHostRect, out HeaderRectBounds measuredPanelBounds)
+            ? measuredPanelBounds
+            : hostBounds;
+
+        bool hasGridTop = TryMeasureSlotGridTopInSpace(playerInventory, buttonHostRect, out float slotGridTopY);
+        bool hasTitle = TryMeasureTitleBoundsInSpace(
+            visualPanelRect,
+            buttonHostRect,
             hasGridTop ? slotGridTopY : panelBounds.MaxY - 48f,
             out float titleRightX,
             out float titleMinY,
@@ -554,15 +570,138 @@ internal static class PlayerInventorySorterRuntime
             layout.ResolvedButtonHeight / scaleY);
         rt.localRotation = Quaternion.identity;
 
-        _baseAnchoredPos = new Vector2(layout.AnchoredPositionX, layout.AnchoredPositionY);
+        // anchorMin/Max = (1,1) ebeveyn (buttonHostRect) sağ-üstüne göredir; panelBounds ile farkı uygula.
+        float hostRelativeAnchoredX = (panelBounds.MaxX + layout.AnchoredPositionX) - hostBounds.MaxX;
+        float hostRelativeAnchoredY = (panelBounds.MaxY + layout.AnchoredPositionY) - hostBounds.MaxY;
+        _baseAnchoredPos = new Vector2(hostRelativeAnchoredX, hostRelativeAnchoredY);
         _hasBaseAnchoredPos = true;
         ApplyConfiguredButtonOffset();
+
+        if (_attachedUiButton != null)
+        {
+            EnsureSortButtonInteractable(_attachedSortButton, _attachedUiButton);
+        }
 
         _lastSyncScreenW = Screen.width;
         _lastSyncScreenH = Screen.height;
         _lastSyncCanvasScale = ResolveCanvasScaleFactor(playerInventory);
-        _lastSyncPanelW = panelRect.rect.width;
-        _lastSyncPanelH = panelRect.rect.height;
+        _lastSyncPanelW = visualPanelRect.rect.width;
+        _lastSyncPanelH = visualPanelRect.rect.height;
+    }
+
+    private static RectTransform ResolveInteractiveButtonHostRect(RectTransform inventoryRootRect, RectTransform visualPanelRect)
+    {
+        if (ReferenceEquals(visualPanelRect, inventoryRootRect))
+        {
+            return inventoryRootRect;
+        }
+
+        // Eğer aday görsel panel (örn. Inventory_Player/SlotParent/BrownBackground/Image) ile
+        // envanter kökü arasında GraphicRaycaster'sız bir alt Canvas (BrownBackground) varsa
+        // butonu asla o alt Canvas'ın içine koyma; doğrudan raycaster'lı Inventory_Player altında tut!
+        return HasActiveGraphicRaycasterForCanvasBoundary(visualPanelRect, inventoryRootRect)
+            ? visualPanelRect
+            : inventoryRootRect;
+    }
+
+    private static bool HasActiveGraphicRaycasterForCanvasBoundary(Transform candidate, Transform stopAtAncestor)
+    {
+        Transform? curr = candidate;
+        while (curr != null)
+        {
+            Canvas? subCanvas = curr.GetComponent<Canvas>();
+            if (subCanvas != null)
+            {
+                GraphicRaycaster? raycaster = curr.GetComponent<GraphicRaycaster>();
+                return raycaster != null && raycaster.enabled;
+            }
+
+            if (ReferenceEquals(curr, stopAtAncestor))
+            {
+                break;
+            }
+
+            curr = curr.parent;
+        }
+
+        Canvas? nearest = ResolveGoverningCanvas(candidate);
+        if (nearest == null)
+        {
+            return false;
+        }
+
+        GraphicRaycaster? nearestRaycaster = nearest.GetComponent<GraphicRaycaster>();
+        return nearestRaycaster != null && nearestRaycaster.enabled;
+    }
+
+    private static Canvas? ResolveGoverningCanvas(Transform target)
+    {
+        Transform? curr = target;
+        while (curr != null)
+        {
+            Canvas? canvas = curr.GetComponent<Canvas>();
+            if (canvas != null && canvas.enabled)
+            {
+                return canvas;
+            }
+
+            curr = curr.parent;
+        }
+
+        return null;
+    }
+
+    private static void NormalizeClonedSortButtonHierarchy(GameObject createdBtn, int targetLayer)
+    {
+        createdBtn.layer = targetLayer;
+        for (int i = 0; i < createdBtn.transform.childCount; i++)
+        {
+            Transform child = createdBtn.transform.GetChild(i);
+            child.gameObject.layer = targetLayer;
+
+            // Cloned "highlight" child has fixed pixel anchor=(0,0) in vanilla Storage_Small prefab;
+            // normalize it to stretch cleanly across any pivot/sizeDelta.
+            if (child is RectTransform childRt &&
+                child.gameObject.name.IndexOf("highlight", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                childRt.anchorMin = Vector2.zero;
+                childRt.anchorMax = Vector2.one;
+                childRt.pivot = new Vector2(0.5f, 0.5f);
+                childRt.offsetMin = Vector2.zero;
+                childRt.offsetMax = Vector2.zero;
+                childRt.localScale = Vector3.one;
+                childRt.localRotation = Quaternion.identity;
+            }
+        }
+    }
+
+    private static void EnsureSortButtonInteractable(GameObject createdBtn, Button uiButton)
+    {
+        uiButton.enabled = true;
+        uiButton.interactable = true;
+
+        CanvasGroup? group = createdBtn.GetComponent<CanvasGroup>();
+        if (group != null)
+        {
+            group.interactable = true;
+            group.blocksRaycasts = true;
+            if (group.alpha < 0.05f)
+            {
+                group.alpha = 1f;
+            }
+        }
+
+        Image? rootImg = createdBtn.GetComponent<Image>();
+        if (rootImg != null)
+        {
+            rootImg.enabled = true;
+            rootImg.raycastTarget = true;
+        }
+
+        if (uiButton.targetGraphic != null)
+        {
+            uiButton.targetGraphic.raycastTarget = true;
+        }
     }
 
     private static RectTransform ResolveMainInventoryPanelRect(Inventory inventory)
@@ -792,9 +931,9 @@ internal static class PlayerInventorySorterRuntime
         return false;
     }
 
-    private static bool TryMeasureSlotGridTopInPanel(PlayerInventory playerInventory, RectTransform panelRect, out float slotGridTopY)
+    private static bool TryMeasureSlotGridTopInSpace(PlayerInventory playerInventory, Transform space, out float slotGridTopY)
     {
-        if (TryGetSlotGridBoundsInSpace(playerInventory, panelRect, out HeaderRectBounds gridBounds))
+        if (TryGetSlotGridBoundsInSpace(playerInventory, space, out HeaderRectBounds gridBounds))
         {
             slotGridTopY = gridBounds.MaxY;
             return true;
@@ -804,8 +943,9 @@ internal static class PlayerInventorySorterRuntime
         return false;
     }
 
-    private static bool TryMeasureTitleBoundsInPanel(
-        RectTransform panelRect,
+    private static bool TryMeasureTitleBoundsInSpace(
+        RectTransform searchRoot,
+        Transform measurementSpace,
         float minHeaderY,
         out float titleRightX,
         out float titleMinY,
@@ -819,7 +959,7 @@ internal static class PlayerInventorySorterRuntime
         float bestAreaOrTop = float.NegativeInfinity;
 
         LegacyTextScratch.Clear();
-        panelRect.GetComponentsInChildren(includeInactive: true, LegacyTextScratch);
+        searchRoot.GetComponentsInChildren(includeInactive: true, LegacyTextScratch);
         for (int i = 0; i < LegacyTextScratch.Count; i++)
         {
             Text txt = LegacyTextScratch[i];
@@ -830,7 +970,7 @@ internal static class PlayerInventorySorterRuntime
                 continue;
             }
 
-            if (!TryGetRectBoundsInSpace(txt.rectTransform, panelRect, out HeaderRectBounds b))
+            if (!TryGetRectBoundsInSpace(txt.rectTransform, measurementSpace, out HeaderRectBounds b))
             {
                 continue;
             }
@@ -860,7 +1000,7 @@ internal static class PlayerInventorySorterRuntime
         LegacyTextScratch.Clear();
 
         TmpTextScratch.Clear();
-        panelRect.GetComponentsInChildren(includeInactive: true, TmpTextScratch);
+        searchRoot.GetComponentsInChildren(includeInactive: true, TmpTextScratch);
         for (int i = 0; i < TmpTextScratch.Count; i++)
         {
             TMP_Text tmp = TmpTextScratch[i];
@@ -871,7 +1011,7 @@ internal static class PlayerInventorySorterRuntime
                 continue;
             }
 
-            if (!TryGetRectBoundsInSpace(tmp.rectTransform, panelRect, out HeaderRectBounds b))
+            if (!TryGetRectBoundsInSpace(tmp.rectTransform, measurementSpace, out HeaderRectBounds b))
             {
                 continue;
             }
@@ -1333,12 +1473,15 @@ internal static class PlayerInventorySorterRuntime
             topMargin: 8f);
     }
 
-    private static GameObject BuildFallbackVanillaStyledSortButton(RectTransform panelRect)
+    private static GameObject BuildFallbackVanillaStyledSortButton(RectTransform buttonHostRect, RectTransform visualPanelRect)
     {
         EnsureFallbackButtonSprites();
 
-        var go = new GameObject("RaftSimplified_PlayerSortButton");
-        go.transform.SetParent(panelRect, false);
+        var go = new GameObject("RaftSimplified_PlayerSortButton")
+        {
+            layer = buttonHostRect.gameObject.layer,
+        };
+        go.transform.SetParent(buttonHostRect, false);
         var rt = go.AddComponent<RectTransform>();
         rt.anchorMin = Vector2.one;
         rt.anchorMax = Vector2.one;
@@ -1346,7 +1489,7 @@ internal static class PlayerInventorySorterRuntime
         rt.sizeDelta = new Vector2(InventoryHeaderLayoutMath.DefaultButtonSize, InventoryHeaderLayoutMath.DefaultButtonSize);
         rt.anchoredPosition = new Vector2(-10f, -8f);
         _attachedButtonRect = rt;
-        _attachedPanelRect = panelRect;
+        _attachedPanelRect = visualPanelRect;
 
         var img = go.AddComponent<Image>();
         img.sprite = _fallbackButtonSprite;
@@ -1358,25 +1501,28 @@ internal static class PlayerInventorySorterRuntime
         btn.targetGraphic = img;
         ColorBlock cb = btn.colors;
         cb.normalColor = Color.white;
-        cb.highlightedColor = new Color(1.12f, 1.07f, 0.96f, 1.00f);
+        cb.highlightedColor = new Color(1.10f, 1.05f, 0.96f, 1.00f);
         cb.pressedColor = new Color(0.84f, 0.77f, 0.65f, 1.00f);
         cb.selectedColor = Color.white;
         cb.fadeDuration = 0.08f;
         btn.colors = cb;
 
-        // Depo'daki gibi kare ahşap buton üzerinde [↓≡] sıralama oku + çizgi ikonu
-        var iconGo = new GameObject("SortIcon");
+        // Depo'daki gibi vanilya sıcak açık-ahşap plakette koyu [↓≡] sıralama ikonu
+        var iconGo = new GameObject("SortIcon")
+        {
+            layer = buttonHostRect.gameObject.layer,
+        };
         iconGo.transform.SetParent(go.transform, false);
         var iconRt = iconGo.AddComponent<RectTransform>();
         iconRt.anchorMin = Vector2.zero;
         iconRt.anchorMax = Vector2.one;
-        iconRt.offsetMin = new Vector2(5f, 5f);
-        iconRt.offsetMax = new Vector2(-5f, -5f);
+        iconRt.offsetMin = new Vector2(6f, 6f);
+        iconRt.offsetMax = new Vector2(-6f, -6f);
 
         var iconImg = iconGo.AddComponent<Image>();
         iconImg.sprite = _fallbackIconSprite;
         iconImg.preserveAspect = true;
-        iconImg.color = new Color(0.97f, 0.93f, 0.84f, 0.98f);
+        iconImg.color = Color.white;
         iconImg.raycastTarget = false;
 
         return go;
@@ -1409,10 +1555,11 @@ internal static class PlayerInventorySorterRuntime
         };
 
         var pixels = new Color32[size * size];
-        Color topFill = new(0.32f, 0.24f, 0.16f, 0.98f);
-        Color botFill = new(0.21f, 0.15f, 0.10f, 0.98f);
-        Color outerBorder = new(0.70f, 0.56f, 0.36f, 0.92f);
-        Color innerHi = new(0.92f, 0.80f, 0.58f, 0.24f);
+        // Vanilla Ekran Görüntüsü 2 Envanter Sort düğmesi paleti: sıcak kumlu-meşe taban + #3E2A17 dış kontur
+        Color topFill = new(0.62f, 0.50f, 0.34f, 0.99f);
+        Color botFill = new(0.51f, 0.40f, 0.25f, 0.99f);
+        Color outerBorder = new(0.24f, 0.16f, 0.09f, 1.00f);
+        Color innerHi = new(0.84f, 0.72f, 0.50f, 0.34f);
 
         float half = size * 0.5f;
         float boxHalf = half - radius - 0.5f;
@@ -1439,7 +1586,7 @@ internal static class PlayerInventorySorterRuntime
                 float cov = Mathf.Clamp01(0.5f - sdf);
                 float borderMix = Mathf.Clamp01(1.35f + sdf);
                 Color c = Color.Lerp(fill, outerBorder, borderMix);
-                if (y == size - 2 && sdf < -0.8f)
+                if (y >= size - 3 && sdf < -0.9f)
                 {
                     c = Color.Lerp(c, new Color(innerHi.r, innerHi.g, innerHi.b, c.a), innerHi.a);
                 }
@@ -1478,8 +1625,9 @@ internal static class PlayerInventorySorterRuntime
         };
 
         var pixels = new Color32[size * size];
-        Color iconColor = new(0.98f, 0.94f, 0.85f, 1f);
-        Color shadowColor = new(0.08f, 0.05f, 0.03f, 0.85f);
+        // Vanilla Ekran Görüntüsü 2'deki koyu ahşap ikon tonu (#3A2614) + yumuşak sıcak halo
+        Color iconColor = new(0.22f, 0.14f, 0.07f, 1f);
+        Color shadowColor = new(0.84f, 0.72f, 0.50f, 0.30f);
 
         for (int y = 0; y < size; y++)
         {
@@ -1495,7 +1643,7 @@ internal static class PlayerInventorySorterRuntime
                 }
 
                 float fillCov = Mathf.Clamp01(0.75f - sdf);
-                float outlineCov = Mathf.Clamp01(1.65f - sdf);
+                float outlineCov = Mathf.Clamp01(1.55f - sdf);
                 Color col = Color.Lerp(shadowColor, iconColor, fillCov);
                 col.a *= outlineCov;
                 pixels[y * size + x] = col;

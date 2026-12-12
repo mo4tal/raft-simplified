@@ -32,23 +32,24 @@ internal static class ProceduralBarSprites
         }
 
         DropShadowSprite = CreateSoftShadowSprite(64, 32, cornerRadius: 9f);
+        // Ekran Görüntüsü 1 vanilya HUD bar ahşap çerçevesi (#6E4E2E -> #5A3E22, #3E2A17 dış kontur)
         WoodFrameSprite = CreateFramedPlankSprite(
             width: 64,
             height: 24,
             cornerRadius: 4.5f,
-            topBg: new Color(0.165f, 0.128f, 0.096f, 0.66f),
-            bottomBg: new Color(0.105f, 0.080f, 0.058f, 0.72f),
-            innerBorder: new Color(0.80f, 0.68f, 0.48f, 0.40f),
-            outerEdge: new Color(0.05f, 0.04f, 0.03f, 0.78f));
+            topBg: new Color(0.431f, 0.306f, 0.180f, 0.94f),
+            bottomBg: new Color(0.353f, 0.243f, 0.133f, 0.96f),
+            innerBorder: new Color(0.706f, 0.576f, 0.404f, 0.56f),
+            outerEdge: new Color(0.243f, 0.165f, 0.090f, 0.98f));
 
         BossFrameSprite = CreateFramedPlankSprite(
             width: 64,
             height: 26,
             cornerRadius: 5.0f,
-            topBg: new Color(0.195f, 0.145f, 0.102f, 0.74f),
-            bottomBg: new Color(0.115f, 0.084f, 0.058f, 0.80f),
-            innerBorder: new Color(0.95f, 0.76f, 0.38f, 0.76f),
-            outerEdge: new Color(0.07f, 0.05f, 0.03f, 0.84f));
+            topBg: new Color(0.471f, 0.329f, 0.192f, 0.96f),
+            bottomBg: new Color(0.369f, 0.251f, 0.137f, 0.97f),
+            innerBorder: new Color(0.886f, 0.706f, 0.353f, 0.84f),
+            outerEdge: new Color(0.243f, 0.165f, 0.090f, 0.99f));
 
         RecessedWellSprite = CreateRecessedWellSprite(48, 16, cornerRadius: 2.5f);
         ShadedFillSprite = CreateOrganicFillSprite(48, 16, cornerRadius: 2.2f, withHighlightGradient: true);
@@ -169,8 +170,8 @@ internal static class ProceduralBarSprites
                 float topRimBoost = Mathf.Lerp(0.72f, 1.15f, v);
 
                 Color c = Color.Lerp(body, innerBorder, innerBorderFactor * innerBorder.a * topRimBoost);
-                c = Color.Lerp(c, outerEdge, outerStrokeFactor * 0.85f);
-                c.a = body.a * edgeCoverage;
+                c = Color.Lerp(c, outerEdge, outerStrokeFactor * 0.94f);
+                c.a = Mathf.Max(body.a, outerEdge.a * outerStrokeFactor) * edgeCoverage;
 
                 pixels[y * width + x] = c;
             }
@@ -208,8 +209,9 @@ internal static class ProceduralBarSprites
                     continue;
                 }
 
-                float lum = Mathf.Clamp01(0.068f + (1f - v) * 0.022f - innerShadow);
-                pixels[y * width + x] = new Color(lum * 1.15f, lum * 0.92f, lum * 0.72f, 0.64f * coverage);
+                // Ekran Görüntüsü 1 vanilya bar gömülü kanalı (#4A331C)
+                float shade = Mathf.Clamp01(1.0f - ((v - 0.5f) * 0.12f) - innerShadow);
+                pixels[y * width + x] = new Color(0.290f * shade, 0.200f * shade, 0.110f * shade, 0.88f * coverage);
             }
         }
 

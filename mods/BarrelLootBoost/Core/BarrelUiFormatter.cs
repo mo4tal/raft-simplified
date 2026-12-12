@@ -88,8 +88,8 @@ public static class BarrelUiFormatter
             : string.Empty;
 
         string globalLine =
-            $"<color=#E8C98F>Sal:</color> {stageShort}   <color=#7E6C54>•</color>   " +
-            $"<color=#96DAF8>Konvoy:</color> {unlockedCount}/{LoreCatalog.TotalChapters}{attackPart}";
+            $"<color=#F2CA74>Sal:</color> {stageShort}   <color=#B49D7A>•</color>   " +
+            $"<color=#BFE0E8>Konvoy:</color> {unlockedCount}/{LoreCatalog.TotalChapters}{attackPart}";
 
         string xpCompact = mastery.IsMaxLevel
             ? $"{mastery.SalvageXp} XP (Maks)"
@@ -98,8 +98,8 @@ public static class BarrelUiFormatter
                 : $"{mastery.SalvageXp}/{mastery.NextDegreeTargetXp} XP");
 
         string personalLine =
-            $"<color=#ADE69E>Sv. {mastery.Level}/15</color> {mastery.LevelTitle}   <color=#7E6C54>•</color>   " +
-            $"{xpCompact}   <color=#7E6C54>•</color>   <color=#F2CB80>+%{mastery.RelativeLuckBonus * 100f:0.#}</color>";
+            $"<color=#C7DCA3>Sv. {mastery.Level}/15</color> {mastery.LevelTitle}   <color=#B49D7A>•</color>   " +
+            $"{xpCompact}   <color=#B49D7A>•</color>   <color=#F2CB80>+%{mastery.RelativeLuckBonus * 100f:0.#}</color>";
 
         return new BarrelHudViewModel(globalLine, personalLine);
     }
@@ -126,9 +126,9 @@ public static class BarrelUiFormatter
             : string.Empty;
 
         string globalSummary =
-            $"<color=#E8C98F>Ortak Sal:</color> {stageName}   <color=#7D6B53>•</color>   " +
-            $"<color=#96DAF8>Kayıt:</color> {unlockedCount}/{LoreCatalog.TotalChapters}   <color=#7D6B53>•</color>   " +
-            $"<color=#D6C9B4>Varil:</color> {Math.Max(0, totalBarrels)}{attackSuffix}";
+            $"<color=#F2CA74>Ortak Sal:</color> {stageName}   <color=#B49D7A>•</color>   " +
+            $"<color=#BFE0E8>Kayıt:</color> {unlockedCount}/{LoreCatalog.TotalChapters}   <color=#B49D7A>•</color>   " +
+            $"<color=#E6D8BF>Varil:</color> {Math.Max(0, totalBarrels)}{attackSuffix}";
 
         string degreeRoman = mastery.SubDegree switch
         {
@@ -138,8 +138,8 @@ public static class BarrelUiFormatter
         };
 
         string personalSummary =
-            $"<color=#ADE69E>Kişisel Ustalık:</color> Sv. {mastery.Level}/15 — {mastery.LevelTitle} (Derece {degreeRoman})   " +
-            $"<color=#7D6B53>•</color>   <color=#F3CC82>Bereket +%{mastery.RelativeLuckBonus * 100f:0.#}</color>";
+            $"<color=#C7DCA3>Kişisel Ustalık:</color> Sv. {mastery.Level}/15 — {mastery.LevelTitle} (Derece {degreeRoman})   " +
+            $"<color=#B49D7A>•</color>   <color=#F3CC82>Bereket +%{mastery.RelativeLuckBonus * 100f:0.#}</color>";
 
         float xpRatio;
         string xpBarLabel;
@@ -170,7 +170,7 @@ public static class BarrelUiFormatter
 
         string guidanceText =
             $"<color=#F5CE82>Nasıl Geliştirilir:</color> {mastery.NextStageHowToUpgrade}\n" +
-            $"<color=#96DAF8>Sıradaki Hedef:</color> {nextLoreHint}";
+            $"<color=#BFE0E8>Sıradaki Hedef:</color> {nextLoreHint}";
 
         int resolvedChapterId = 0;
         string loreHeader;

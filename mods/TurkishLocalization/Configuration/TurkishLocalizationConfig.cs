@@ -5,6 +5,9 @@ namespace RaftSimplified.TurkishLocalization.Configuration;
 
 internal sealed class TurkishLocalizationConfig
 {
+    private readonly ConfigFile _configFile;
+    private bool _eventsAttached;
+
     public ConfigEntry<bool> Enabled { get; }
     public ConfigEntry<bool> AutoSelectTurkishOnStartup { get; }
     public ConfigEntry<bool> EnableFontFallback { get; }
@@ -21,6 +24,7 @@ internal sealed class TurkishLocalizationConfig
 
     public TurkishLocalizationConfig(ConfigFile config)
     {
+        _configFile = config;
         Enabled = config.Bind(
             "General",
             "Enabled",
@@ -64,7 +68,19 @@ internal sealed class TurkishLocalizationConfig
             "Özel çeviri dosyası mevcut değilse açıklamalı örnek bir UTF-8 şablon dosyası oluşturur.");
 
         RefreshCache();
-        config.SettingChanged += OnSettingChanged;
+        _configFile.SettingChanged += OnSettingChanged;
+        _eventsAttached = true;
+    }
+
+    public void DetachEvents()
+    {
+        if (!_eventsAttached)
+        {
+            return;
+        }
+
+        _configFile.SettingChanged -= OnSettingChanged;
+        _eventsAttached = false;
     }
 
     private void OnSettingChanged(object? sender, SettingChangedEventArgs e)

@@ -23,7 +23,11 @@ internal static class ParchmentProceduralArt
     public static Sprite? DriftVectorSprite { get; private set; }
     public static Sprite? MinimapCircularMask { get; private set; }
     public static Sprite? WoodInsetPanel { get; private set; }
+    public static Sprite? WoodWellSprite { get; private set; }
     public static Sprite? WoodButtonSprite { get; private set; }
+    public static Sprite? TerracottaButtonSprite { get; private set; }
+    public static Sprite? ColorSwatchSprite { get; private set; }
+    public static Sprite? TelemetryVignetteSprite { get; private set; }
     public static Sprite? CompassRoseWatermark { get; private set; }
     public static Sprite? SolidPixelSprite { get; private set; }
     public static Sprite? CircleMarkerSprite { get; private set; }
@@ -47,8 +51,23 @@ internal static class ParchmentProceduralArt
         FovConeSprite = BuildFovConeSprite(128);
         DriftVectorSprite = BuildDriftVectorSprite(40);
         MinimapCircularMask = BuildCircleMaskSprite(128);
-        WoodInsetPanel = BuildRoundedPanelSprite("SeaChart_WoodInset", 32, 6f, new Color32(34, 24, 17, 250), new Color32(22, 15, 10, 252), new Color32(168, 134, 82, 225));
-        WoodButtonSprite = BuildRoundedPanelSprite("SeaChart_WoodBtn", 28, 5f, new Color32(82, 58, 35, 252), new Color32(52, 37, 23, 252), new Color32(204, 165, 102, 235));
+        // Ekran Görüntüsü 2 mat güneşte yıpranmış driftwood panel (#735334 -> #63462A, #3E2A17 koyu kontur)
+        WoodInsetPanel = BuildBeveledWoodPanelSprite("SeaChart_WoodInset", 32, 6f,
+            new Color32(115, 83, 52, 250), new Color32(99, 70, 42, 252),
+            new Color32(62, 42, 23, 255), new Color32(174, 140, 96, 76));
+        WoodWellSprite = BuildBeveledWoodPanelSprite("SeaChart_WoodWell", 28, 5f,
+            new Color32(84, 59, 34, 244), new Color32(72, 49, 27, 246),
+            new Color32(62, 42, 23, 240), new Color32(154, 122, 82, 36));
+        WoodButtonSprite = BuildBeveledWoodPanelSprite("SeaChart_WoodBtn", 28, 5f,
+            new Color32(148, 117, 77, 252), new Color32(125, 94, 56, 252),
+            new Color32(62, 42, 23, 255), new Color32(202, 173, 126, 78));
+        TerracottaButtonSprite = BuildBeveledWoodPanelSprite("SeaChart_TerracottaBtn", 28, 5f,
+            new Color32(188, 78, 59, 252), new Color32(154, 57, 43, 252),
+            new Color32(62, 42, 23, 255), new Color32(226, 132, 108, 72));
+        ColorSwatchSprite = BuildBeveledWoodPanelSprite("SeaChart_ColorSwatch", 24, 4.5f,
+            new Color32(255, 255, 255, 255), new Color32(236, 230, 220, 255),
+            new Color32(62, 42, 23, 255), new Color32(255, 255, 255, 85));
+        TelemetryVignetteSprite = BuildFeatheredVignetteSprite("SeaChart_TelemetryVignette", 128, 28, 106);
         CompassRoseWatermark = BuildCompassRoseSprite(128);
         SolidPixelSprite = BuildSolidPixelSprite();
         CircleMarkerSprite = BuildCircleMaskSprite(32);
@@ -602,7 +621,14 @@ internal static class ParchmentProceduralArt
         return CreateManagedSprite($"SeaChart_Circle_{size}", size, size, pixels, Vector4.zero);
     }
 
-    private static Sprite BuildRoundedPanelSprite(string name, int size, float radius, Color32 fillTop, Color32 fillBottom, Color32 border)
+    private static Sprite BuildBeveledWoodPanelSprite(
+        string name,
+        int size,
+        float radius,
+        Color32 fillTop,
+        Color32 fillBottom,
+        Color32 borderOuter,
+        Color32 innerHighlight)
     {
         var pixels = new Color32[size * size];
         float half = size * 0.5f;
@@ -626,7 +652,13 @@ internal static class ParchmentProceduralArt
                 }
 
                 float rim = Mathf.Clamp01(1.3f + d);
-                Color col = Color.Lerp(fill, border, rim);
+                Color col = Color.Lerp(fill, borderOuter, rim);
+                if (y >= size - 3 && d < -0.9f && innerHighlight.a > 0)
+                {
+                    Color hi = innerHighlight;
+                    col = Color.Lerp(col, new Color(hi.r, hi.g, hi.b, col.a), hi.a);
+                }
+
                 col.a *= cov;
                 pixels[y * size + x] = col;
             }
@@ -634,6 +666,28 @@ internal static class ParchmentProceduralArt
 
         int s = Mathf.CeilToInt(radius + 2f);
         return CreateManagedSprite(name, size, size, pixels, new Vector4(s, s, s, s));
+    }
+
+    private static Sprite BuildFeatheredVignetteSprite(string name, int width, int height, byte maxAlphaByte)
+    {
+        var pixels = new Color32[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            float ny = ((y + 0.5f) / height * 2f) - 1f;
+            float tY = Mathf.Clamp01((Mathf.Abs(ny) - 0.16f) / 0.84f);
+            float ay = 1f - (tY * tY * (3f - (2f * tY)));
+
+            for (int x = 0; x < width; x++)
+            {
+                float nx = ((x + 0.5f) / width * 2f) - 1f;
+                float tX = Mathf.Clamp01((Mathf.Abs(nx) - 0.30f) / 0.70f);
+                float ax = 1f - (tX * tX * (3f - (2f * tX)));
+                byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(ax * ay * maxAlphaByte), 0, 255);
+                pixels[(y * width) + x] = new Color32(24, 19, 14, a);
+            }
+        }
+
+        return CreateManagedSprite(name, width, height, pixels, Vector4.zero);
     }
 
     private static Sprite BuildCompassRoseSprite(int size)
@@ -875,7 +929,11 @@ internal static class ParchmentProceduralArt
         DriftVectorSprite = null;
         MinimapCircularMask = null;
         WoodInsetPanel = null;
+        WoodWellSprite = null;
         WoodButtonSprite = null;
+        TerracottaButtonSprite = null;
+        ColorSwatchSprite = null;
+        TelemetryVignetteSprite = null;
         CompassRoseWatermark = null;
         SolidPixelSprite = null;
         CircleMarkerSprite = null;

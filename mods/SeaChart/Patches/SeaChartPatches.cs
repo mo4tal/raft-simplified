@@ -5,6 +5,7 @@ using System.Reflection;
 using HarmonyLib;
 using RaftSimplified.SeaChart.Core;
 using RaftSimplified.SeaChart.Runtime;
+using Steamworks;
 using UnityEngine;
 
 namespace RaftSimplified.SeaChart.Patches;
@@ -201,6 +202,11 @@ internal static class SeaChartPatches
     {
         try
         {
+            if (Plugin.Settings == null || !Plugin.Settings.Cached.Enabled)
+            {
+                return;
+            }
+
             if (__result && item != null && item.UniqueIndex == SeaChartRecipeRegistrar.SeaChartItemIndex)
             {
                 SeaChartWorldStore.EnsureLoadedForCurrentWorld();
@@ -212,7 +218,7 @@ internal static class SeaChartPatches
                     categoryTag: "TARİF ÖĞRENİLDİ",
                     title: "Denizci Parşömen Haritası Açıldı",
                     body: "Artık Envanter [Tab] -> Navigasyon sekmesinden haritanı üretebilirsin!",
-                    accentHex: "#6BE3FF",
+                    accentHex: "#E2B45A",
                     iconKind: 4,
                     durationSeconds: 6.2f,
                     coalesceKey: "seachart-learned");
@@ -299,7 +305,8 @@ internal static class SeaChartPatches
     {
         try
         {
-            if (__instance == null || __instance.selectedRecipeBox == null)
+            if (Plugin.Settings == null || !Plugin.Settings.Cached.Enabled ||
+                __instance == null || __instance.selectedRecipeBox == null)
             {
                 return true;
             }
@@ -318,7 +325,7 @@ internal static class SeaChartPatches
                     categoryTag: "DENİZCİ HARİTASI HAZIR",
                     title: "Parşömen Harita Zaten Üretildi",
                     body: "Denizci Parşömen Haritası zaten üretildi ve kullanıma açık! [M] ile haritayı açabilirsin.",
-                    accentHex: "#6BE3FF",
+                    accentHex: "#E2B45A",
                     iconKind: 4,
                     durationSeconds: 5.0f,
                     coalesceKey: "seachart-already-crafted");
@@ -442,14 +449,20 @@ internal static class SeaChartPatches
     [HarmonyPostfix]
     private static void CreateBlockPostfix()
     {
-        SeaChartHudAndModalController.Instance?.MarkRaftStructureDirty();
+        if (Plugin.Settings != null && Plugin.Settings.Cached.Enabled)
+        {
+            SeaChartHudAndModalController.Instance?.MarkRaftStructureDirty();
+        }
     }
 
     [HarmonyPatch(typeof(BlockCreator), nameof(BlockCreator.RemoveBlock), new[] { typeof(Block), typeof(Network_Player), typeof(bool) })]
     [HarmonyPostfix]
     private static void RemoveBlockPostfix()
     {
-        SeaChartHudAndModalController.Instance?.MarkRaftStructureDirty();
+        if (Plugin.Settings != null && Plugin.Settings.Cached.Enabled)
+        {
+            SeaChartHudAndModalController.Instance?.MarkRaftStructureDirty();
+        }
     }
 
     [HarmonyPatch(typeof(WorldShiftManager), nameof(WorldShiftManager.ResetToCenter), new[] { typeof(Vector3) })]
@@ -501,14 +514,14 @@ internal static class SeaChartPatches
     [HarmonyPostfix]
     private static void OnPlayerJoinedPostfix()
     {
-        if (Raft_Network.IsHost)
+        if (Raft_Network.IsHost && Plugin.Settings != null && Plugin.Settings.Cached.Enabled)
         {
             SeaChartWorldState st = SeaChartWorldStore.ActiveState;
             BroadcastSyncMessage(new SeaChartSyncMessage
             {
                 Kind = SeaChartSyncKind.StateSnapshot,
                 RecipeLearned = st.RecipeLearned,
-                ChartCrafted = st.ChartCrafted && Plugin.Settings?.Cached.ShareCraftWithCrew == true,
+                ChartCrafted = st.ChartCrafted && Plugin.Settings.Cached.ShareCraftWithCrew,
                 WorldOriginX = st.Coordinates.WorldOriginAbsX,
                 WorldOriginZ = st.Coordinates.WorldOriginAbsZ,
             });
@@ -517,8 +530,13 @@ internal static class SeaChartPatches
 
     [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.HandleChatMessageInput), new[] { typeof(string), typeof(Network_UserId) })]
     [HarmonyPrefix]
-    private static bool HandleChatMessageInputPrefix(string text)
+    private static bool HandleChatMessageInputPrefix(ChatManager __instance, string text, Network_UserId textWriterSteamID)
     {
+        if (string.IsNullOrEmpty(text) || text[0] != '[')
+        {
+            return true;
+        }
+
         try
         {
             if (!SeaChartSyncProtocol.TryDecode(text, out SeaChartSyncMessage? msg) || msg == null)
@@ -526,13 +544,37 @@ internal static class SeaChartPatches
                 return true;
             }
 
-            ApplyIncomingSync(msg);
+            if (Plugin.Settings == null || !Plugin.Settings.Cached.Enabled)
+            {
+                return false;
+            }
+
+            Network_Player? local = ComponentManager<Network_Player>.Value ?? __instance?.network?.GetLocalPlayer();
+            bool isFromRemote = local == null || textWriterSteamID != local.steamID;
+
+            if (isFromRemote)
+            {
+                ApplyIncomingSync(msg);
+
+                // 3+ kişilik co-op oturumlarında Host, bir istemciden gelen pin/harita paketini diğerlerine röleler
+                if (Raft_Network.IsHost && __instance != null && __instance.network != null)
+                {
+                    var relay = new Message_IngameChat(Messages.Ingame_Chat_Message, __instance, textWriterSteamID, text);
+                    __instance.network.RPCExclude(
+                        relay,
+                        Target.Other,
+                        textWriterSteamID,
+                        EP2PSend.k_EP2PSendReliable,
+                        NetworkChannel.Channel_Game);
+                }
+            }
+
             return false;
         }
         catch (Exception ex)
         {
             Plugin.Log?.LogDebug($"SeaChart ağ senkron mesajı işlenemedi: {ex.Message}");
-            return true;
+            return false;
         }
     }
 
@@ -540,6 +582,11 @@ internal static class SeaChartPatches
     {
         try
         {
+            if (Raft_Network.InSinglePlayerMode)
+            {
+                return;
+            }
+
             ChatManager? chat = ComponentManager<ChatManager>.Value;
             Network_Player? local = ComponentManager<Network_Player>.Value ?? chat?.network?.GetLocalPlayer();
             if (chat == null || chat.network == null || local == null)
@@ -548,7 +595,15 @@ internal static class SeaChartPatches
             }
 
             string wire = SeaChartSyncProtocol.Encode(msg);
-            chat.SendChatMessage(wire, local.steamID);
+            var netMsg = new Message_IngameChat(Messages.Ingame_Chat_Message, chat, local.steamID, wire);
+            if (Raft_Network.IsHost)
+            {
+                chat.network.RPC(netMsg, Target.Other, EP2PSend.k_EP2PSendReliable, NetworkChannel.Channel_Game);
+            }
+            else
+            {
+                chat.network.SendP2P(chat.network.HostID, netMsg, EP2PSend.k_EP2PSendReliable, NetworkChannel.Channel_Game);
+            }
         }
         catch
         {
@@ -607,6 +662,16 @@ internal static class SeaChartPatches
 
             case SeaChartSyncKind.StateSnapshot:
                 bool dirty = false;
+                if (!Raft_Network.IsHost &&
+                    !double.IsNaN(msg.WorldOriginX) && !double.IsInfinity(msg.WorldOriginX) &&
+                    !double.IsNaN(msg.WorldOriginZ) && !double.IsInfinity(msg.WorldOriginZ) &&
+                    (Math.Abs(state.Coordinates.WorldOriginAbsX - msg.WorldOriginX) > 0.05 ||
+                     Math.Abs(state.Coordinates.WorldOriginAbsZ - msg.WorldOriginZ) > 0.05))
+                {
+                    state.Coordinates.RestoreSavedOrigin(msg.WorldOriginX, msg.WorldOriginZ, state.Coordinates.ShiftGeneration);
+                    dirty = true;
+                }
+
                 if (msg.RecipeLearned && !state.RecipeLearned)
                 {
                     state.RecipeLearned = true;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using RaftSimplified.BarrelLootBoost.Core;
 using UnityEngine;
 
@@ -169,7 +170,7 @@ internal static class WorldProgressStore
                 return;
             }
 
-            string[] lines = File.ReadAllLines(path);
+            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
             for (int i = 0; i < lines.Length; i++)
             {
                 string line = lines[i].Trim();
@@ -238,7 +239,7 @@ internal static class WorldProgressStore
 
             string tmp = path + ".tmp";
             string bak = path + ".bak";
-            File.WriteAllLines(tmp, lines);
+            File.WriteAllLines(tmp, lines, Encoding.UTF8);
             if (File.Exists(path))
             {
                 try

@@ -69,6 +69,7 @@ internal static class SeaChartWorldStore
             _activeWorldKey = key;
             _loadedForCurrentWorld = true;
             ActiveState.ResetAll();
+            ActiveState.Waypoints.SetIdNamespaceSeed(ResolveLocalPinNamespaceSeed());
             ActiveState.Waypoints.ConfigureMaxPins(Plugin.Settings?.Cached.MaxPins ?? WaypointRegistry.DefaultMaxPins);
 
             LoadFromDiskLocked(key);
@@ -292,6 +293,32 @@ internal static class SeaChartWorldStore
         catch (Exception ex)
         {
             Plugin.Log?.LogDebug($"SeaChart dünya kaydı yazılamadı: {ex.Message}");
+        }
+    }
+
+    private static ushort ResolveLocalPinNamespaceSeed()
+    {
+        try
+        {
+            Network_Player? local = ComponentManager<Network_Player>.Value;
+            ulong rawId = local != null ? local.steamID.Id : 0uL;
+            if (rawId == 0uL)
+            {
+                rawId = Steamworks.SteamUser.GetSteamID().m_SteamID;
+            }
+
+            if (rawId == 0uL)
+            {
+                return 0;
+            }
+
+            // 14-bit kalıcı tuzak; 0 değerinden kaçın ki tüm oyuncular yerel sıra 1'den çakışmasın
+            ushort folded = (ushort)((rawId ^ (rawId >> 14) ^ (rawId >> 28)) & 0x3FFFu);
+            return folded == 0 ? (ushort)1 : folded;
+        }
+        catch
+        {
+            return 1;
         }
     }
 

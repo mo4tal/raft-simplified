@@ -222,6 +222,24 @@ public static class LegacyTextFontPolicy
         return rectHeight <= maxTightHeight;
     }
 
+    /// <summary>
+    /// Vanilla <c>BestFit</c> başlık kutuları (ör. Üretim Menüsü <c>SelectedRecipeBox.recipeLabel</c>
+    /// 159x52 kutusu) <c>resizeTextMinSize = 20</c> ile Türkçe iki kelimelik adlarda 2. satıra sarıp
+    /// dikeyde kırpıldığı için, yükseltilen metinlerde güvenli minimum puntoyu döndürür.
+    /// </summary>
+    public static int ComputeAdjustedBestFitMinSize(
+        bool resizeTextForBestFit,
+        int currentMinSize,
+        bool isPreservedCounter)
+    {
+        if (!resizeTextForBestFit || isPreservedCounter || currentMinSize <= 12)
+        {
+            return currentMinSize;
+        }
+
+        return 12;
+    }
+
     private static bool ContainsAnyTokenOrdinalIgnoreCase(string? candidate, string[] tokens)
     {
         if (string.IsNullOrEmpty(candidate))

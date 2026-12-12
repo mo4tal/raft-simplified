@@ -42,9 +42,12 @@ internal sealed class HarvestHudController : MonoBehaviour
     private Image? _barFillImage;
 
     private Sprite? _pillSprite;
+    private Sprite? _barTrackSprite;
     private Sprite? _barSprite;
     private Texture2D? _pillTexture;
+    private Texture2D? _barTrackTexture;
     private Texture2D? _barTexture;
+    private Material? _labelUnderlayMaterial;
     private TMP_FontAsset? _createdTmpFont;
 
     private float _nextAimScanTime;
@@ -381,7 +384,7 @@ internal sealed class HarvestHudController : MonoBehaviour
 
         if (_pillRect != null)
         {
-            _pillRect.sizeDelta = visible ? new Vector2(198f, 44f) : new Vector2(246f, 34f);
+            _pillRect.sizeDelta = visible ? new Vector2(180f, 38f) : new Vector2(236f, 30f);
         }
     }
 
@@ -518,14 +521,15 @@ internal sealed class HarvestHudController : MonoBehaviour
     private static Color GetMaterialAccentColor(HarvestMaterialKind kind) =>
         kind switch
         {
-            HarvestMaterialKind.Wood => new Color(0.88f, 0.69f, 0.38f, 0.96f),
-            HarvestMaterialKind.Foliage => new Color(0.55f, 0.79f, 0.45f, 0.96f),
-            HarvestMaterialKind.Crate => new Color(0.86f, 0.62f, 0.34f, 0.96f),
-            HarvestMaterialKind.Stone => new Color(0.73f, 0.77f, 0.80f, 0.96f),
-            HarvestMaterialKind.Metal => new Color(0.66f, 0.76f, 0.84f, 0.96f),
-            HarvestMaterialKind.Plastic => new Color(0.52f, 0.79f, 0.88f, 0.96f),
-            HarvestMaterialKind.Glass => new Color(0.76f, 0.90f, 0.95f, 0.96f),
-            _ => new Color(0.88f, 0.69f, 0.38f, 0.96f),
+            // Ekran Görüntüsü 1 & 2 doğal parşömen/ada paleti (sıfır neon)
+            HarvestMaterialKind.Wood => new Color(0.784f, 0.678f, 0.471f, 0.98f),    // #C8AD78
+            HarvestMaterialKind.Foliage => new Color(0.510f, 0.659f, 0.365f, 0.98f), // #82A85D
+            HarvestMaterialKind.Crate => new Color(0.831f, 0.608f, 0.345f, 0.98f),   // #D49B58
+            HarvestMaterialKind.Stone => new Color(0.710f, 0.686f, 0.635f, 0.98f),   // #B5AFA2
+            HarvestMaterialKind.Metal => new Color(0.624f, 0.698f, 0.741f, 0.98f),   // #9FB2BD
+            HarvestMaterialKind.Plastic => new Color(0.478f, 0.698f, 0.749f, 0.98f), // #7AB2BF
+            HarvestMaterialKind.Glass => new Color(0.769f, 0.851f, 0.871f, 0.98f),   // #C4D9DE
+            _ => new Color(0.784f, 0.678f, 0.471f, 0.98f),
         };
 
     private void BuildHudHierarchy()
@@ -542,7 +546,8 @@ internal sealed class HarvestHudController : MonoBehaviour
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
         scaler.matchWidthOrHeight = 0.5f;
 
-        _pillSprite = CreateNineSliceWoodPillSprite(out _pillTexture);
+        _pillSprite = CreateFeatheredCompassVignetteSprite(out _pillTexture);
+        _barTrackSprite = CreateRecessedBarWellSprite(out _barTrackTexture);
         _barSprite = CreateRoundedBarSprite(out _barTexture);
 
         var pillObj = new GameObject("HarvestTargetPill");
@@ -553,40 +558,74 @@ internal sealed class HarvestHudController : MonoBehaviour
         _pillRect.anchorMax = new Vector2(0.5f, 0.5f);
         _pillRect.pivot = new Vector2(0.5f, 1f);
         _pillRect.anchoredPosition = new Vector2(0f, -44f);
-        _pillRect.sizeDelta = new Vector2(198f, 44f);
+        _pillRect.sizeDelta = new Vector2(180f, 38f);
 
         _pillGroup = pillObj.AddComponent<CanvasGroup>();
         _pillGroup.alpha = 0f;
         _pillGroup.interactable = false;
         _pillGroup.blocksRaycasts = false;
 
+        // PlayerCompass gibi kenarsız yumuşak vinyet arka plan
         Image pillBg = pillObj.AddComponent<Image>();
         pillBg.sprite = _pillSprite;
-        pillBg.type = Image.Type.Sliced;
+        pillBg.type = Image.Type.Simple;
         pillBg.raycastTarget = false;
 
-        // Başlık / Kalan vuruş metni (Keskin SDF TextMeshProUGUI — Outline bulanıklığı YOK!)
+        // Başlık / Kalan vuruş metni (PlayerCompass stili tek geçişli SDF Underlay gölgeli fildişi)
         var labelObj = new GameObject("Label");
         labelObj.transform.SetParent(pillObj.transform, worldPositionStays: false);
         RectTransform labelRect = labelObj.AddComponent<RectTransform>();
         labelRect.anchorMin = new Vector2(0f, 0.34f);
         labelRect.anchorMax = new Vector2(1f, 1f);
         labelRect.offsetMin = new Vector2(12f, 1f);
-        labelRect.offsetMax = new Vector2(-12f, -3f);
+        labelRect.offsetMax = new Vector2(-12f, -2f);
 
         _labelText = labelObj.AddComponent<TextMeshProUGUI>();
         TMP_FontAsset? resolvedFont = ResolveCrispTurkishTmpFont();
         if (resolvedFont != null)
         {
             _labelText.font = resolvedFont;
+            if (resolvedFont.material != null && resolvedFont.material.shader != null)
+            {
+                ShaderUtilities.GetShaderPropertyIDs();
+                var mat = new Material(resolvedFont.material)
+                {
+                    name = "RaftSimplified_HarvestHud_UnderlaySDF",
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+                mat.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+                if (mat.HasProperty(ShaderUtilities.ID_UnderlayColor))
+                {
+                    mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0.03f, 0.02f, 0.01f, 0.85f));
+                }
+                if (mat.HasProperty(ShaderUtilities.ID_UnderlayOffsetX))
+                {
+                    mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.38f);
+                }
+                if (mat.HasProperty(ShaderUtilities.ID_UnderlayOffsetY))
+                {
+                    mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.48f);
+                }
+                if (mat.HasProperty(ShaderUtilities.ID_UnderlayDilate))
+                {
+                    mat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.10f);
+                }
+                if (mat.HasProperty(ShaderUtilities.ID_UnderlaySoftness))
+                {
+                    mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.22f);
+                }
+
+                _labelUnderlayMaterial = mat;
+                _labelText.fontSharedMaterial = mat;
+            }
         }
 
-        _labelText.fontSize = 15f;
+        _labelText.fontSize = 14f;
         _labelText.enableAutoSizing = true;
-        _labelText.fontSizeMin = 11.5f;
-        _labelText.fontSizeMax = 15f;
-        _labelText.fontStyle = FontStyles.Normal;
-        _labelText.color = new Color(0.96f, 0.93f, 0.85f, 0.98f);
+        _labelText.fontSizeMin = 11f;
+        _labelText.fontSizeMax = 14f;
+        _labelText.fontStyle = FontStyles.Bold;
+        _labelText.color = new Color(0.980f, 0.961f, 0.910f, 0.99f);
         _labelText.alignment = TextAlignmentOptions.Center;
         _labelText.enableWordWrapping = false;
         _labelText.overflowMode = TextOverflowModes.Ellipsis;
@@ -594,29 +633,29 @@ internal sealed class HarvestHudController : MonoBehaviour
         _labelText.raycastTarget = false;
         _labelText.extraPadding = true;
 
-        // İnce ilerleme / dayanıklılık çubuğu
+        // Vanilla Ekran Görüntüsü 1 ahşap gömülü ince dayanıklılık çubuğu (#4A331C yuva + #3E2A17 dış kontur)
         _barTrackObject = new GameObject("ProgressTrack");
         _barTrackObject.transform.SetParent(pillObj.transform, worldPositionStays: false);
         RectTransform trackRect = _barTrackObject.AddComponent<RectTransform>();
-        trackRect.anchorMin = new Vector2(0f, 0f);
-        trackRect.anchorMax = new Vector2(1f, 0f);
+        trackRect.anchorMin = new Vector2(0.5f, 0f);
+        trackRect.anchorMax = new Vector2(0.5f, 0f);
         trackRect.pivot = new Vector2(0.5f, 0f);
-        trackRect.anchoredPosition = new Vector2(0f, 7f);
-        trackRect.sizeDelta = new Vector2(-26f, 5f);
+        trackRect.anchoredPosition = new Vector2(0f, 5f);
+        trackRect.sizeDelta = new Vector2(124f, 6f);
 
         Image trackBg = _barTrackObject.AddComponent<Image>();
-        trackBg.sprite = _barSprite;
+        trackBg.sprite = _barTrackSprite;
         trackBg.type = Image.Type.Sliced;
-        trackBg.color = new Color(0.09f, 0.07f, 0.05f, 0.85f);
+        trackBg.color = Color.white;
         trackBg.raycastTarget = false;
 
         var fillObj = new GameObject("ProgressFill");
-        fillObj.transform.SetParent(_barTrackObject.transform, worldPositionStays: false);
+        fillObj.transform.SetParent(_barTrackObject.transform, false);
         RectTransform fillRect = fillObj.AddComponent<RectTransform>();
         fillRect.anchorMin = Vector2.zero;
         fillRect.anchorMax = Vector2.one;
-        fillRect.offsetMin = Vector2.zero;
-        fillRect.offsetMax = Vector2.zero;
+        fillRect.offsetMin = new Vector2(1f, 1f);
+        fillRect.offsetMax = new Vector2(-1f, -1f);
 
         _barFillImage = fillObj.AddComponent<Image>();
         _barFillImage.sprite = _barSprite;
@@ -899,53 +938,84 @@ internal sealed class HarvestHudController : MonoBehaviour
         }
     }
 
-    private static Sprite CreateNineSliceWoodPillSprite(out Texture2D texture)
+    private static Sprite CreateFeatheredCompassVignetteSprite(out Texture2D texture)
     {
-        const int size = 32;
-        const float radius = 8f;
+        const int width = 96;
+        const int height = 32;
 
-        texture = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false)
+        texture = new Texture2D(width, height, TextureFormat.RGBA32, mipChain: false)
         {
-            name = "HarvestHudWoodPill",
+            name = "HarvestHudVignette",
             filterMode = FilterMode.Bilinear,
             wrapMode = TextureWrapMode.Clamp,
             hideFlags = HideFlags.HideAndDontSave,
         };
 
-        Color32 outerBorder = new(18, 14, 10, 232);
-        Color32 innerRim = new(216, 188, 140, 88);
-        Color32 bodyTop = new(44, 34, 25, 218);
-        Color32 bodyBottom = new(30, 23, 17, 224);
-        Color32 clear = new(0, 0, 0, 0);
+        var pixels = new Color32[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            float ny = ((y + 0.5f) / height * 2f) - 1f;
+            float ay = 1f - SmoothStep(0.15f, 1.0f, Mathf.Abs(ny));
+            for (int x = 0; x < width; x++)
+            {
+                float nx = ((x + 0.5f) / width * 2f) - 1f;
+                float ax = 1f - SmoothStep(0.28f, 1.0f, Mathf.Abs(nx));
+                byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(ax * ay * 98f), 0, 255);
+                pixels[(y * width) + x] = new Color32(24, 19, 14, a);
+            }
+        }
+
+        texture.SetPixels32(pixels);
+        texture.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+
+        Sprite sprite = Sprite.Create(
+            texture,
+            new Rect(0f, 0f, width, height),
+            new Vector2(0.5f, 0.5f),
+            100f);
+        sprite.hideFlags = HideFlags.HideAndDontSave;
+        return sprite;
+    }
+
+    private static Sprite CreateRecessedBarWellSprite(out Texture2D texture)
+    {
+        const int size = 20;
+        const float radius = 2.5f;
+
+        texture = new Texture2D(size, size, TextureFormat.RGBA32, mipChain: false)
+        {
+            name = "HarvestHudTrackWell",
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp,
+            hideFlags = HideFlags.HideAndDontSave,
+        };
+
+        Color outerBorder = new(0.243f, 0.165f, 0.090f, 0.98f); // #3E2A17
+        Color topBevel = new(0.620f, 0.490f, 0.329f, 0.45f);    // #9E7D54
+        Color wellFill = new(0.290f, 0.200f, 0.110f, 0.92f);    // #4A331C
 
         var pixels = new Color32[size * size];
         for (int y = 0; y < size; y++)
         {
-            float v = (float)y / (size - 1);
-            Color bodyGrad = Color.Lerp(bodyBottom, bodyTop, v);
-
             for (int x = 0; x < size; x++)
             {
                 float dist = SignedDistanceRoundedRect(x + 0.5f, y + 0.5f, size, size, radius);
-                if (dist > 0.6f)
+                float cov = Mathf.Clamp01(0.5f - dist);
+                if (cov <= 0.002f)
                 {
-                    pixels[y * size + x] = clear;
+                    pixels[y * size + x] = new Color32(0, 0, 0, 0);
+                    continue;
                 }
-                else if (dist > -1.0f)
+
+                float rimMix = 1f - Mathf.Clamp01((-dist - 0.15f) / 0.95f);
+                Color col = Color.Lerp(wellFill, outerBorder, rimMix);
+                if (y >= size - 3 && dist < -0.9f)
                 {
-                    float alpha = Mathf.Clamp01(0.6f - dist);
-                    Color c = outerBorder;
-                    c.a *= alpha;
-                    pixels[y * size + x] = c;
+                    col = Color.Lerp(col, new Color(topBevel.r, topBevel.g, topBevel.b, col.a), topBevel.a);
                 }
-                else if (dist > -2.1f)
-                {
-                    pixels[y * size + x] = Color32.Lerp(bodyGrad, innerRim, 0.55f);
-                }
-                else
-                {
-                    pixels[y * size + x] = bodyGrad;
-                }
+
+                col.a *= cov;
+                pixels[y * size + x] = col;
             }
         }
 
@@ -959,9 +1029,15 @@ internal sealed class HarvestHudController : MonoBehaviour
             100f,
             0u,
             SpriteMeshType.FullRect,
-            new Vector4(10f, 10f, 10f, 10f));
+            new Vector4(5f, 5f, 5f, 5f));
         sprite.hideFlags = HideFlags.HideAndDontSave;
         return sprite;
+    }
+
+    private static float SmoothStep(float edge0, float edge1, float x)
+    {
+        float t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
+        return t * t * (3f - (2f * t));
     }
 
     private static Sprite CreateRoundedBarSprite(out Texture2D texture)
@@ -1057,6 +1133,12 @@ internal sealed class HarvestHudController : MonoBehaviour
             _pillSprite = null;
         }
 
+        if (_barTrackSprite != null)
+        {
+            Destroy(_barTrackSprite);
+            _barTrackSprite = null;
+        }
+
         if (_barSprite != null)
         {
             Destroy(_barSprite);
@@ -1069,10 +1151,22 @@ internal sealed class HarvestHudController : MonoBehaviour
             _pillTexture = null;
         }
 
+        if (_barTrackTexture != null)
+        {
+            Destroy(_barTrackTexture);
+            _barTrackTexture = null;
+        }
+
         if (_barTexture != null)
         {
             Destroy(_barTexture);
             _barTexture = null;
+        }
+
+        if (_labelUnderlayMaterial != null)
+        {
+            Destroy(_labelUnderlayMaterial);
+            _labelUnderlayMaterial = null;
         }
 
         if (_createdTmpFont != null)

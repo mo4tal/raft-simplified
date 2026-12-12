@@ -400,6 +400,7 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
                            !pauseOrOtherBlockingMenu &&
                            !dialogueShowing &&
                            !showGuide &&
+                           CanvasHelper.ActiveMenu == MenuType.None &&
                            !_hudUserHidden &&
                            uiOpts.ShowCompactHudStatus;
 
@@ -1141,16 +1142,17 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
 
     private void BuildCompactHudBadge()
     {
-        _hudBadgeRoot = CreateSlicedPanel(
+        var hudBgGo = CreatePanelWithSprite(
             "CompactHudBadge",
             transform,
             sprite: BarrelUiStyle.GetPillSprite(),
             anchorMin: new Vector2(1f, 1f),
             anchorMax: new Vector2(1f, 1f),
             pivot: new Vector2(1f, 1f),
-            anchoredPos: new Vector2(-18f, -16f),
-            size: new Vector2(384f, 48f),
-            tint: new Color(1f, 1f, 1f, 0.90f));
+            anchoredPos: new Vector2(-14f, -12f),
+            size: new Vector2(396f, 48f),
+            tint: Color.white);
+        _hudBadgeRoot = hudBgGo;
         _hudBadgeRect = _hudBadgeRoot.GetComponent<RectTransform>();
 
         _hudGlobalLine = CreateTmpLabel(
@@ -1239,7 +1241,7 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         divRt.anchoredPosition = new Vector2(0f, -39f);
         divRt.sizeDelta = new Vector2(-30f, 1f);
         var divImg = dividerGo.AddComponent<Image>();
-        divImg.color = new Color(0.68f, 0.54f, 0.34f, 0.32f);
+        divImg.color = new Color(0.79f, 0.67f, 0.47f, 0.72f);
         divImg.raycastTarget = false;
 
         // Satir 1: Ortak Sal Evresi + Kayit + Varil
@@ -1286,9 +1288,9 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         fillRt.offsetMin = new Vector2(2f, 2f);
         fillRt.offsetMax = new Vector2(-2f, -2f);
         _xpFillBar = fillGo.AddComponent<Image>();
-        _xpFillBar.sprite = BarrelUiStyle.GetPillSprite();
+        _xpFillBar.sprite = BarrelUiStyle.GetWhiteFillSprite();
         _xpFillBar.type = Image.Type.Sliced;
-        _xpFillBar.color = new Color(0.84f, 0.60f, 0.22f, 0.92f);
+        _xpFillBar.color = new Color(0.84f, 0.65f, 0.30f, 0.96f);
         _xpFillBar.raycastTarget = false;
 
         _xpBarLabelText = CreateTmpLabel(
@@ -1429,13 +1431,41 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
             btnGo.transform,
             fontSize: 15f,
             fontStyle: FontStyles.Bold,
-            color: new Color(0.98f, 0.90f, 0.72f, 1f),
+            color: new Color(0.24f, 0.15f, 0.08f, 1f),
             alignment: TextAlignmentOptions.Center,
             autoSize: false,
             minFontSize: 12f);
         labelOut.text = glyphText;
         SetStretchRect(labelOut.rectTransform, 0f, 0f, 0f, 1f);
         return btn;
+    }
+
+    private static GameObject CreatePanelWithSprite(
+        string name,
+        Transform parent,
+        Sprite sprite,
+        Vector2 anchorMin,
+        Vector2 anchorMax,
+        Vector2 pivot,
+        Vector2 anchoredPos,
+        Vector2 size,
+        Color tint)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = anchorMin;
+        rt.anchorMax = anchorMax;
+        rt.pivot = pivot;
+        rt.anchoredPosition = anchoredPos;
+        rt.sizeDelta = size;
+
+        var img = go.AddComponent<Image>();
+        img.sprite = sprite;
+        img.type = Image.Type.Simple;
+        img.color = tint;
+        img.raycastTarget = false;
+        return go;
     }
 
     private static GameObject CreateSlicedPanel(
@@ -1489,8 +1519,7 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         }
 
         if (_sdfUnderlayMaterial != null &&
-            (name.StartsWith("Toast", StringComparison.Ordinal) ||
-             name.StartsWith("Hud", StringComparison.Ordinal)))
+            !string.Equals(name, "Glyph", StringComparison.Ordinal))
         {
             tmp.fontSharedMaterial = _sdfUnderlayMaterial;
         }

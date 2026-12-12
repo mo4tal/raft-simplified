@@ -225,6 +225,20 @@ Bu rapor, yerel Steam Raft kurulumu (`~/.local/share/Steam/steamapps/common/Raft
   - `TextWriterObject`: `private textMesh` (`TMPro.TextMeshPro`), `SetText()`, `SetTextFiltered()`, `SetTextNetworked()` ile ahşap tabelalarda Türkçe dinamik SDF font yedeği desteklenir (`Network_Player.playerNameTextMesh` kapsam dışı bırakılır).
   - `Raft_Data/resources.assets` içindeki `I2Languages` tablosu `1848` `mTerms` girdisi barındırır (`TermType = 0`: `1842` metin girişi, `4` boş İngilizce girdi hariç **`1.838`** aktif terim; `6` diğer girdi varlık/font referansıdır).
 
+### 2.16. `v3.4.0` Envanter Raycaster, Katman Maskesi, Kürek & Co-op Röle Bulguları
+
+- **`Inventory_Player -> BrownBackground` Raycaster'sız Alt-Canvas (`RaftQoL`):**
+  - Oyuncu envanterindeki kahverengi arka plan paneli (`Inventory_Player/SlotParent/BrownBackground`) kendi üzerinde `Canvas(overrideSorting = true, sortingOrder = -1)` bileşenine sahiptir ancak **`GraphicRaycaster` bileşeni taşımaz**. Bu alt nesne altına taşınan UI butonları tüm fare tıklamalarını kaybeder.
+  - Doğru çözüm: butonun `GraphicRaycaster` taşıyan **`Inventory_Player`** (`_CanvasGame_New` altı) üzerinde tutulup `BrownBackground` sınırlarının `Inventory_Player` yerel uzayına dönüştürülmesi ve klonlanan `highlight` child rect'inin stretch'e çekilmesidir.
+- **`Landmark` Kök Bileşenleri, Eksik `LayerMasks` Katmanları & `Shovel.ChannelItem` (`HarvestEverything`):**
+  - Ada kök `Landmark` nesnesi kendi üzerinde `PickupItem_Networked`, `ValidTerrainPointGenerator` ve enkaz adalarında `RaftLandmark` taşıdığından sınırsız `GetComponentInParent<T>()` taraması ada üzerindeki tüm alt dekoratif nesneleri yanlışlıkla bloklar; çözüm `Landmark` sınırında duran `InspectBoundedHierarchyCategories` taramasıdır.
+  - `LayerMasks.MASK_IgnorePlayer` (`0x000b7e33`) bitmaskı **`Tree` (`15`) ve `Debris` (`27`)** katmanlarını içermez; hasat ışın sorgularında `(1 << 0) | (1 << 15) | (1 << 16) | (1 << 27)` açıkça birleştirilmelidir.
+  - `Shovel.ChannelItem()` yalnızca `"Pickup_Shovel"` nesnelerinde `ItemHit = true` döndürür; `currentTarget == null` iken `base.ChannelItem()` tamamlanırsa `OnShovelDone()` `currentTarget.transform.position` üzerinde `NullReferenceException` fırlatır. Çözüm `Shovel.ChannelItem` postfix'inde `base.ChannelItem()` çağırmadan `ItemHit = true` üretmek ve `ResetShovel` / `OnLeaveGame` içinde durumu sıfırlamaktır.
+- **`SelectedRecipeBox.recipeLabel` `BestFit` Taşması (`TurkishLocalization`):**
+  - Üretim menüsündeki `SelectedRecipeBox.recipeLabel` (`159.1×52.0` kutu) vanilla olarak `BestFit` (`minSize = 20`, `maxSize = 30`) kullanır; `"Basit toplama ağı"` gibi iki kelimelik Türkçe adlar `20 pt` tabanında 2. satıra sarıp dikey kesilir. `ComputeAdjustedBestFitMinSize` yalnızca yükseltilen non-counter `BestFit` metinlerde minimum puntoyu `12`'ye düşürür.
+- **3+ Oyuncu Co-op `ChatManager` Röle Mekanizması (`BarrelLootBoost`, `CrewStatusHud`, `SeaChart`):**
+  - `ChatManager.SendChatMessage` istemcide yerel yankı ve Host üzerinde diğer istemcilere otomatik tekrar yayını yapmaz; tel protokolleri (`[RSG]`, `[RSC]`, `[RSM]`, `[RSH]`) `Message_IngameChat` (`RPC(Target.Other)` / `SendP2P(HostID)`) + Host üzerinde `RPCExclude` rölesiyle tüm odaya ulaştırılır.
+
 ---
 
 ## 3. Hızlı İnceleme Komutları

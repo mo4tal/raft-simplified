@@ -15,7 +15,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.turkish-localization";
     public const string PluginName = "TurkishLocalization";
-    public const string PluginVersion = "1.1.0";
+    public const string PluginVersion = "1.1.1";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static TurkishLocalizationConfig Settings { get; private set; } = null!;
@@ -164,6 +164,10 @@ public sealed class Plugin : BaseUnityPlugin
             Log.LogDebug("TurkishLocalization OnDestroy tetiklendi (uygulama kapanmıyor); yamalar korunuyor.");
             return;
         }
+
+        Config.SettingChanged -= OnConfigChanged;
+        Config.ConfigReloaded -= OnConfigReloaded;
+        Settings?.DetachEvents();
 
         I2IntegrationManager.ShutdownOnQuit();
         FontFallbackManager.ShutdownOnQuit();

@@ -64,18 +64,18 @@ internal static class TargetHierarchyResolver
             return null;
         }
 
-        // Eğer oyuncu salı, canlı varlık veya Terrain ise hemen kendisini döndür (sınıflandırıcı anında reddedecek)
-        if (IsProtectedBoundaryTransform(start))
+        Landmark? owningLandmark = start.GetComponentInParent<Landmark>();
+        Transform? stopParent = owningLandmark != null ? owningLandmark.transform : null;
+
+        // Ada kökünün kendisine veya korunan sınıra çarpıldıysa doğrudan kendisini döndür (sınıflandırıcı reddeder)
+        if (start == stopParent || IsProtectedBoundaryTransform(start))
         {
             return start;
         }
 
-        Landmark? owningLandmark = start.GetComponentInParent<Landmark>();
-        Transform? stopParent = owningLandmark != null ? owningLandmark.transform : null;
-
-        // 1. LODGroup kökü varsa ve tüm orman/bina konteyneri değilse en doğal prefab kökü odur
+        // 1. LODGroup kökü varsa (Landmark sınırının altında kalmak şartıyla!) en doğal prefab kökü odur
         int maxAllowedRenderers = (Plugin.Settings != null && Plugin.Settings.CachedAllowLargeStructures) ? 80 : 36;
-        LODGroup? lodGroup = start.GetComponentInParent<LODGroup>();
+        LODGroup? lodGroup = FindNearestLodGroupBelow(start, stopParent);
         if (lodGroup != null &&
             lodGroup.transform != stopParent &&
             !IsProtectedBoundaryTransform(lodGroup.transform))
@@ -97,20 +97,51 @@ internal static class TargetHierarchyResolver
         int currentRenderers = CountValidMeshRenderers(RendererScratch);
         RendererScratch.Clear();
 
-        if (currentRenderers == 0 && current.parent != null && current.parent != stopParent && !IsProtectedBoundaryTransform(current.parent))
+        for (int step = 0; step < 2 && currentRenderers == 0; step++)
         {
+            Transform? parent = current.parent;
+            if (parent == null || parent == stopParent || parent.GetComponent<Landmark>() != null || IsProtectedBoundaryTransform(parent))
+            {
+                break;
+            }
+
             RendererScratch.Clear();
-            current.parent.GetComponentsInChildren(true, RendererScratch);
+            parent.GetComponentsInChildren(true, RendererScratch);
             int parentRenderers = CountValidMeshRenderers(RendererScratch);
             RendererScratch.Clear();
 
-            if (parentRenderers > 0 && parentRenderers <= 24)
+            if (parentRenderers > 24)
             {
-                current = current.parent;
+                break;
             }
+
+            current = parent;
+            currentRenderers = parentRenderers;
         }
 
         return current;
+    }
+
+    private static LODGroup? FindNearestLodGroupBelow(Transform start, Transform? stopExclusive)
+    {
+        Transform? curr = start;
+        while (curr != null && curr != stopExclusive)
+        {
+            if (curr.GetComponent<Landmark>() != null)
+            {
+                break;
+            }
+
+            LODGroup? lod = curr.GetComponent<LODGroup>();
+            if (lod != null)
+            {
+                return lod;
+            }
+
+            curr = curr.parent;
+        }
+
+        return null;
     }
 
     public static TargetInspectionSnapshot BuildSnapshot(Transform propRoot, Collider? hitCollider)
@@ -119,17 +150,25 @@ internal static class TargetHierarchyResolver
         Transform? parent = propRoot.parent;
         Transform root = propRoot.root;
 
-        bool hasRaftOrBlock = HasRaftOrBlockAncestryOrChildren(propRoot);
-        bool hasPlayerOrAi = HasPlayerOrAiAncestryOrChildren(propRoot);
-        bool hasVehicle = HasVehicleAncestryOrChildren(propRoot);
-        bool hasStoryOrQuest = HasStoryOrQuestAncestryOrChildren(propRoot);
-        bool hasVanillaHarvestOrLoot = HasVanillaInteractiveAncestryOrChildren(propRoot);
-        bool hasCameraLightOrUi = HasSystemAncestryOrChildren(propRoot);
-        bool hasTerrain = propRoot.GetComponent<Terrain>() != null ||
-                          propRoot.GetComponent<TerrainCollider>() != null ||
-                          propRoot.GetComponentInParent<Terrain>() != null ||
-                          propRoot.GetComponentInParent<TerrainCollider>() != null ||
-                          propRoot.GetComponentInParent<ValidTerrainPointGenerator>() != null;
+        Landmark? owningLandmark = propRoot.GetComponentInParent<Landmark>();
+        Transform? landmarkRoot = owningLandmark != null ? owningLandmark.transform : null;
+
+        InspectBoundedHierarchyCategories(
+            propRoot,
+            landmarkRoot,
+            out bool hasRaftOrBlock,
+            out bool hasPlayerOrAi,
+            out bool hasVehicle,
+            out bool hasStoryOrQuest,
+            out bool hasVanillaHarvestOrLoot,
+            out bool hasCameraLightOrUi,
+            out bool hasTerrain);
+
+        // Landmark kökünün kendisi ASLA kırılamaz; ancak altındaki dekoratif çocuklar serbesttir.
+        if (propRoot == landmarkRoot || propRoot.GetComponent<Landmark>() != null)
+        {
+            hasTerrain = true;
+        }
 
         // Çarpıştırıcı durumu
         ColliderScratch.Clear();
@@ -175,14 +214,18 @@ internal static class TargetHierarchyResolver
             }
 
             validRendererCount++;
-            if (!hasBounds)
+            Bounds rb = r.bounds;
+            if (r.enabled && (rb.size.x > 0.001f || rb.size.y > 0.001f || rb.size.z > 0.001f))
             {
-                combinedBounds = r.bounds;
-                hasBounds = true;
-            }
-            else
-            {
-                combinedBounds.Encapsulate(r.bounds);
+                if (!hasBounds)
+                {
+                    combinedBounds = rb;
+                    hasBounds = true;
+                }
+                else
+                {
+                    combinedBounds.Encapsulate(rb);
+                }
             }
 
             if (meshName.Length == 0)
@@ -215,10 +258,26 @@ internal static class TargetHierarchyResolver
             }
         }
 
-        if (!hasBounds && hitCollider != null)
+        if (!hasBounds)
         {
-            combinedBounds = hitCollider.bounds;
-            hasBounds = true;
+            if (hitCollider != null && hitCollider.bounds.size.sqrMagnitude > 0.0001f)
+            {
+                combinedBounds = hitCollider.bounds;
+                hasBounds = true;
+            }
+            else
+            {
+                for (int i = 0; i < ColliderScratch.Count; i++)
+                {
+                    Collider col = ColliderScratch[i];
+                    if (col != null && col.enabled && !col.isTrigger && col.bounds.size.sqrMagnitude > 0.0001f)
+                    {
+                        combinedBounds = col.bounds;
+                        hasBounds = true;
+                        break;
+                    }
+                }
+            }
         }
 
         ColliderScratch.Clear();
@@ -237,6 +296,7 @@ internal static class TargetHierarchyResolver
             RootName = root != null ? (root.name ?? string.Empty) : string.Empty,
             HierarchyPath = hierarchyPath,
             Tag = SafeGetTag(go),
+            HitColliderTag = hitCollider != null ? SafeGetTag(hitCollider.gameObject) : string.Empty,
             LayerName = layerName,
             Layer = layer,
             MeshName = meshName,
@@ -310,121 +370,223 @@ internal static class TargetHierarchyResolver
                t.GetComponent<AI_NetworkBehaviour>() != null;
     }
 
-    private static bool HasRaftOrBlockAncestryOrChildren(Transform t)
+    private static void InspectBoundedHierarchyCategories(
+        Transform propRoot,
+        Transform? stopExclusiveLandmark,
+        out bool hasRaftOrBlock,
+        out bool hasPlayerOrAi,
+        out bool hasVehicle,
+        out bool hasStoryOrQuest,
+        out bool hasVanillaHarvestOrLoot,
+        out bool hasCameraLightOrUi,
+        out bool hasTerrain)
     {
+        hasRaftOrBlock = false;
+        hasPlayerOrAi = false;
+        hasVehicle = false;
+        hasStoryOrQuest = false;
+        hasVanillaHarvestOrLoot = false;
+        hasCameraLightOrUi = false;
+        hasTerrain = false;
+
         GameManager? gm = SingletonGeneric<GameManager>.Singleton;
         if (gm != null)
         {
-            if (gm.lockedPivot != null && (t == gm.lockedPivot || t.IsChildOf(gm.lockedPivot)))
+            if (gm.lockedPivot != null && (propRoot == gm.lockedPivot || propRoot.IsChildOf(gm.lockedPivot)))
             {
-                return true;
+                hasRaftOrBlock = true;
             }
 
-            if (gm.raftFollowParent != null && (t == gm.raftFollowParent || t.IsChildOf(gm.raftFollowParent)))
+            if (gm.raftFollowParent != null && (propRoot == gm.raftFollowParent || propRoot.IsChildOf(gm.raftFollowParent)))
             {
-                return true;
+                hasRaftOrBlock = true;
             }
         }
 
         Raft? raft = ComponentManager<Raft>.Value;
-        if (raft != null && (t == raft.transform || t.IsChildOf(raft.transform)))
+        if (raft != null && (propRoot == raft.transform || propRoot.IsChildOf(raft.transform)))
         {
-            return true;
+            hasRaftOrBlock = true;
         }
 
-        return HasInParentOrChildren<Block>(t) ||
-               HasInParentOrChildren<Raft>(t) ||
-               HasInParentOrChildren<BlockCollisionConsolidator>(t) ||
-               HasInParentOrChildren<Plant>(t) ||
-               HasInParentOrChildren<Cropplot>(t) ||
-               HasInParentOrChildren<Storage_Small>(t) ||
-               HasInParentOrChildren<CookingStand>(t) ||
-               HasInParentOrChildren<ItemCollector>(t) ||
-               HasInParentOrChildren<Anchor_Stationary>(t) ||
-               HasInParentOrChildren<Reciever>(t) ||
-               HasInParentOrChildren<MotorWheel>(t) ||
-               HasInParentOrChildren<SteeringWheel>(t) ||
-               HasInParentOrChildren<Sail>(t) ||
-               HasInParentOrChildren<ZiplineBase>(t);
+        // 1. Hedefin kendi alt ağacındaki bileşenleri tek geçişte tara
+        ComponentScratch.Clear();
+        propRoot.GetComponentsInChildren(true, ComponentScratch);
+        ScanComponentsForCategories(
+            ComponentScratch,
+            ref hasRaftOrBlock,
+            ref hasPlayerOrAi,
+            ref hasVehicle,
+            ref hasStoryOrQuest,
+            ref hasVanillaHarvestOrLoot,
+            ref hasCameraLightOrUi,
+            ref hasTerrain);
+
+        // 2. Ata düğümleri tek geçişte tara — AMA Landmark kökünde KESİN OLARAK dur!
+        // Raft'ın tüm Landmark kökleri üzerinde PickupItem_Networked, ValidTerrainPointGenerator ve
+        // batık sallarda RaftLandmark bulunur; bunların ada içi çocuklara sızmasını engelliyoruz.
+        Transform? curr = propRoot.parent;
+        int depth = 0;
+        while (curr != null && depth < 16)
+        {
+            if (curr == stopExclusiveLandmark || curr.GetComponent<Landmark>() != null)
+            {
+                break;
+            }
+
+            if (HarvestSafetyClassifier.IsProtectedUnityTag(SafeGetTag(curr.gameObject)))
+            {
+                hasStoryOrQuest = true;
+            }
+
+            ComponentScratch.Clear();
+            curr.GetComponents(ComponentScratch);
+            ScanComponentsForCategories(
+                ComponentScratch,
+                ref hasRaftOrBlock,
+                ref hasPlayerOrAi,
+                ref hasVehicle,
+                ref hasStoryOrQuest,
+                ref hasVanillaHarvestOrLoot,
+                ref hasCameraLightOrUi,
+                ref hasTerrain);
+
+            curr = curr.parent;
+            depth++;
+        }
+
+        ComponentScratch.Clear();
     }
 
-    private static bool HasPlayerOrAiAncestryOrChildren(Transform t) =>
-        HasInParentOrChildren<Network_Player>(t) ||
-        HasInParentOrChildren<PersonController>(t) ||
-        HasInParentOrChildren<AI_NetworkBehaviour>(t) ||
-        HasInParentOrChildren<Network_Entity>(t) ||
-        HasInParentOrChildren<Network_Entity_Redirect>(t) ||
-        HasInParentOrChildren<NPC_Model>(t);
+    private static void ScanComponentsForCategories(
+        List<Component> components,
+        ref bool hasRaftOrBlock,
+        ref bool hasPlayerOrAi,
+        ref bool hasVehicle,
+        ref bool hasStoryOrQuest,
+        ref bool hasVanillaHarvestOrLoot,
+        ref bool hasCameraLightOrUi,
+        ref bool hasTerrain)
+    {
+        for (int i = 0; i < components.Count; i++)
+        {
+            Component c = components[i];
+            if (c == null || c is Transform || c is MeshFilter || c is MeshRenderer || c is Collider)
+            {
+                if (c is TerrainCollider)
+                {
+                    hasTerrain = true;
+                }
 
-    private static bool HasVehicleAncestryOrChildren(Transform t) =>
-        HasInParentOrChildren<Snowmobile>(t) ||
-        HasInParentOrChildren<SnowmobileShed>(t) ||
-        HasInParentOrChildren<Elevator>(t) ||
-        HasInParentOrChildren<ElevatorFloor>(t) ||
-        HasInParentOrChildren<MeshPath_Zipline>(t) ||
-        HasInParentOrChildren<ZiplinePlayer>(t) ||
-        HasInParentOrChildren<RaftLandmark>(t);
+                continue;
+            }
 
-    private static bool HasStoryOrQuestAncestryOrChildren(Transform t) =>
-        HasInParentOrChildren<QuestEventBase>(t) ||
-        HasInParentOrChildren<QuestInteractable>(t) ||
-        HasInParentOrChildren<QuestItemPickup>(t) ||
-        HasInParentOrChildren<QuestListener>(t) ||
-        HasInParentOrChildren<NoteBookNote>(t) ||
-        HasInParentOrChildren<NoteBookNotePickup>(t) ||
-        HasInParentOrChildren<NoteBook_QuestItem>(t) ||
-        HasInParentOrChildren<Pickup_Specific_Blueprint>(t) ||
-        HasInParentOrChildren<Pickup_Specific_CookingTableRecipe>(t) ||
-        HasInParentOrChildren<Pickup_Specific_MysteryPackage>(t) ||
-        HasInParentOrChildren<BlueprintComponent>(t) ||
-        HasInParentOrChildren<CharacterUnlock>(t) ||
-        HasInParentOrChildren<Keypad>(t) ||
-        HasInParentOrChildren<ClawChallenge>(t) ||
-        HasInParentOrChildren<ClawChallengeConsole>(t) ||
-        HasInParentOrChildren<ClawChallengeLiftableObject>(t) ||
-        HasInParentOrChildren<GeneratorChallenge>(t) ||
-        HasInParentOrChildren<TapeChallenge>(t) ||
-        HasInParentOrChildren<ComputerChallenge>(t) ||
-        HasInParentOrChildren<CoolingChallenge>(t) ||
-        HasInParentOrChildren<Electricity_Challenge>(t) ||
-        HasInParentOrChildren<Fight_Challenge_Selene>(t) ||
-        HasInParentOrChildren<Reactor_Challenge_Selene>(t) ||
-        HasInParentOrChildren<StarChallenge>(t) ||
-        HasInParentOrChildren<WaterChallenge>(t) ||
-        HasInParentOrChildren<WaterpumpChallenge>(t) ||
-        HasInParentOrChildren<Challenge_Pipe>(t) ||
-        HasInParentOrChildren<LaserChallenge_ReflectiveRaycast>(t) ||
-        HasInParentOrChildren<LaserChallenge_Target>(t) ||
-        HasInParentOrChildren<Puzzle_ConnectionPoint>(t) ||
-        HasInParentOrChildren<Puzzle_Connector>(t) ||
-        HasInParentOrChildren<TangaroaCockpitLaunch>(t) ||
-        HasInParentOrChildren<TangaroaBayDoor>(t) ||
-        HasInParentOrChildren<TradingPost>(t) ||
-        HasInParentOrChildren<VendingMachine>(t) ||
-        HasInParentOrChildren<LandmarkCaveEntrance>(t) ||
-        HasInParentOrChildren<InteractableButton>(t) ||
-        HasInParentOrChildren<RaycastInteractable>(t) ||
-        HasInParentOrChildren<RaycastInteractable_Redirect>(t) ||
-        HasInParentOrChildren<LandmarkItem>(t);
+            switch (c)
+            {
+                case Terrain:
+                case ValidTerrainPointGenerator:
+                    hasTerrain = true;
+                    break;
 
-    private static bool HasVanillaInteractiveAncestryOrChildren(Transform t) =>
-        HasInParentOrChildren<HarvestableTree>(t) ||
-        HasInParentOrChildren<PickupItem>(t) ||
-        HasInParentOrChildren<PickupChanneling>(t) ||
-        HasInParentOrChildren<TreasurePoint>(t) ||
-        HasInParentOrChildren<Container>(t) ||
-        HasInParentOrChildren<LandmarkEntitySpawner>(t);
+                case Raft:
+                case BlockCollisionConsolidator:
+                case Plant:
+                case Cropplot:
+                case Storage_Small:
+                case CookingStand:
+                case ItemCollector:
+                case Anchor_Stationary:
+                case Reciever:
+                case MotorWheel:
+                case SteeringWheel:
+                case Sail:
+                case ZiplineBase:
+                case Block:
+                    hasRaftOrBlock = true;
+                    break;
 
-    private static bool HasSystemAncestryOrChildren(Transform t) =>
-        HasInParentOrChildren<Camera>(t) ||
-        HasInParentOrChildren<Light>(t) ||
-        HasInParentOrChildren<Canvas>(t) ||
-        HasInParentOrChildren<Buoyancy>(t) ||
-        HasInParentOrChildren<WaterInteractive>(t) ||
-        HasInParentOrChildren<StaticWaterInteraction>(t);
+                case Network_Player:
+                case PersonController:
+                case AI_NetworkBehaviour:
+                case Network_Entity:
+                case Network_Entity_Redirect:
+                case NPC_Model:
+                    hasPlayerOrAi = true;
+                    break;
 
-    private static bool HasInParentOrChildren<T>(Transform t) where T : Component =>
-        t.GetComponentInParent<T>() != null || t.GetComponentInChildren<T>(true) != null;
+                // NOT: RaftLandmark terk edilmiş enkaz sallarının Landmark kökünde bulunur; araç olarak engellenmez.
+                case Snowmobile:
+                case SnowmobileShed:
+                case Elevator:
+                case ElevatorFloor:
+                case MeshPath_Zipline:
+                case ZiplinePlayer:
+                    hasVehicle = true;
+                    break;
+
+                case QuestInteractable:
+                case QuestEventBase:
+                case QuestItemPickup:
+                case QuestListener:
+                case NoteBookNote:
+                case NoteBookNotePickup:
+                case NoteBook_QuestItem:
+                case Pickup_Specific_Blueprint:
+                case Pickup_Specific_CookingTableRecipe:
+                case Pickup_Specific_MysteryPackage:
+                case BlueprintComponent:
+                case CharacterUnlock:
+                case Keypad:
+                case ClawChallenge:
+                case ClawChallengeConsole:
+                case ClawChallengeLiftableObject:
+                case GeneratorChallenge:
+                case TapeChallenge:
+                case ComputerChallenge:
+                case CoolingChallenge:
+                case Electricity_Challenge:
+                case Fight_Challenge_Selene:
+                case Reactor_Challenge_Selene:
+                case StarChallenge:
+                case WaterChallenge:
+                case WaterpumpChallenge:
+                case Challenge_Pipe:
+                case LaserChallenge_ReflectiveRaycast:
+                case LaserChallenge_Target:
+                case Puzzle_ConnectionPoint:
+                case Puzzle_Connector:
+                case TangaroaCockpitLaunch:
+                case TangaroaBayDoor:
+                case TradingPost:
+                case VendingMachine:
+                case LandmarkCaveEntrance:
+                case InteractableButton:
+                case RaycastInteractable:
+                case RaycastInteractable_Redirect:
+                case LandmarkItem:
+                    hasStoryOrQuest = true;
+                    break;
+
+                case HarvestableTree:
+                case PickupItem:
+                case PickupChanneling:
+                case TreasurePoint:
+                case Container:
+                case LandmarkEntitySpawner:
+                    hasVanillaHarvestOrLoot = true;
+                    break;
+
+                case Camera:
+                case Light:
+                case Canvas:
+                case Buoyancy:
+                case WaterInteractive:
+                case StaticWaterInteraction:
+                    hasCameraLightOrUi = true;
+                    break;
+            }
+        }
+    }
 
     private static int CountValidMeshRenderers(List<Renderer> list)
     {

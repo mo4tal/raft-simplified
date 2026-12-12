@@ -558,6 +558,16 @@ internal sealed class CrewStatusHudController : MonoBehaviour
                 rectWidth: canvasW,
                 rectHeight: canvasH);
 
+            // Üst orta PlayerCompass pusula koridorunda çakışmayı önle
+            if (Mathf.Abs(clampedX - (canvasW * 0.5f)) < (canvasW * 0.24f))
+            {
+                float maxCompassClearY = Mathf.Max((scaledH * 0.5f) + 28f, canvasH - (scaledH * 0.5f) - 74f);
+                if (clampedY > maxCompassClearY)
+                {
+                    clampedY = maxCompassClearY;
+                }
+            }
+
             var placement = new CrewScreenPlacement
             {
                 EntityId = member.EntityInstanceId,
@@ -612,7 +622,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
             _placementBuffer.AsSpan(0, selectedCount),
             selectedCount,
             minScreenY: 32f,
-            maxScreenY: Mathf.Max(80f, canvasH - 36f));
+            maxScreenY: Mathf.Max(80f, canvasH - 64f));
 
         float pulseAlpha = CrewStatusVisibilityEvaluator.EvaluateCriticalPulseAlpha(now);
         float chipHold = hud.ChipHoldSeconds;
@@ -848,6 +858,11 @@ internal sealed class CrewStatusHudController : MonoBehaviour
 
     private static bool ShouldSuppressForGameUiState(bool hideWhenMenuOpen)
     {
+        if (Dialogue_UI.IsShowingDialogue || IsSeaChartModalOpen())
+        {
+            return true;
+        }
+
         CanvasHelper? canvasHelper = ComponentManager<CanvasHelper>.Value;
         if (canvasHelper != null && !canvasHelper.UIState)
         {
@@ -861,11 +876,6 @@ internal sealed class CrewStatusHudController : MonoBehaviour
         }
 
         if (hideWhenMenuOpen && activeMenu != MenuType.None && activeMenu != MenuType.ChatField)
-        {
-            return true;
-        }
-
-        if (hideWhenMenuOpen && IsSeaChartModalOpen())
         {
             return true;
         }

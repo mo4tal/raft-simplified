@@ -332,7 +332,7 @@ internal static class StackSizeApplier
 
             string activeHotbarInfo = DescribeSelectedHotbarItem(chat);
             string msg =
-                $"<color=#7CE8FF>[StackSizeBoost v{Plugin.PluginVersion}]</color> Çarpan: {settings.GlobalMultiplier:0.##}x (tavan={settings.MaxStackSize}) | " +
+                $"<color=#E6B86A>[StackSizeBoost v{Plugin.PluginVersion}]</color> Çarpan: {settings.GlobalMultiplier:0.##}x (tavan={settings.MaxStackSize}) | " +
                 $"Güncellenen: {summary.ModifiedCount}/{summary.TotalItemsScanned} | Örnek: {sampleText} | {activeHotbarInfo}";
 
             SendLocalChatMessage(chat, msg);
@@ -349,7 +349,7 @@ internal static class StackSizeApplier
         {
             chat ??= ComponentManager<ChatManager>.Value;
             string msg =
-                $"<color=#7CE8FF>[StackSizeBoost v{Plugin.PluginVersion}]</color> Komutlar: " +
+                $"<color=#E6B86A>[StackSizeBoost v{Plugin.PluginVersion}]</color> Komutlar: " +
                 "/stackstats (anlık özet ve eldeki eşya limiti) | /stackstats reload (yapılandırmayı yeniden yükle)";
             SendLocalChatMessage(chat, msg);
         }
@@ -377,7 +377,7 @@ internal static class StackSizeApplier
             string activeHotbarInfo = DescribeSelectedHotbarItem(chat);
 
             string msg =
-                $"<color=#7CE8FF>[StackSizeBoost v{Plugin.PluginVersion}]</color> Ayarlar yeniden yüklendi | " +
+                $"<color=#E6B86A>[StackSizeBoost v{Plugin.PluginVersion}]</color> Ayarlar yeniden yüklendi | " +
                 $"Durum: {(Plugin.Settings.CachedEnabled ? "Açık" : "Kapalı")} | " +
                 $"Çarpan: {settings.GlobalMultiplier:0.##}x (tavan={settings.MaxStackSize}) | " +
                 $"Güncellenen: {summary.ModifiedCount}/{summary.TotalItemsScanned} | {activeHotbarInfo}";

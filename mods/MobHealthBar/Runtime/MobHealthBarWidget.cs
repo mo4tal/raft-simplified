@@ -17,21 +17,21 @@ internal sealed class MobHealthBarWidget
     public const float BossBarHeight = 13f;
     public const float TotalEnvelopeHeight = 30f;
 
-    // Vanilla Raft renk uyumu paleti (hafif transparan cam/parşömen derinliği)
-    private static readonly Color HostileFillHealthy = new(0.81f, 0.29f, 0.21f, 0.80f);   // Sıcak mercan kızılı
-    private static readonly Color HostileFillCritical = new(0.69f, 0.19f, 0.16f, 0.82f);  // Koyu kor kızılı
-    private static readonly Color BossFillColor = new(0.85f, 0.28f, 0.19f, 0.84f);        // Asil yakut-kehribar
-    private static readonly Color InvulnerableFillColor = new(0.56f, 0.60f, 0.65f, 0.76f);// Ölümsüz faz çelik-gri
-    private static readonly Color DomesticFillHealthy = new(0.49f, 0.67f, 0.34f, 0.78f);  // Sakin zeytin yeşili
-    private static readonly Color DomesticFillMid = new(0.84f, 0.61f, 0.23f, 0.80f);      // Sıcak bal kehribarı
-    private static readonly Color ChipTrailColor = new(0.97f, 0.87f, 0.59f, 0.78f);       // Sıcak fildişi-altın iz
-    private static readonly Color HitFlashColor = new(1.00f, 0.96f, 0.86f, 0.24f);        // Kısa parşömen parlaması
+    // Ekran Görüntüsü 1 Vanilla Raft sıcak terakota & parşömen renk paleti
+    private static readonly Color HostileFillHealthy = new(0.722f, 0.290f, 0.224f, 0.95f);   // #B84A39
+    private static readonly Color HostileFillCritical = new(0.561f, 0.180f, 0.133f, 0.96f);  // #8F2E22
+    private static readonly Color BossFillColor = new(0.761f, 0.286f, 0.204f, 0.96f);        // #C24934
+    private static readonly Color InvulnerableFillColor = new(0.525f, 0.545f, 0.565f, 0.88f);// Çelik-arduvaz
+    private static readonly Color DomesticFillHealthy = new(0.498f, 0.639f, 0.361f, 0.94f);  // #7FA35C
+    private static readonly Color DomesticFillMid = new(0.784f, 0.678f, 0.471f, 0.94f);      // #C8AD78
+    private static readonly Color ChipTrailColor = new(0.910f, 0.831f, 0.682f, 0.92f);       // #E8D4AE
+    private static readonly Color HitFlashColor = new(0.980f, 0.945f, 0.865f, 0.26f);
 
-    private static readonly Color StandardNameColor = new(0.97f, 0.94f, 0.88f, 0.95f);
-    private static readonly Color BossNameColor = new(0.99f, 0.88f, 0.58f, 0.98f);
-    private static readonly Color DomesticNameColor = new(0.91f, 0.95f, 0.84f, 0.95f);
-    private static readonly Color HpReadoutColor = new(0.94f, 0.90f, 0.82f, 0.94f);
-    private static readonly Color HitDeltaColor = new(1.00f, 0.85f, 0.54f, 0.95f);
+    private static readonly Color StandardNameColor = new(0.980f, 0.961f, 0.910f, 0.98f);    // #FAF5E8
+    private static readonly Color BossNameColor = new(0.965f, 0.784f, 0.420f, 0.99f);        // #F6C86B
+    private static readonly Color DomesticNameColor = new(0.898f, 0.933f, 0.824f, 0.97f);
+    private static readonly Color HpReadoutColor = new(0.937f, 0.906f, 0.835f, 0.96f);
+    private static readonly Color HitDeltaColor = new(0.965f, 0.784f, 0.420f, 0.98f);
 
     private readonly GameObject _rootGo;
     private readonly RectTransform _rootRect;

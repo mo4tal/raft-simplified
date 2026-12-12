@@ -2,6 +2,7 @@ using System;
 using HarmonyLib;
 using RaftSimplified.BarrelLootBoost.Core;
 using RaftSimplified.BarrelLootBoost.Runtime;
+using Steamworks;
 
 namespace RaftSimplified.BarrelLootBoost.Patches;
 
@@ -91,7 +92,7 @@ internal static class ProgressionCachePatches
 
     [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.HandleChatMessageInput), new[] { typeof(string), typeof(Network_UserId) })]
     [HarmonyPrefix]
-    private static bool HandleChatMessageInputPrefix(string text, Network_UserId textWriterSteamID)
+    private static bool HandleChatMessageInputPrefix(ChatManager __instance, string text, Network_UserId textWriterSteamID)
     {
         if (string.IsNullOrEmpty(text) || text[0] != '[')
         {
@@ -102,7 +103,33 @@ internal static class ProgressionCachePatches
         {
             if (GlobalSyncProtocol.TryDecode(text, out GlobalSyncPayload? payload) && payload != null)
             {
-                LootFeedbackNotifier.HandleIncomingGlobalSync(payload, textWriterSteamID);
+                if (!Plugin.Settings.Enabled.Value)
+                {
+                    return payload.Kind == GlobalSyncEventKind.RaftAttackAlert;
+                }
+
+                Network_Player? local = ComponentManager<Network_Player>.Value ?? __instance?.network?.GetLocalPlayer();
+                bool isFromRemote = local == null || textWriterSteamID != local.steamID;
+
+                // RaftAttackAlert RaftQoL üzerinden chat.SendChatMessage ile geldiği için Host kendi mesajını da burada işler;
+                // BarrelLoot milatları kendi ekranında zaten gösterildiğinden yalnız uzaktan gelenler işlenir.
+                if (isFromRemote || payload.Kind == GlobalSyncEventKind.RaftAttackAlert)
+                {
+                    LootFeedbackNotifier.HandleIncomingGlobalSync(payload, textWriterSteamID);
+                }
+
+                // 3+ kişilik co-op oturumlarında Host bir Client paketini aldığında diğer Client'lara da iletsin
+                if (isFromRemote && Raft_Network.IsHost && __instance != null && __instance.network != null)
+                {
+                    var relay = new Message_IngameChat(Messages.Ingame_Chat_Message, __instance, textWriterSteamID, text);
+                    __instance.network.RPCExclude(
+                        relay,
+                        Target.Other,
+                        textWriterSteamID,
+                        EP2PSend.k_EP2PSendReliable,
+                        NetworkChannel.Channel_Game);
+                }
+
                 return false;
             }
         }
@@ -144,7 +171,7 @@ internal static class ProgressionCachePatches
                     WorldProgressStore.ResetActiveWorldProgress(Plugin.RollTracker);
                     BarrelStatusUiController.ResetSessionState();
                     LootFeedbackNotifier.SendLocalSystemMessage(
-                        "<color=#6BE3FF>[BarrelLoot]</color> Bu dunya icin varil sayaci, XP ve Lore kayitlari sifirlandi.");
+                        "<color=#E6B86A>[BarrelLoot]</color> Bu dunya icin varil sayaci, XP ve Lore kayitlari sifirlandi.");
                     break;
                 default:
                     LootFeedbackNotifier.SendLocalStatsReport();

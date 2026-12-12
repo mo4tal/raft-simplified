@@ -47,6 +47,8 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
     private bool _userToggledHidden;
 
     // Kamera, oyuncu ve katman maskesi önbellekleri
+    private static bool _seaChartProbeDone;
+    private static Func<bool>? _seaChartModalOpenFn;
     private Camera? _cachedCamera;
     private float _nextCameraResolveTime;
     private int _cachedOcclusionMask;
@@ -431,11 +433,19 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
             float minBarCenterY = (scaledHeight * 0.5f) + 12f;
             float maxBarCenterY = MathF.Max(minBarCenterY + 24f, canvasH - (scaledHeight * 0.5f) - 18f);
 
+            float barCenterX = Mathf.Clamp(screenPt.x * invCanvasScale, minBarCenterX, maxBarCenterX);
+            float rawCenterY = screenPt.y * invCanvasScale;
+            // Üst orta pusula (PlayerCompass) koridorunda martı/yaratık barlarının çakışmasını önle
+            bool insideTopCompassX = Mathf.Abs(barCenterX - (canvasW * 0.5f)) < (canvasW * 0.24f);
+            float effectiveMaxY = insideTopCompassX
+                ? MathF.Max(minBarCenterY + 24f, canvasH - (scaledHeight * 0.5f) - 72f)
+                : maxBarCenterY;
+
             var placement = new ScreenBarPlacement
             {
                 EntityId = entry.EntityInstanceId,
-                X = Mathf.Clamp(screenPt.x * invCanvasScale, minBarCenterX, maxBarCenterX),
-                Y = Mathf.Clamp(screenPt.y * invCanvasScale, minBarCenterY, maxBarCenterY),
+                X = barCenterX,
+                Y = Mathf.Clamp(rawCenterY, minBarCenterY, effectiveMaxY),
                 Width = scaledWidth,
                 Height = scaledHeight,
                 Depth = screenPt.z,
@@ -478,7 +488,7 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
             _placementBuffer.AsSpan(0, selectedCount),
             selectedCount,
             minScreenY: 26f,
-            maxScreenY: Mathf.Max(72f, canvasH - 36f));
+            maxScreenY: Mathf.Max(72f, canvasH - 58f));
 
         MobLanguageMode effectiveLanguage = ResolveEffectiveLanguage(hud.LanguageMode, now);
         HpTextFormat hpFormat = hud.HpFormat;
@@ -623,7 +633,7 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
 
     private static bool ShouldSuppressForGameUiState(bool hideWhenMenuOpen)
     {
-        if (Player.LocalPlayerIsDead)
+        if (Player.LocalPlayerIsDead || Dialogue_UI.IsShowingDialogue || IsSeaChartModalOpen())
         {
             return true;
         }
@@ -647,6 +657,35 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
         }
 
         return false;
+    }
+
+    private static bool IsSeaChartModalOpen()
+    {
+        if (!_seaChartProbeDone && Raft_Network.WorldHasBeenRecieved)
+        {
+            _seaChartProbeDone = true;
+            try
+            {
+                Type? t = AccessTools.TypeByName("RaftSimplified.SeaChart.Runtime.SeaChartHudAndModalController");
+                System.Reflection.MethodInfo? getter = t?.GetProperty(
+                    "IsMapModalOpen",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                    ?.GetGetMethod(nonPublic: true);
+                if (getter != null)
+                {
+                    _seaChartModalOpenFn = Delegate.CreateDelegate(
+                        typeof(Func<bool>),
+                        getter,
+                        throwOnBindFailure: false) as Func<bool>;
+                }
+            }
+            catch
+            {
+                _seaChartModalOpenFn = null;
+            }
+        }
+
+        return _seaChartModalOpenFn != null && _seaChartModalOpenFn();
     }
 
     private Camera? ResolvePlayerCamera()

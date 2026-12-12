@@ -406,4 +406,56 @@ public sealed class HarvestSafetyClassifierTests
         Assert.True(customRes.IsHarvestable);
         Assert.Equal(HarvestMaterialKind.Stone, customRes.MaterialKind);
     }
+
+    [Fact]
+    public void Classify_RealIslandScenePropsAndWreckRaftLandmark_AreHarvestableWhileRealPlayerRaftIsBlocked()
+    {
+        string[] allowedSceneProps =
+        {
+            "FL_Foundation1(Clone)",
+            "FL_Pillar(Clone)",
+            "Parabol_1(Clone)",
+            "Coral_Big_01",
+            "BigBoulder1_Low(Clone)",
+        };
+
+        foreach (string name in allowedSceneProps)
+        {
+            TargetInspectionSnapshot prop = CreateBaseProp(
+                objectName: name,
+                parentName: "Landmark_Props",
+                rootName: "Landmark_CaravanIsland(Clone)",
+                components: new[] { "RaftLandmark" });
+            HarvestClassificationResult res = HarvestSafetyClassifier.Classify(prop);
+            Assert.True(res.IsHarvestable, $"{name} hasat edilebilir olmalıydı; sebep: {res.RejectReason}");
+        }
+
+        TargetInspectionSnapshot realPlayerRaft = CreateBaseProp(
+            objectName: "FL_Foundation1(Clone)",
+            parentName: "Raft",
+            rootName: "Raft",
+            components: new[] { "Raft" });
+        HarvestClassificationResult raftRes = HarvestSafetyClassifier.Classify(realPlayerRaft);
+        Assert.False(raftRes.IsHarvestable);
+        Assert.Equal(SafetyRejectReason.PlayerRaftHierarchy, raftRes.RejectReason);
+    }
+
+    [Fact]
+    public void Classify_ExactIslandGroundPlanesAndProtectedSceneTags_AreRejected()
+    {
+        TargetInspectionSnapshot groundPlane = CreateBaseProp(objectName: "Plane", parentName: "Terrain", rootName: "Landmark_SmallIsland");
+        HarvestClassificationResult planeRes = HarvestSafetyClassifier.Classify(groundPlane);
+        Assert.False(planeRes.IsHarvestable);
+        Assert.Equal(SafetyRejectReason.PrimaryTerrainOrIslandGround, planeRes.RejectReason);
+
+        TargetInspectionSnapshot ladder = CreateBaseProp(objectName: "LadderMesh_01", tag: "Untagged");
+        ladder.HitColliderTag = "Ladder";
+        Assert.Equal(SafetyRejectReason.StoryOrQuestProtected, HarvestSafetyClassifier.Classify(ladder).RejectReason);
+
+        TargetInspectionSnapshot bossPillar = CreateBaseProp(objectName: "BreakableLookalike", tag: "Varuna_Boss_Pillar");
+        Assert.Equal(SafetyRejectReason.StoryOrQuestProtected, HarvestSafetyClassifier.Classify(bossPillar).RejectReason);
+
+        TargetInspectionSnapshot airPillar = CreateBaseProp(objectName: "BubbleVent", tag: "AirPillar");
+        Assert.Equal(SafetyRejectReason.StoryOrQuestProtected, HarvestSafetyClassifier.Classify(airPillar).RejectReason);
+    }
 }

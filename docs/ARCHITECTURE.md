@@ -1,6 +1,6 @@
 # Platform Mimarisi (`ARCHITECTURE.md`)
 
-**Raft Simplified (`v3.3.0`)**, **Windows** ve **Linux (Steam Proton / Steam Deck)** üzerinde aynı `BepInEx 5 + HarmonyX` altyapısıyla çalışan, **9 bağımsız modu** tek tıkla kurulabilir evrensel ZIP paketlerine dönüştüren katmanlı bir Raft mod geliştirme ve dağıtım platformudur.
+**Raft Simplified (`v3.4.0`)**, **Windows** ve **Linux (Steam Proton / Steam Deck)** üzerinde aynı `BepInEx 5 + HarmonyX` altyapısıyla çalışan, **9 bağımsız modu** tek tıkla kurulabilir evrensel ZIP paketlerine dönüştüren katmanlı bir Raft mod geliştirme ve dağıtım platformudur.
 
 ---
 
@@ -13,16 +13,16 @@
 │    • Windows Registry/VDF + Linux Native/Flatpak/Proton otomatik tespit    │
 ├────────────────────────────────────────────────────────────────────────────┤
 │ 2. 9 Modluk Uygulama Katmanı (mods/<ModAdi>/, Directory.Build.props)       │
-│    • TurkishLocalization (v1.1.0)   • CrewStatusHud (v1.0.0)               │
-│    • BarrelLootBoost (v3.1.2)       • MobHealthBar (v1.1.2)                │
-│    • HarvestEverything (v1.0.4)     • PlayerCompass (v1.1.2)               │
-│    • SeaChart (v1.2.0)              • RaftQoL (v1.3.1)                     │
-│    • StackSizeBoost (v1.3.4)                                               │
+│    • TurkishLocalization (v1.1.1)   • CrewStatusHud (v1.0.1)               │
+│    • BarrelLootBoost (v3.1.3)       • MobHealthBar (v1.1.3)                │
+│    • HarvestEverything (v1.1.0)     • PlayerCompass (v1.1.3)               │
+│    • SeaChart (v1.2.1)              • RaftQoL (v1.3.2)                     │
+│    • StackSizeBoost (v1.3.5)                                               │
 │    • netstandard2.1 hedefi; oyun DLL'leri yerel kurulumdan Private="false" │
 ├────────────────────────────────────────────────────────────────────────────┤
 │ 3. Çekirdek & Sözleşme Test Katmanı (tests/*.Tests/, tests/test_platform.py)│
-│    • Unity bağımsız saf C# Core motorları için 9 xUnit projesi (601 test)  │
-│    • İkili hedef, kısayol, kurucu, I2Languages ve paket için 52 Python testi│
+│    • Unity bağımsız saf C# Core motorları için 9 xUnit projesi (610 test)  │
+│    • İkili hedef, kısayol, kurucu, I2Languages ve paket için 57 Python testi│
 ├────────────────────────────────────────────────────────────────────────────┤
 │ 4. Evrensel Dağıtım & Kurulum Katmanı (pack-windows.py, KUR-WINDOWS.bat,   │
 │                                       install-windows.ps1, install-linux.sh│
@@ -44,7 +44,7 @@ Her mod (`mods/<ModAdi>/`) çalışma zamanı güvenliğini ve birim test edileb
 
 ---
 
-## 3. Paylaşılan Çalışma Zamanı Sözleşmeleri (`v3.3.0`)
+## 3. Paylaşılan Çalışma Zamanı Sözleşmeleri (`v3.4.0`)
 
 ### 3.1. `0 B/frame` HUD, Paylaşımlı Köprüler ve Önbellekli Tipografi Tasarımı
 - **Ekran Uzayı SDF Kanvasları:** `MobHealthBar` (`sortingOrder = -10`) ve `CrewStatusHud` (`sortingOrder = -9`, menülerin altında), `BarrelLootBoost` (`sortingOrder = 14`), `HarvestEverything` (`sortingOrder = 14`), `PlayerCompass` (`sortingOrder = 15`) ve `SeaChart` (`sortingOrder = 22`) `1920×1080` referanslı `ScreenSpaceOverlay` kanvaslar kullanır; etkileşim gerektirmeyen HUD kanvaslarına `GraphicRaycaster` eklenmez (`SeaChart` raycaster'ını yalnızca modal açıkken etkinleştirir).
@@ -65,6 +65,6 @@ Her mod (`mods/<ModAdi>/`) çalışma zamanı güvenliğini ve birim test edileb
 1. **Oyun DLL'leri Repoya Kopyalanmaz:** `Directory.Build.props`, `RAFT_DIR` ortam değişkeninden veya standart Windows/Linux Steam kütüphanelerinden `Raft_Data/Managed/*.dll` dosyalarını `Private="false"` olarak okur.
 2. **XDG Dostu Araç Zinciri (Linux):** `scripts/setup-toolchain.sh --xdg` `.NET SDK`, NuGet ve `ilspycmd` araçlarını `~/.local/share/` ve `~/.cache/` altında tutar.
 3. **Yaşam Döngüsü Zırhı (`BepInEx.cfg`):** `deploy-local.py`, `pack-windows.py`, `install-windows.ps1` ve `install-linux.sh` araçlarının tamamı `BepInEx/config/BepInEx.cfg` içinde `[Chainloader] HideManagerGameObject = true` ayarını mevcut kullanıcı ayarlarını ve satır sonlarını (`CRLF`/`LF`) bozmadan garanti eder.
-4. **Evrensel Release Paketleme (`make pack-release VERSION=3.3.0`):**
+4. **Evrensel Release Paketleme (`make pack-release VERSION=3.4.0`):**
    - `scripts/pack-windows.py` yalnızca `mods/<Mod>/bin/Release/<Mod>.dll` çıktılarını toplar (ara `obj/`, `.pdb` veya bağımlılık DLL'leri pakete girmez).
-   - Hem `RaftSimplified-v3.3.0-Full.zip` (BepInEx 5 `win_x64` + 9 Mod DLL) hem de `RaftSimplified-v3.3.0-ModOnly.zip` (yalnızca 9 Mod DLL) içine `KUR-WINDOWS.bat`, `KALDIR-WINDOWS.bat`, UTF-8 BOM + CRLF biçimli `install-windows.ps1`, `0755` izinli `install-linux.sh`, `KURULUM-WINDOWS.txt`, `KURULUM-LINUX.txt` ve her dosyanın kriptografik özetini içeren `SHA256SUMS.txt` eklenir.
+   - Hem `RaftSimplified-v3.4.0-Full.zip` (BepInEx 5 `win_x64` + 9 Mod DLL) hem de `RaftSimplified-v3.4.0-ModOnly.zip` (yalnızca 9 Mod DLL) içine `KUR-WINDOWS.bat`, `KALDIR-WINDOWS.bat`, UTF-8 BOM + CRLF biçimli `install-windows.ps1`, `0755` izinli `install-linux.sh`, `KURULUM-WINDOWS.txt`, `KURULUM-LINUX.txt` ve her dosyanın kriptografik özetini içeren `SHA256SUMS.txt` eklenir.

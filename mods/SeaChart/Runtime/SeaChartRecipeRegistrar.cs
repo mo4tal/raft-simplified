@@ -60,6 +60,7 @@ internal static class SeaChartRecipeRegistrar
 
     private static Item_Base? _registeredItem;
     private static Sprite? _itemIconSprite;
+    private static string? _lastLocalizedLang;
     private static bool _isSyncingMenus;
 
     public static Item_Base? RegisteredItem => _registeredItem;
@@ -71,6 +72,19 @@ internal static class SeaChartRecipeRegistrar
             return;
         }
 
+        // O(1) hızlı yol: öğe zaten listenin sonunda kayıtlıysa tüm ~250 öğeyi tekrar tarama
+        if (_registeredItem != null &&
+            allAvailableItems[allAvailableItems.Count - 1] == _registeredItem)
+        {
+            ApplyLocalizedItemTextIfLanguageChanged(_registeredItem);
+            if (SeaChartWorldStore.IsLoadedForCurrentWorld && SeaChartWorldStore.ActiveState.RecipeLearned)
+            {
+                _registeredItem.settings_recipe.Learned = true;
+            }
+
+            return;
+        }
+
         for (int i = 0; i < allAvailableItems.Count; i++)
         {
             Item_Base existing = allAvailableItems[i];
@@ -79,7 +93,7 @@ internal static class SeaChartRecipeRegistrar
                  string.Equals(existing.UniqueName, SeaChartUniqueName, StringComparison.Ordinal)))
             {
                 _registeredItem = existing;
-                ApplyLocalizedItemText(existing);
+                ApplyLocalizedItemTextIfLanguageChanged(existing);
                 if (SeaChartWorldStore.IsLoadedForCurrentWorld && SeaChartWorldStore.ActiveState.RecipeLearned)
                 {
                     existing.settings_recipe.Learned = true;
@@ -535,6 +549,26 @@ internal static class SeaChartRecipeRegistrar
         }
     }
 
+    private static void ApplyLocalizedItemTextIfLanguageChanged(Item_Base item)
+    {
+        string? rawLang = null;
+        try
+        {
+            rawLang = CurrentLanguageFieldRef(null!);
+        }
+        catch
+        {
+            rawLang = null;
+        }
+
+        if (_lastLocalizedLang != null && string.Equals(_lastLocalizedLang, rawLang ?? string.Empty, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        ApplyLocalizedItemText(item);
+    }
+
     private static void ApplyLocalizedItemText(Item_Base item)
     {
         string defaultName = "Sea Chart Parchment";
@@ -544,6 +578,7 @@ internal static class SeaChartRecipeRegistrar
         try
         {
             rawLang = CurrentLanguageFieldRef(null!);
+            _lastLocalizedLang = rawLang ?? string.Empty;
             if (LocalizationManager.Sources != null &&
                 LocalizationManager.Sources.Count > 0 &&
                 !string.IsNullOrEmpty(rawLang))
@@ -588,6 +623,7 @@ internal static class SeaChartRecipeRegistrar
     {
         // _itemIconSprite dokusu ParchmentProceduralArt.ReleaseAll() içinde serbest bırakılır; burada çift Destroy önlenir.
         _itemIconSprite = null;
+        _lastLocalizedLang = null;
 
         if (_registeredItem != null)
         {

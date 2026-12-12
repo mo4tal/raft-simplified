@@ -355,4 +355,20 @@ public class AdditiveLoreAndAsciiTests
             new ProgressionOptions(true, ProgressionMode.StoryOnly));
         Assert.Contains("Varuna Noktası", storyStage3, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void RemoteLoreSync_MergesUnlockedLoreMaskWithoutOverwritingLocalSalvageXp()
+    {
+        var tracker = new BarrelRollTracker();
+        tracker.RestorePersistentProgress(totalBarrels: 12, salvageXp: 35, unlockedLoreMask: 0b0001u);
+
+        // Uzak arkadas [RSG|1|LORE|...|999|...] gonderdiginde kendi yerel XP ve varil sayacimizi ezmeden yalnizca lore mask birlestirilir.
+        uint remoteLoreMask = 0b0011u;
+        tracker.RestorePersistentProgress(totalBarrels: 0, salvageXp: 0, unlockedLoreMask: remoteLoreMask);
+
+        RollStatsSnapshot snap = tracker.GetSnapshot();
+        Assert.Equal(12, snap.TotalBarrels);
+        Assert.Equal(35, snap.SalvageXp);
+        Assert.Equal(0b0011u, snap.UnlockedLoreMask);
+    }
 }

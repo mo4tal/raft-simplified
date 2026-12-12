@@ -21,28 +21,28 @@ internal sealed class CrewStatusWidget
     public const float EnvelopeHeightFull = 52f;
     public const float EnvelopeHeightCompact = 32f;
 
-    // Renk paleti (Vanilla Raft Görsel 2 + kullanıcının çizimi)
-    private static readonly Color NameTextColor = new(0.957f, 0.937f, 0.894f, 0.98f);         // #F4EFE4
-    private static readonly Color HealthFillColor = new(0.729f, 0.286f, 0.196f, 0.94f);       // #BA4932
-    private static readonly Color HealthRescueFillColor = new(0.84f, 0.27f, 0.18f, 0.96f);    // Kurtarma modu
-    private static readonly Color HealthInvulnColor = new(0.56f, 0.64f, 0.72f, 0.90f);        // Ölümsüz / Yaratıcı
-    private static readonly Color ChipTrailColor = new(0.957f, 0.918f, 0.835f, 0.88f);        // Fildişi hasar izi
+    // Renk paleti (Vanilla Raft Ekran Görüntüsü 1 sıcak driftwood & terakota)
+    private static readonly Color NameTextColor = new(0.980f, 0.961f, 0.910f, 0.98f);         // #FAF5E8
+    private static readonly Color HealthFillColor = new(0.722f, 0.290f, 0.224f, 0.96f);       // #B84A39
+    private static readonly Color HealthRescueFillColor = new(0.810f, 0.270f, 0.185f, 0.97f);
+    private static readonly Color HealthInvulnColor = new(0.545f, 0.580f, 0.610f, 0.92f);
+    private static readonly Color ChipTrailColor = new(0.910f, 0.831f, 0.682f, 0.92f);        // #E8D4AE
     private static readonly Color BonusAmberColor = new(0.851f, 0.659f, 0.306f, 0.96f);       // #D9A84E
-    private static readonly Color ThirstHungerColor = new(0.753f, 0.651f, 0.427f, 0.94f);     // #C0A66D
-    private static readonly Color BreathOceanColor = new(0.424f, 0.769f, 0.847f, 0.95f);      // #6CC4D8
-    private static readonly Color HitFlashColor = new(1.00f, 0.96f, 0.86f, 0.28f);
+    private static readonly Color ThirstHungerColor = new(0.784f, 0.678f, 0.471f, 0.96f);     // #C8AD78
+    private static readonly Color BreathOceanColor = new(0.435f, 0.682f, 0.761f, 0.96f);      // #6FAEC2
+    private static readonly Color HitFlashColor = new(0.980f, 0.950f, 0.870f, 0.26f);
 
-    // Rozet renkleri
-    private static readonly Color BadgeDownedBg = new(0.42f, 0.11f, 0.08f, 0.94f);
-    private static readonly Color BadgeDownedText = new(1.00f, 0.85f, 0.70f, 1.00f);
-    private static readonly Color BadgeCarriedBg = new(0.36f, 0.23f, 0.08f, 0.94f);
-    private static readonly Color BadgeCarriedText = new(1.00f, 0.91f, 0.73f, 1.00f);
-    private static readonly Color BadgeSleepingBg = new(0.16f, 0.21f, 0.28f, 0.92f);
-    private static readonly Color BadgeSleepingText = new(0.86f, 0.93f, 1.00f, 1.00f);
-    private static readonly Color BadgeBreathBg = new(0.08f, 0.24f, 0.29f, 0.92f);
-    private static readonly Color BadgeBreathText = new(0.85f, 0.97f, 1.00f, 1.00f);
-    private static readonly Color BadgeArmorBg = new(0.23f, 0.18f, 0.12f, 0.90f);
-    private static readonly Color BadgeArmorText = new(0.94f, 0.88f, 0.77f, 0.98f);
+    // Rozet renkleri (sıcak driftwood / koyu arduvaz; soğuk lacivert yok)
+    private static readonly Color BadgeDownedBg = new(0.561f, 0.180f, 0.133f, 0.96f);
+    private static readonly Color BadgeDownedText = new(0.990f, 0.920f, 0.820f, 1.00f);
+    private static readonly Color BadgeCarriedBg = new(0.520f, 0.350f, 0.150f, 0.96f);
+    private static readonly Color BadgeCarriedText = new(0.990f, 0.945f, 0.840f, 1.00f);
+    private static readonly Color BadgeSleepingBg = new(0.360f, 0.267f, 0.176f, 0.95f);       // #5C442D sıcak ahşap
+    private static readonly Color BadgeSleepingText = new(0.980f, 0.961f, 0.910f, 1.00f);
+    private static readonly Color BadgeBreathBg = new(0.227f, 0.337f, 0.380f, 0.95f);         // #3A5661 okyanus-arduvaz
+    private static readonly Color BadgeBreathText = new(0.940f, 0.975f, 0.985f, 1.00f);
+    private static readonly Color BadgeArmorBg = new(0.349f, 0.255f, 0.161f, 0.94f);          // #594129
+    private static readonly Color BadgeArmorText = new(0.980f, 0.961f, 0.910f, 0.99f);
 
     private readonly GameObject _rootGo;
     private readonly RectTransform _rootRect;
@@ -180,7 +180,7 @@ internal sealed class CrewStatusWidget
             badgeTextRect,
             fontAsset,
             underlayShadowMaterial,
-            fontSize: 9.2f,
+            fontSize: 10.2f,
             FontStyles.Bold,
             TextAlignmentOptions.Center,
             BadgeArmorText);

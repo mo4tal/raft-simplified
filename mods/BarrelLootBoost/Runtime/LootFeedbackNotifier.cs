@@ -4,6 +4,7 @@ using BepInEx.Bootstrap;
 using HarmonyLib;
 using RaftSimplified.BarrelLootBoost.Configuration;
 using RaftSimplified.BarrelLootBoost.Core;
+using Steamworks;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -49,7 +50,7 @@ internal static class LootFeedbackNotifier
                     categoryTag: "USTALIK SEVİYESİ YÜKSELDİ",
                     title: masteryTitle,
                     body: masteryBody,
-                    accentHex: "#8DE28A",
+                    accentHex: "#9BB86F",
                     iconKind: ToastIconKind.MasteryBadge,
                     durationSeconds: 5.2f,
                     coalesceKey: "mastery-level");
@@ -57,7 +58,7 @@ internal static class LootFeedbackNotifier
                 if (Plugin.Settings.MirrorAutomaticEventsToChat.Value)
                 {
                     SendLocalSystemMessage(
-                        $"<color=#A9E59B>[Kurtarma Seviyesi]</color> Ustalık yükseldi -> <b>Sv. {plan.MasteryAfter.Level}/15 ({plan.MasteryAfter.LevelTitle})</b> " +
+                        $"<color=#C7DCA3>[Kurtarma Seviyesi]</color> Ustalık yükseldi -> <b>Sv. {plan.MasteryAfter.Level}/15 ({plan.MasteryAfter.LevelTitle})</b> " +
                         $"• Bereket: +%{plan.MasteryAfter.RelativeLuckBonus * 100f:0.#}");
                 }
             }
@@ -80,6 +81,9 @@ internal static class LootFeedbackNotifier
             // Tier 3 (Efsanevi) -> Global duyuru + sağ üst zengin bildirim kartı
             if (tier.Id == "Tier3")
             {
+                Network_Player? localPlayer = ComponentManager<Network_Player>.Value;
+                Network_UserId localId = localPlayer != null ? localPlayer.steamID : (Network_UserId)0uL;
+
                 var legendPayload = new GlobalSyncPayload(
                     kind: GlobalSyncEventKind.LegendaryLoot,
                     stage: evaluation?.Stage ?? ProgressionStage.Stage0_EarlyRaft,
@@ -87,17 +91,10 @@ internal static class LootFeedbackNotifier
                     loreMask: plan.UpdatedLoreMask,
                     detailText: summaryText);
 
-                if (Plugin.Settings.BroadcastLegendaryToParty.Value)
+                HandleIncomingGlobalSync(legendPayload, localId);
+                if (Plugin.Settings.BroadcastLegendaryToParty.Value && !Raft_Network.InSinglePlayerMode)
                 {
                     BroadcastGlobalPayload(legendPayload);
-                }
-                else
-                {
-                    ShowPayloadToast(legendPayload, ResolveLocalPlayerName());
-                    if (Plugin.Settings.MirrorAutomaticEventsToChat.Value)
-                    {
-                        SendLocalSystemMessage(GlobalSyncProtocol.FormatGlobalChatAnnouncement(legendPayload, ResolveLocalPlayerName()));
-                    }
                 }
 
                 return;
@@ -106,7 +103,7 @@ internal static class LootFeedbackNotifier
             // Tier 1 ve Tier 2 yalnızca kullanıcı özellikle AllTiers seçtiyse bildirim üretir
             if (chatMode == ChatNotificationMode.AllTiers)
             {
-                string hex = tier.Id == "Tier2" ? "#C98CFF" : "#7CFF8A";
+                string hex = tier.Id == "Tier2" ? "#D6A85A" : "#9BB86F";
                 BarrelStatusUiController.EnqueueToast(
                     categoryTag: $"OKYANUS GANİMETİ • {tier.Id.ToUpperInvariant()}",
                     title: tier.DisplayName,
@@ -191,9 +188,14 @@ internal static class LootFeedbackNotifier
     {
         try
         {
+            Network_Player? local = ComponentManager<Network_Player>.Value;
+            bool isFromRemote = local != null && senderSteamId != 0uL && senderSteamId != local.steamID;
+
+            // Başka bir oyuncudan gelen paketler yalnız ortak Konvoy Lore maskesini birleştirir;
+            // yerel oyuncunun kişisel Kurtarma XP ve varil sayacının üzerine ASLA yazmaz.
             Plugin.RollTracker.RestorePersistentProgress(
                 totalBarrels: 0,
-                salvageXp: payload.SalvageXp,
+                salvageXp: isFromRemote ? 0 : payload.SalvageXp,
                 unlockedLoreMask: payload.LoreMask);
             WorldProgressStore.SaveCurrentProgress(Plugin.RollTracker);
             BarrelStatusUiController.NotifyGlobalSync(payload);
@@ -265,7 +267,7 @@ internal static class LootFeedbackNotifier
                     categoryTag: "SAL İLERLEMESİ • YENİ EVRE",
                     title: stageName,
                     body: detail,
-                    accentHex: "#6BE3FF",
+                    accentHex: "#7FB9C8",
                     iconKind: ToastIconKind.StageCompass,
                     durationSeconds: 6.2f,
                     coalesceKey: $"stage-{(int)payload.Stage}");
@@ -298,7 +300,7 @@ internal static class LootFeedbackNotifier
                     categoryTag: "SAL SAVUNMA UYARISI",
                     title: title,
                     body: body,
-                    accentHex: payload.IsArmoredBlock ? "#FF9E64" : "#FF6E6E",
+                    accentHex: payload.IsArmoredBlock ? "#D9944A" : "#C95B44",
                     iconKind: ToastIconKind.ArmorShield,
                     durationSeconds: 5.0f,
                     coalesceKey: "shark-raft-attack");
@@ -319,7 +321,7 @@ internal static class LootFeedbackNotifier
             int loreCount = LoreCatalog.CountUnlocked(stats.UnlockedLoreMask);
 
             string msg =
-                $"<color=#6BE3FF>[BarrelLoot v{Plugin.PluginVersion}]</color> {eval.StageDisplayName} • " +
+                $"<color=#E6B86A>[BarrelLoot v{Plugin.PluginVersion}]</color> {eval.StageDisplayName} • " +
                 $"{mastery.ProgressSummaryLine} • Konvoy Kaydı: {loreCount}/{LoreCatalog.TotalChapters} • " +
                 $"Varil: {stats.TotalBarrels}, Ek Eşya: {stats.EverydayBonusCount}, Nadir: {stats.RareSalvageCount}, " +
                 $"Kademe: {stats.TriggeredCount} (5x:{stats.Tier1Count}, 7x:{stats.Tier2Count}, 10x:{stats.Tier3Count})";
@@ -404,7 +406,7 @@ internal static class LootFeedbackNotifier
                 $"[5x:{simStats.Tier1Count}, 7x:{simStats.Tier2Count}, 10x:{simStats.Tier3Count}]";
 
             Plugin.Log.LogInfo(summary);
-            SendLocalSystemMessage($"<color=#6BE3FF>{summary}</color>");
+            SendLocalSystemMessage($"<color=#E6B86A>{summary}</color>");
         }
         catch (Exception ex)
         {
@@ -461,12 +463,16 @@ internal static class LootFeedbackNotifier
 
     private static void BroadcastOrShowMilestone(GlobalSyncPayload payload)
     {
-        if (Plugin.Settings.BroadcastGlobalMilestones.Value && BroadcastGlobalPayload(payload))
-        {
-            return;
-        }
+        Network_Player? localPlayer = ComponentManager<Network_Player>.Value;
+        Network_UserId localId = localPlayer != null ? localPlayer.steamID : (Network_UserId)0uL;
 
-        HandleIncomingGlobalSync(payload, 0uL);
+        // İstemciler dahil gönderici oyuncunun kendi ekranında bildirimi hemen göster;
+        // BroadcastGlobalPayload yalnız diğer co-op oyunculara iletim yapar (echo döngüsüz).
+        HandleIncomingGlobalSync(payload, localId);
+        if (Plugin.Settings.BroadcastGlobalMilestones.Value && !Raft_Network.InSinglePlayerMode)
+        {
+            BroadcastGlobalPayload(payload);
+        }
     }
 
     private static bool BroadcastGlobalPayload(GlobalSyncPayload payload)
@@ -484,7 +490,16 @@ internal static class LootFeedbackNotifier
         }
 
         string wire = GlobalSyncProtocol.Encode(payload);
-        chat.SendChatMessage(wire, localPlayer.steamID);
+        var netMsg = new Message_IngameChat(Messages.Ingame_Chat_Message, chat, localPlayer.steamID, wire);
+        if (Raft_Network.IsHost)
+        {
+            chat.network.RPC(netMsg, Target.Other, EP2PSend.k_EP2PSendReliable, NetworkChannel.Channel_Game);
+        }
+        else
+        {
+            chat.network.SendP2P(chat.network.HostID, netMsg, EP2PSend.k_EP2PSendReliable, NetworkChannel.Channel_Game);
+        }
+
         return true;
     }
 

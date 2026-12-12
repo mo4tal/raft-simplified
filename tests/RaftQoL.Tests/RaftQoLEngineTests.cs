@@ -351,10 +351,23 @@ public class RaftQoLEngineTests
         InventoryHeaderLayoutResult centeredResult = InventoryHeaderLayoutMath.ComputeTopRightAnchoredPosition(in centeredInput);
 
         Assert.Equal(-10f, centeredResult.AnchoredPositionX);
-        Assert.Equal(-8f, centeredResult.AnchoredPositionY);
+        Assert.Equal(-10f, centeredResult.AnchoredPositionY);
         Assert.False(centeredResult.ClampedByTitle);
         Assert.False(centeredResult.ClampedBySlotGrid);
         Assert.False(centeredResult.ClampedByPanelEdge);
+
+        // Baslik olculmediginde (hasTitleBounds=false) olculen sandik marji (-8f) kullanilir
+        var noTitleInput = new InventoryHeaderLayoutInput(
+            panelBounds: centeredPanel,
+            buttonWidth: 28f,
+            buttonHeight: 28f,
+            hasTitleBounds: false,
+            hasSlotGridTopY: true,
+            slotGridTopY: 142f,
+            desiredRightMargin: 10f,
+            desiredTopMargin: 8f,
+            hasMeasuredChestMargins: true);
+        Assert.Equal(-8f, InventoryHeaderLayoutMath.ComputeTopRightAnchoredPosition(in noTitleInput).AnchoredPositionY);
 
         // Pivot = (0, 1) sol-ust orijinli ayni olculerdeki panel birebir ayni ic kenar boslugunu uretmeli
         HeaderRectBounds topLeftPanel = HeaderRectBounds.FromSizeTopLeftOrigin(340f, 380f);
@@ -423,5 +436,29 @@ public class RaftQoLEngineTests
         Assert.Equal(InventoryHeaderLayoutMath.DefaultButtonSize, res.ResolvedButtonWidth);
         Assert.Equal(InventoryHeaderLayoutMath.DefaultButtonSize, res.ResolvedButtonHeight);
         Assert.True(res.ClampedByPanelEdge);
+    }
+
+    [Fact]
+    public void InventoryHeaderLayoutMath_CentersVerticallyOnTitleEvenWhenChestMarginsExist()
+    {
+        var panel = new HeaderRectBounds(-150f, -180f, 150f, 180f);
+        var input = new InventoryHeaderLayoutInput(
+            panelBounds: panel,
+            buttonWidth: 26f,
+            buttonHeight: 26f,
+            hasTitleBounds: true,
+            titleRightX: -30f,
+            titleMinY: 136f,
+            titleMaxY: 156f, // dikey merkez = 146f -> buton ust Y = 146 + 13 = 159f -> anchoredY = 159 - 180 = -21f
+            hasSlotGridTopY: true,
+            slotGridTopY: 118f,
+            desiredRightMargin: 12f,
+            desiredTopMargin: 6f, // Chest marji basligi ezseydi topY = 174f, anchoredY = -6f olurdu!
+            hasMeasuredChestMargins: true);
+
+        InventoryHeaderLayoutResult result = InventoryHeaderLayoutMath.ComputeTopRightAnchoredPosition(in input);
+
+        Assert.InRange(result.AnchoredPositionX, -12.01f, -11.99f);
+        Assert.InRange(result.AnchoredPositionY, -21.01f, -20.99f);
     }
 }

@@ -32,6 +32,7 @@ internal static class BarrelUiStyle
     private static Sprite? _buttonSprite;
     private static Sprite? _toastCardSprite;
     private static Sprite? _accentBarSprite;
+    private static Sprite? _whiteFillSprite;
     private static Sprite?[]? _toastIcons;
     private static bool _isEnsuringI2Sources;
 
@@ -39,14 +40,15 @@ internal static class BarrelUiStyle
     {
         if (_cardFrameSprite == null)
         {
+            // Vanilla Raft Ekran Görüntüsü 2 mat güneşte yıpranmış driftwood panel (#735334 -> #63462A) + #3E2A17 koyu kontur
             _cardFrameSprite = CreateRoundedBoxSprite(
                 "RaftBarrel_CardFrame",
                 size: 32,
                 radius: 6f,
-                fillTop: new Color32(43, 31, 22, 242),
-                fillBottom: new Color32(28, 20, 14, 246),
-                borderOuter: new Color32(164, 130, 82, 196),
-                borderInnerHighlight: new Color32(220, 186, 132, 42));
+                fillTop: new Color32(115, 83, 52, 248),
+                fillBottom: new Color32(99, 70, 42, 250),
+                borderOuter: new Color32(62, 42, 23, 255),
+                borderInnerHighlight: new Color32(180, 147, 103, 72));
         }
 
         return _cardFrameSprite;
@@ -56,14 +58,15 @@ internal static class BarrelUiStyle
     {
         if (_insetBoxSprite == null)
         {
+            // Gömülü sıcak ceviz/driftwood iç yuva (#4A331C -> #583E25) + #3E2A17 kontur
             _insetBoxSprite = CreateRoundedBoxSprite(
                 "RaftBarrel_InsetBox",
                 size: 28,
                 radius: 5f,
-                fillTop: new Color32(22, 16, 11, 212),
-                fillBottom: new Color32(18, 13, 9, 224),
-                borderOuter: new Color32(124, 98, 63, 128),
-                borderInnerHighlight: new Color32(0, 0, 0, 0));
+                fillTop: new Color32(84, 59, 34, 240),
+                fillBottom: new Color32(72, 49, 27, 244),
+                borderOuter: new Color32(62, 42, 23, 235),
+                borderInnerHighlight: new Color32(158, 125, 84, 38));
         }
 
         return _insetBoxSprite;
@@ -73,31 +76,48 @@ internal static class BarrelUiStyle
     {
         if (_pillSprite == null)
         {
-            _pillSprite = CreateRoundedBoxSprite(
-                "RaftBarrel_HudPill",
-                size: 28,
-                radius: 7f,
-                fillTop: new Color32(34, 25, 18, 198),
-                fillBottom: new Color32(23, 17, 12, 212),
-                borderOuter: new Color32(158, 126, 79, 140),
-                borderInnerHighlight: new Color32(220, 188, 136, 26));
+            // PlayerCompass tasarımından uyarlanan kenarsız yumuşak vinyet şeridi (#18130E, kenarlarda alpha=0)
+            _pillSprite = CreateFeatheredVignetteSprite(
+                "RaftBarrel_CompassVignette",
+                width: 128,
+                height: 36,
+                maxAlphaByte: 108);
         }
 
         return _pillSprite;
+    }
+
+    public static Sprite GetWhiteFillSprite()
+    {
+        if (_whiteFillSprite == null)
+        {
+            // Sprite × Color çarpım hatasını önlemek için nötr beyaz yuvarlak dolgu sprite'ı
+            _whiteFillSprite = CreateRoundedBoxSprite(
+                "RaftBarrel_WhiteFill",
+                size: 24,
+                radius: 4f,
+                fillTop: new Color32(255, 255, 255, 255),
+                fillBottom: new Color32(232, 224, 210, 255),
+                borderOuter: new Color32(235, 228, 216, 255),
+                borderInnerHighlight: new Color32(255, 255, 255, 64));
+        }
+
+        return _whiteFillSprite;
     }
 
     public static Sprite GetNavButtonSprite()
     {
         if (_buttonSprite == null)
         {
+            // Vanilla Raft sıcak kumlu-ahşap düğme (#94754D -> #7D5E38) + #3E2A17 kontur
             _buttonSprite = CreateRoundedBoxSprite(
                 "RaftBarrel_NavBtn",
                 size: 24,
                 radius: 4.5f,
-                fillTop: new Color32(72, 54, 36, 245),
-                fillBottom: new Color32(50, 37, 25, 245),
-                borderOuter: new Color32(186, 150, 96, 195),
-                borderInnerHighlight: new Color32(235, 205, 152, 45));
+                fillTop: new Color32(148, 117, 77, 252),
+                fillBottom: new Color32(125, 94, 56, 252),
+                borderOuter: new Color32(62, 42, 23, 255),
+                borderInnerHighlight: new Color32(202, 173, 126, 78));
         }
 
         return _buttonSprite;
@@ -111,10 +131,10 @@ internal static class BarrelUiStyle
                 "RaftBarrel_ToastCard",
                 size: 32,
                 radius: 6f,
-                fillTop: new Color32(41, 30, 21, 224),
-                fillBottom: new Color32(24, 17, 12, 232),
-                borderOuter: new Color32(174, 138, 86, 198),
-                borderInnerHighlight: new Color32(238, 206, 146, 52));
+                fillTop: new Color32(115, 83, 52, 244),
+                fillBottom: new Color32(95, 67, 40, 248),
+                borderOuter: new Color32(62, 42, 23, 252),
+                borderInnerHighlight: new Color32(180, 147, 103, 68));
         }
 
         return _toastCardSprite;
@@ -174,6 +194,7 @@ internal static class BarrelUiStyle
         DestroySpriteAndTexture(ref _buttonSprite);
         DestroySpriteAndTexture(ref _toastCardSprite);
         DestroySpriteAndTexture(ref _accentBarSprite);
+        DestroySpriteAndTexture(ref _whiteFillSprite);
 
         if (_toastIcons != null)
         {
@@ -575,6 +596,64 @@ internal static class BarrelUiStyle
         return sprite;
     }
 
+    private static Sprite CreateFeatheredVignetteSprite(string name, int width, int height, byte maxAlphaByte)
+    {
+        var tex = new Texture2D(width, height, TextureFormat.RGBA32, mipChain: false)
+        {
+            name = name + "_Tex",
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp,
+        };
+        tex.hideFlags |= HideFlags.HideAndDontSave;
+
+        var pixels = new Color32[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            float ny = ((y + 0.5f) / height * 2f) - 1f;
+            float ay = 1f - SmoothStep(0.18f, 1.0f, Mathf.Abs(ny));
+            bool isHorizonAccent = y == 4;
+
+            for (int x = 0; x < width; x++)
+            {
+                float nx = ((x + 0.5f) / width * 2f) - 1f;
+                float ax = 1f - SmoothStep(0.35f, 1.0f, Mathf.Abs(nx));
+                float alpha = ax * ay;
+
+                if (isHorizonAccent)
+                {
+                    float lineA = Mathf.Clamp01((alpha * 0.85f) + (ax * 0.12f));
+                    byte r = (byte)Mathf.RoundToInt(Mathf.Lerp(26f, 84f, ax * 0.35f));
+                    byte g = (byte)Mathf.RoundToInt(Mathf.Lerp(21f, 68f, ax * 0.35f));
+                    byte b = (byte)Mathf.RoundToInt(Mathf.Lerp(15f, 46f, ax * 0.35f));
+                    byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(lineA * maxAlphaByte), 0, 255);
+                    pixels[(y * width) + x] = new Color32(r, g, b, a);
+                }
+                else
+                {
+                    byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(alpha * maxAlphaByte), 0, 255);
+                    pixels[(y * width) + x] = new Color32(24, 19, 14, a);
+                }
+            }
+        }
+
+        tex.SetPixels32(pixels);
+        tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+        var sprite = Sprite.Create(
+            tex,
+            new Rect(0f, 0f, width, height),
+            new Vector2(0.5f, 0.5f),
+            100f);
+        sprite.name = name;
+        sprite.hideFlags |= HideFlags.HideAndDontSave;
+        return sprite;
+    }
+
+    private static float SmoothStep(float edge0, float edge1, float x)
+    {
+        float t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
+        return t * t * (3f - (2f * t));
+    }
+
     private static Material? CreateCrispUnderlayShadowMaterial(Material? baseMaterial)
     {
         if (baseMaterial == null || baseMaterial.shader == null)
@@ -632,21 +711,21 @@ internal static class BarrelUiStyle
         var pixels = new Color32[Size * Size];
         Color primary = kind switch
         {
-            ToastIconKind.ConvoyScroll => new Color(0.95f, 0.85f, 0.62f, 1f),
-            ToastIconKind.LegendaryStar => new Color(1.00f, 0.78f, 0.28f, 1f),
-            ToastIconKind.ArmorShield => new Color(0.98f, 0.52f, 0.34f, 1f),
-            ToastIconKind.StageCompass => new Color(0.42f, 0.87f, 0.98f, 1f),
-            ToastIconKind.SeaChartMap => new Color(0.92f, 0.80f, 0.54f, 1f),
-            _ => new Color(0.66f, 0.90f, 0.58f, 1f),
+            ToastIconKind.ConvoyScroll => new Color(0.94f, 0.85f, 0.65f, 1f),
+            ToastIconKind.LegendaryStar => new Color(0.92f, 0.72f, 0.32f, 1f),
+            ToastIconKind.ArmorShield => new Color(0.76f, 0.32f, 0.24f, 1f),
+            ToastIconKind.StageCompass => new Color(0.45f, 0.70f, 0.78f, 1f),
+            ToastIconKind.SeaChartMap => new Color(0.84f, 0.72f, 0.48f, 1f),
+            _ => new Color(0.54f, 0.68f, 0.39f, 1f),
         };
         Color detail = kind switch
         {
-            ToastIconKind.ConvoyScroll => new Color(0.78f, 0.24f, 0.18f, 1f),
-            ToastIconKind.LegendaryStar => new Color(1.00f, 0.95f, 0.72f, 1f),
-            ToastIconKind.ArmorShield => new Color(0.96f, 0.89f, 0.76f, 1f),
-            ToastIconKind.StageCompass => new Color(0.98f, 0.84f, 0.44f, 1f),
-            ToastIconKind.SeaChartMap => new Color(0.28f, 0.58f, 0.64f, 1f),
-            _ => new Color(0.98f, 0.88f, 0.52f, 1f),
+            ToastIconKind.ConvoyScroll => new Color(0.72f, 0.25f, 0.19f, 1f),
+            ToastIconKind.LegendaryStar => new Color(0.98f, 0.92f, 0.72f, 1f),
+            ToastIconKind.ArmorShield => new Color(0.95f, 0.89f, 0.76f, 1f),
+            ToastIconKind.StageCompass => new Color(0.92f, 0.76f, 0.40f, 1f),
+            ToastIconKind.SeaChartMap => new Color(0.28f, 0.52f, 0.58f, 1f),
+            _ => new Color(0.94f, 0.82f, 0.48f, 1f),
         };
         Color outline = new Color(0.08f, 0.05f, 0.03f, 0.94f);
 

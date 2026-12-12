@@ -16,9 +16,10 @@ internal static class CrewProceduralSprites
         Drumstick,
     }
 
-    private static readonly Color WoodContourColor = new(0.243f, 0.157f, 0.086f, 0.96f);   // #3E2816
-    private static readonly Color WoodBevelColor = new(0.349f, 0.231f, 0.129f, 0.94f);     // #593B21
-    private static readonly Color WoodWellColor = new(0.169f, 0.106f, 0.055f, 0.90f);      // #2B1B0E
+    // Ekran Görüntüsü 1 vanilya HUD bar ahşap/ceviz paleti (#3E2A17 / #6E4E2E / #4A331C)
+    private static readonly Color WoodContourColor = new(0.243f, 0.165f, 0.090f, 0.98f);   // #3E2A17
+    private static readonly Color WoodBevelColor = new(0.431f, 0.306f, 0.180f, 0.96f);     // #6E4E2E
+    private static readonly Color WoodWellColor = new(0.290f, 0.200f, 0.110f, 0.92f);      // #4A331C
 
     private static readonly Color RescueContourColor = new(0.32f, 0.08f, 0.05f, 0.98f);
     private static readonly Color RescueBevelColor = new(0.85f, 0.36f, 0.19f, 0.96f);
@@ -423,7 +424,7 @@ internal static class CrewProceduralSprites
         if (ny >= -0.20f && ny <= 0.54f)
         {
             float t = Mathf.Clamp01((ny - (-0.17f)) / 0.68f);
-            float halfW = Mathf.Lerp(0.33f, 0.015f, t);
+            float halfW = Mathf.Lerp(0.35f, 0.045f, t);
             float absX = Mathf.Abs(nx);
             coneSdf = absX - halfW;
             if (ny > 0.50f)
@@ -433,7 +434,7 @@ internal static class CrewProceduralSprites
         }
         else if (ny > 0.54f)
         {
-            coneSdf = Vector2.Distance(new Vector2(nx, ny), new Vector2(0f, 0.52f)) - 0.015f;
+            coneSdf = Vector2.Distance(new Vector2(nx, ny), new Vector2(0f, 0.52f)) - 0.035f;
         }
 
         return Mathf.Min(bottomDist, coneSdf);
@@ -448,11 +449,11 @@ internal static class CrewProceduralSprites
 
         // Etli kısım (eliptik dolgu u in [0.00..0.46])
         float meatX = (u - 0.21f) / 0.26f;
-        float meatY = v / 0.23f;
-        float meatSdf = (Mathf.Sqrt(meatX * meatX + meatY * meatY) - 1f) * 0.23f;
+        float meatY = v / 0.24f;
+        float meatSdf = (Mathf.Sqrt(meatX * meatX + meatY * meatY) - 1f) * 0.24f;
 
-        // İnce kemik sapı (u in [-0.38..0.05])
-        float shaftSdf = SignedDistanceRoundedBox(u + 0.16f, v, 0.22f, 0.065f, 0.04f);
+        // Küçük çözünürlüklerde de keskin kalan kemik sapı (u in [-0.38..0.05])
+        float shaftSdf = SignedDistanceRoundedBox(u + 0.16f, v, 0.22f, 0.082f, 0.045f);
 
         // Kemik ucundaki iki yumru
         float knob1 = Vector2.Distance(new Vector2(u, v), new Vector2(-0.39f, 0.095f)) - 0.092f;

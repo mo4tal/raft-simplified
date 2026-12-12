@@ -113,7 +113,7 @@ internal static class ArmoredBlockDefensePatches
     [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.HandleChatMessageInput), new[] { typeof(string), typeof(Network_UserId) })]
     [HarmonyPrefix]
     [HarmonyPriority(Priority.Low)]
-    private static bool StandaloneAttackSyncFallbackPrefix(string text)
+    private static bool StandaloneAttackSyncFallbackPrefix(string text, bool __runOriginal)
     {
         try
         {
@@ -127,16 +127,17 @@ internal static class ArmoredBlockDefensePatches
                 return true;
             }
 
-            // BarrelLootBoost yüklüyse [RSG|1|...] paketini hem HUD'a hem sohbete zaten işler; çift yazdırmayı önle.
-            if (Chainloader.PluginInfos != null && Chainloader.PluginInfos.ContainsKey(BarrelLootPluginGuid))
+            // Aktif BarrelLootBoost [RSG|1|ATTACK|...] paketini zaten işleyip __runOriginal = false yaptıysa çift yazdırma!
+            // BarrelLootBoost kurulu değilse veya Enabled=false durumundaysa (__runOriginal == true) burada devral.
+            if (!__runOriginal)
             {
-                return true;
+                return false;
             }
 
             string trimmed = text.Trim();
             if (!trimmed.EndsWith("]", StringComparison.Ordinal))
             {
-                return true;
+                return false;
             }
 
             string[] parts = trimmed.Substring(1, trimmed.Length - 2).Split('|');
@@ -159,7 +160,7 @@ internal static class ArmoredBlockDefensePatches
                     categoryTag: "SAL SAVUNMA UYARISI",
                     title: toastTitle,
                     body: toastBody,
-                    accentHex: armoredFlag != 0 ? "#FF9E64" : "#FF6E6E",
+                    accentHex: armoredFlag != 0 ? "#D9944A" : "#C95B44",
                     iconKind: 2,
                     durationSeconds: 5.0f,
                     coalesceKey: "shark-raft-attack");
@@ -167,8 +168,8 @@ internal static class ArmoredBlockDefensePatches
                 if (!pushedToast || Plugin.Settings.MirrorAttackAlertsToChat.Value)
                 {
                     string msg = armoredFlag != 0
-                        ? $"<color=#FF9E64>[Sal Savunma]</color> Köpekbalığı güçlendirilmiş zemine saldırıyor! ({armorTag} Aktif | Can: %{hpPct})"
-                        : $"<color=#FF7A7A>[Sal Savunma]</color> Dikkat: Köpekbalığı sal temelini ısırıyor! (Can: %{hpPct})";
+                        ? $"<color=#E6A85C>[Sal Savunma]</color> Köpekbalığı güçlendirilmiş zemine saldırıyor! ({armorTag} Aktif | Can: %{hpPct})"
+                        : $"<color=#E07A68>[Sal Savunma]</color> Dikkat: Köpekbalığı sal temelini ısırıyor! (Can: %{hpPct})";
                     SendLocalChat(msg);
                 }
 
@@ -180,7 +181,7 @@ internal static class ArmoredBlockDefensePatches
             Plugin.Log.LogDebug($"Bağımsız saldırı senkronu hatası: {ex.Message}");
         }
 
-        return true;
+        return false;
     }
 
     private static void BroadcastAttackAlert(bool isArmored, int hpPercent, float mult)

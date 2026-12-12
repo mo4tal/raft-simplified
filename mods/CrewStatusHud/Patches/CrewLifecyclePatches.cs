@@ -1,6 +1,7 @@
 using HarmonyLib;
 using RaftSimplified.CrewStatusHud.Core;
 using RaftSimplified.CrewStatusHud.Runtime;
+using Steamworks;
 
 namespace RaftSimplified.CrewStatusHud.Patches;
 
@@ -13,7 +14,7 @@ internal static class CrewLifecyclePatches
 {
     [HarmonyPrefix]
     [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.HandleChatMessageInput), new[] { typeof(string), typeof(Network_UserId) })]
-    private static bool HandleChatMessageInputPrefix(string text, Network_UserId textWriterSteamID)
+    private static bool HandleChatMessageInputPrefix(ChatManager __instance, string text, Network_UserId textWriterSteamID)
     {
         // O(1) hızlı çıkış: '[' ile başlamayan hiçbir normal sohbet mesajına dokunma
         if (string.IsNullOrEmpty(text) || text[0] != '[')
@@ -37,7 +38,10 @@ internal static class CrewLifecyclePatches
             return false;
         }
 
-        if (CrewSyncProtocol.TryDecode(text, out CrewSyncMessage msg))
+        Network_Player? local = ComponentManager<Network_Player>.Value ?? __instance?.network?.GetLocalPlayer();
+        bool isFromRemote = local == null || textWriterSteamID != local.steamID;
+
+        if (isFromRemote && CrewSyncProtocol.TryDecode(text, out CrewSyncMessage msg))
         {
             ulong senderId = (ulong)textWriterSteamID;
             if (msg.Kind == CrewSyncPacketKind.Request)
@@ -48,6 +52,18 @@ internal static class CrewLifecyclePatches
             {
                 CrewStatusHudController.NotifyIncomingSyncState(senderId, in msg);
             }
+        }
+
+        // 3+ kişilik co-op oyunlarda bir istemcinin gönderdiği durumu diğer istemcilere rölele
+        if (isFromRemote && Raft_Network.IsHost && __instance != null && __instance.network != null)
+        {
+            var relay = new Message_IngameChat(Messages.Ingame_Chat_Message, __instance, textWriterSteamID, text);
+            __instance.network.RPCExclude(
+                relay,
+                Target.Other,
+                textWriterSteamID,
+                EP2PSend.k_EP2PSendReliable,
+                NetworkChannel.Channel_Game);
         }
 
         return false;

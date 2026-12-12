@@ -26,36 +26,6 @@ internal static class FontFallbackManager
         " ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZÂÎÛabcçdefgğhıijklmnoöprsştuüvyzâîû" +
         "0123456789.,:;!?+-*/=()[]{}<>%#|'\"’‘“”‹›«»•–—…";
 
-    private static readonly string[] PreferredOsRegularFonts =
-    {
-        "Segoe UI",
-        "Calibri",
-        "Noto Sans",
-        "Liberation Sans",
-        "DejaVu Sans",
-        "Arial",
-        "Tahoma",
-        "Ubuntu",
-        "Cantarell",
-    };
-
-    private static readonly string[] PreferredOsBoldFonts =
-    {
-        "Segoe UI Bold",
-        "Segoe UI Semibold",
-        "Calibri Bold",
-        "Noto Sans Bold",
-        "Liberation Sans Bold",
-        "DejaVu Sans Bold",
-        "Arial Bold",
-        "Tahoma Bold",
-        "Segoe UI",
-        "Noto Sans",
-        "Liberation Sans",
-        "DejaVu Sans",
-        "Arial",
-    };
-
     private const int MaxTrackedLegacyTexts = 4096;
 
     private static readonly AccessTools.FieldRef<BuildingUI_CostBox, Text?> BuildingCostBoxLabelRef =
@@ -75,15 +45,18 @@ internal static class FontFallbackManager
         public readonly Text TextComponent;
         public readonly Font OriginalFont;
         public readonly VerticalWrapMode OriginalVerticalOverflow;
+        public readonly int OriginalResizeTextMinSize;
 
         public OriginalTextFontEntry(
             Text textComponent,
             Font originalFont,
-            VerticalWrapMode originalVerticalOverflow)
+            VerticalWrapMode originalVerticalOverflow,
+            int originalResizeTextMinSize)
         {
             TextComponent = textComponent;
             OriginalFont = originalFont;
             OriginalVerticalOverflow = originalVerticalOverflow;
+            OriginalResizeTextMinSize = originalResizeTextMinSize;
         }
     }
 
@@ -164,6 +137,36 @@ internal static class FontFallbackManager
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
             _sceneHookRegistered = false;
+        }
+
+        if (_dynamicTmpFromBundledFont && _dynamicTmpFallback != null)
+        {
+            try
+            {
+                TMP_Settings.fallbackFontAssets?.Remove(_dynamicTmpFallback);
+            }
+            catch
+            {
+                // Yoksay
+            }
+
+            if (_dynamicTmpFallback.atlasTextures != null)
+            {
+                for (int i = 0; i < _dynamicTmpFallback.atlasTextures.Length; i++)
+                {
+                    if (_dynamicTmpFallback.atlasTextures[i] != null)
+                    {
+                        UnityEngine.Object.Destroy(_dynamicTmpFallback.atlasTextures[i]);
+                    }
+                }
+            }
+
+            if (_dynamicTmpFallback.material != null)
+            {
+                UnityEngine.Object.Destroy(_dynamicTmpFallback.material);
+            }
+
+            UnityEngine.Object.Destroy(_dynamicTmpFallback);
         }
 
         ProcessedTmpFontAssetIds.Clear();
@@ -363,8 +366,15 @@ internal static class FontFallbackManager
                                ReferenceEquals(effectiveFont, _boldTurkishFont);
 
         bool needsVerticalOverflow = usesTurkishNoto && ShouldApplyVerticalOverflow(text);
+        int adjustedBestFitMinSize = usesTurkishNoto
+            ? LegacyTextFontPolicy.ComputeAdjustedBestFitMinSize(
+                text.resizeTextForBestFit,
+                text.resizeTextMinSize,
+                isPreservedCounter: false)
+            : text.resizeTextMinSize;
+        bool needsMinSizeAdjust = usesTurkishNoto && text.resizeTextMinSize != adjustedBestFitMinSize;
 
-        if (!needsFontSwap && !needsVerticalOverflow)
+        if (!needsFontSwap && !needsVerticalOverflow && !needsMinSizeAdjust)
         {
             return;
         }
@@ -381,7 +391,8 @@ internal static class FontFallbackManager
                 SwappedLegacyTextsById[textId] = new OriginalTextFontEntry(
                     text,
                     currentFont,
-                    text.verticalOverflow);
+                    text.verticalOverflow,
+                    text.resizeTextMinSize);
             }
         }
 
@@ -395,7 +406,16 @@ internal static class FontFallbackManager
             text.verticalOverflow = VerticalWrapMode.Overflow;
         }
 
+        if (needsMinSizeAdjust)
+        {
+            text.resizeTextMinSize = adjustedBestFitMinSize;
+        }
+
         text.SetVerticesDirty();
+        if (needsMinSizeAdjust)
+        {
+            text.SetLayoutDirty();
+        }
     }
 
     private static void RestoreSingleLegacyTextIfTracked(Text text, int textId)
@@ -421,6 +441,13 @@ internal static class FontFallbackManager
         if (text.verticalOverflow != entry.OriginalVerticalOverflow)
         {
             text.verticalOverflow = entry.OriginalVerticalOverflow;
+            changed = true;
+        }
+
+        if (text.resizeTextMinSize != entry.OriginalResizeTextMinSize)
+        {
+            text.resizeTextMinSize = entry.OriginalResizeTextMinSize;
+            text.SetLayoutDirty();
             changed = true;
         }
 
@@ -725,16 +752,13 @@ internal static class FontFallbackManager
     {
         // Raft'in kendi gomulu dinamik Noto TTF fontlari (resources.assets / sharedassets0.assets)
         // hem Windows hem Linux/Proton'da %100 Turkce Unicode gliflerini icerir ve oyunun
-        // vanilya oranlariyla birebir uyumludur. Klasik UnityEngine.UI.Text bilesenleri icin
-        // yalnizca gomulu font bulunamazsa OS dinamik fontu veya Arial.ttf yedegine dusulur.
+        // vanilya oranlariyla birebir uyumludur; OS font farki olusturmaz.
         Font? raftRegular = TryFindBundledRaftUnicodeFont(preferBold: false);
         Font? raftBold = TryFindBundledRaftUnicodeFont(preferBold: true);
 
         if (_regularTurkishFont == null)
         {
-            _regularTurkishFont = raftRegular
-                                  ?? TryCreateVerifiedOsDynamicFont(PreferredOsRegularFonts)
-                                  ?? GetBuiltinArialFallback();
+            _regularTurkishFont = raftRegular ?? GetBuiltinArialFallback();
         }
         else if (raftRegular != null && !ReferenceEquals(_regularTurkishFont, raftRegular) &&
                  !IsBundledRaftFontName(_regularTurkishFont.name))
@@ -745,9 +769,7 @@ internal static class FontFallbackManager
 
         if (_boldTurkishFont == null)
         {
-            _boldTurkishFont = raftBold
-                               ?? TryCreateVerifiedOsDynamicFont(PreferredOsBoldFonts)
-                               ?? _regularTurkishFont;
+            _boldTurkishFont = raftBold ?? _regularTurkishFont;
         }
         else if (raftBold != null && !ReferenceEquals(_boldTurkishFont, raftBold) &&
                  (_boldTurkishFont == _regularTurkishFont || !IsBundledRaftFontName(_boldTurkishFont.name)))
@@ -1119,61 +1141,6 @@ internal static class FontFallbackManager
         {
             return null;
         }
-    }
-
-    private static Font? TryCreateVerifiedOsDynamicFont(string[] preferredOrder)
-    {
-        try
-        {
-            string[] installed = Font.GetOSInstalledFontNames();
-            if (installed != null && installed.Length > 0)
-            {
-                var matched = new List<string>(6);
-                for (int p = 0; p < preferredOrder.Length; p++)
-                {
-                    string target = preferredOrder[p];
-                    for (int i = 0; i < installed.Length; i++)
-                    {
-                        if (string.Equals(installed[i], target, StringComparison.OrdinalIgnoreCase) &&
-                            !matched.Contains(installed[i]))
-                        {
-                            matched.Add(installed[i]);
-                            break;
-                        }
-                    }
-                }
-
-                if (matched.Count > 0)
-                {
-                    Font? osFont = Font.CreateDynamicFontFromOSFont(matched.ToArray(), 16);
-                    if (osFont != null)
-                    {
-                        osFont.hideFlags |= HideFlags.HideAndDontSave;
-                        if (HasAllTurkishGlyphs(osFont))
-                        {
-                            return osFont;
-                        }
-                    }
-                }
-            }
-
-            // Dogrudan liste ile ikinci deneme (Proton/Wine uzerinde GetOSInstalledFontNames bos donerse)
-            Font? directOsFont = Font.CreateDynamicFontFromOSFont(preferredOrder, 16);
-            if (directOsFont != null)
-            {
-                directOsFont.hideFlags |= HideFlags.HideAndDontSave;
-                if (HasAllTurkishGlyphs(directOsFont))
-                {
-                    return directOsFont;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log?.LogDebug($"OS dinamik font sorgusu atlandi: {ex.Message}");
-        }
-
-        return null;
     }
 
     private static Font? GetBuiltinArialFallback()

@@ -27,17 +27,17 @@ import config  # noqa: E402
 
 HAS_RAFT_INSTALL = config.RAFT_ASSEMBLY_CSHARP.is_file()
 
-# v3.3.0 koleksiyonundaki 9 mod: ad -> (GUID, sürüm)
+# v3.4.0 koleksiyonundaki 9 mod: ad -> (GUID, sürüm)
 EXPECTED_MODS: dict[str, tuple[str, str]] = {
-    "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.2"),
-    "CrewStatusHud": ("com.mo4tal.raft.crew-status-hud", "1.0.0"),
-    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.0.4"),
-    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.1.2"),
-    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.2"),
-    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.3.1"),
-    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.2.0"),
-    "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.4"),
-    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.1.0"),
+    "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.3"),
+    "CrewStatusHud": ("com.mo4tal.raft.crew-status-hud", "1.0.1"),
+    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.1.0"),
+    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.1.3"),
+    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.3"),
+    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.3.2"),
+    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.2.1"),
+    "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.5"),
+    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.1.1"),
 }
 
 # Varsayılan kısayollar: mod -> KeyCode listesi (KeyCode.None olanlar hariç)
@@ -1838,11 +1838,11 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
 
 
 class TestV3SevenModSuiteContract(unittest.TestCase):
-    """v3.3.0: 9 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
+    """v3.4.0: 9 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
 
     def test_all_seven_mods_have_expected_identity_versions_and_tests(self) -> None:
         projects = {p.stem: p for p in config.list_mod_projects()}
-        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.3.0 listesiyle uyuşmuyor")
+        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.4.0 listesiyle uyuşmuyor")
 
         seen_guids: set[str] = set()
         for name, (guid, version) in EXPECTED_MODS.items():
@@ -1918,9 +1918,9 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
             for kind, extra in (("Full", ["--bepinex-zip", str(bep_zip)]), ("ModOnly", [])):
                 with self.subTest(kind=kind):
-                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.3.0-{kind}.zip"
+                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.4.0-{kind}.zip"
                     proc = run_script(
-                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.3.0", *extra, "--out", str(out_zip)
+                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.4.0", *extra, "--out", str(out_zip)
                     )
                     self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                     with zipfile.ZipFile(out_zip, "r") as zf:
@@ -1951,7 +1951,7 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
                         for readme in ("KURULUM-WINDOWS.txt", "KURULUM-LINUX.txt"):
                             text = zf.read(readme).decode("utf-8")
-                            self.assertIn("v3.3.0", text)
+                            self.assertIn("v3.4.0", text)
                             self.assertIn("Mod DLL'leri (9)", text)
                             for name in EXPECTED_MODS:
                                 self.assertIn(f"{name}.dll", text)
@@ -2013,14 +2013,14 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
     def test_makefile_version_and_release_targets(self) -> None:
         makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.3\.0$")
+        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.4\.0$")
         self.assertIn("RaftSimplified-v$(VERSION)-Full.zip", makefile)
         self.assertIn("RaftSimplified-v$(VERSION)-ModOnly.zip", makefile)
         self.assertIn("SHA256SUMS-v$(VERSION).txt", makefile)
 
     def test_readme_documents_all_seven_mods_and_hotkeys(self) -> None:
         readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("v3.3.0", readme)
+        self.assertIn("v3.4.0", readme)
         for name in EXPECTED_MODS:
             self.assertIn(name, readme)
         for key_set in EXPECTED_DEFAULT_HOTKEYS.values():
@@ -2499,7 +2499,7 @@ class TestV330Contracts(unittest.TestCase):
         self.assertIn("com.mo4tal.raft.turkish-localization", crew_combined)
         self.assertIn("RaftTurkishFallback_DynamicSDF", crew_combined)
 
-        # 5) SeaChart v1.2.0 & PlayerCompass v1.1.2 acil durum köprüsü ve terim tutarlılığı
+        # 5) SeaChart & PlayerCompass acil durum köprüsü ve terim tutarlılığı
         sea_files = sorted(
             p for p in (PROJECT_ROOT / "mods" / "SeaChart").glob("**/*.cs")
             if "/obj/" not in p.as_posix() and "/bin/" not in p.as_posix()
@@ -2521,7 +2521,7 @@ class TestV330Contracts(unittest.TestCase):
         self.assertGreaterEqual(
             len(tr_dict),
             1716,
-            f"TurkishLocalization v1.1.0 sözlüğü en az 1716 terim kapsamalıdır (bulunan: {len(tr_dict)}).",
+            f"TurkishLocalization v1.1.1 sözlüğü en az 1716 terim kapsamalıdır (bulunan: {len(tr_dict)}).",
         )
 
         resources_assets = config.RAFT_DIR / "Raft_Data" / "resources.assets"
@@ -2551,6 +2551,80 @@ class TestV330Contracts(unittest.TestCase):
             [],
             f"Yer tutucu ({{[...]}} / {{0}}) uyuşmazlığı tespit edildi: {ph_mismatches[:10]}",
         )
+
+
+class TestV340Contracts(unittest.TestCase):
+    """v3.4.0: Envanter Sırala Canvas raycaster koruması, HarvestEverything kürek/katman/Landmark sınırı, 3+ co-op röle ve performans sözleşmeleri."""
+
+    def test_raft_qol_sort_button_avoids_raycasterless_brown_background_canvas(self) -> None:
+        sorter_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "RaftQoL" / "Runtime" / "PlayerInventorySorterRuntime.cs").read_text(encoding="utf-8")
+        )
+        math_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "RaftQoL" / "Core" / "InventoryHeaderLayoutMath.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("HasActiveGraphicRaycasterForCanvasBoundary", sorter_src)
+        self.assertIn("ResolveInteractiveButtonHostRect", sorter_src)
+        self.assertIn("HasTitleBounds", math_src)
+        self.assertIn("TitleMinY", math_src)
+
+    def test_harvest_everything_bounded_landmark_layers_and_shovel_channel(self) -> None:
+        resolver_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "HarvestEverything" / "Runtime" / "TargetHierarchyResolver.cs").read_text(encoding="utf-8")
+        )
+        runtime_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "HarvestEverything" / "Runtime" / "HarvestRuntimeController.cs").read_text(encoding="utf-8")
+        )
+        patches_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "HarvestEverything" / "Patches" / "HarvestToolAndWorldPatches.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("InspectBoundedHierarchyCategories", resolver_src)
+        self.assertIn('LayerMask.NameToLayer("Tree")', runtime_src)
+        self.assertIn('LayerMask.NameToLayer("Debris")', runtime_src)
+        self.assertIn("ShovelChannelItemPostfix", patches_src)
+        self.assertIn("ShovelResetShovelPostfix", patches_src)
+
+    @unittest.skipUnless(HAS_RAFT_INSTALL, "Yerel Steam Raft kurulumu bulunamadı (CI ortamı).")
+    def test_harvest_shovel_binary_targets_exist(self) -> None:
+        proc = run_script("inspect-raft.py", "show", "Shovel", "--json")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        entries = json.loads(proc.stdout)
+        exact = [e for e in entries if e.get("full_name") == "Shovel" or e.get("name") == "Shovel"]
+        self.assertTrue(exact, "Shovel sınıfı Assembly-CSharp.dll içinde bulunamadı")
+        methods: set[str] = set()
+        for entry in exact:
+            methods |= {m["name"] for m in entry["methods"]}
+        self.assertIn("ChannelItem", methods)
+        self.assertIn("ResetShovel", methods)
+
+    def test_no_os_dynamic_font_and_no_linq_in_mod_sources(self) -> None:
+        cs_files = sorted(
+            p for p in (PROJECT_ROOT / "mods").glob("**/*.cs")
+            if "/obj/" not in p.as_posix() and "/bin/" not in p.as_posix()
+        )
+        self.assertTrue(cs_files)
+        for path in cs_files:
+            code = _strip_cs_comments_preserving_literals(path.read_text(encoding="utf-8"))
+            self.assertNotIn(
+                "CreateDynamicFontFromOSFont",
+                code,
+                f"{path}: OS dinamik font çağrısı yasak (Linux/Windows font paritesi)",
+            )
+            self.assertNotRegex(
+                code,
+                r"\busing\s+System\.Linq\s*;",
+                f"{path}: Sıcak yol performansı için using System.Linq yasak",
+            )
+
+    def test_coop_relay_patches_have_host_rpcexclude_for_three_plus_players(self) -> None:
+        for rel in (
+            "mods/BarrelLootBoost/Patches/ProgressionCachePatches.cs",
+            "mods/CrewStatusHud/Patches/CrewLifecyclePatches.cs",
+            "mods/HarvestEverything/Patches/HarvestToolAndWorldPatches.cs",
+            "mods/SeaChart/Patches/SeaChartPatches.cs",
+        ):
+            code = _strip_cs_comments_preserving_literals((PROJECT_ROOT / rel).read_text(encoding="utf-8"))
+            self.assertIn("RPCExclude(", code, f"{rel}: 3+ oyuncu co-op Host RPCExclude rölesi eksik")
 
 
 if __name__ == "__main__":

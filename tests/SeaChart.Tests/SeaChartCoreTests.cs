@@ -524,4 +524,41 @@ public sealed class SeaChartCoreTests
         Assert.Equal("21:15 • 1.8 m/s • [M]", SeaChartAtmosphereMath.FormatTelemetryText(true, 21, 15, false, 18, false, -1));
         Assert.Equal("Çapa İnik • [M] Harita", SeaChartAtmosphereMath.FormatTelemetryText(false, 0, 0, true, -1, false, -1));
     }
+
+    [Fact]
+    public void WaypointRegistry_NamespaceSeedsPreventCoopPinIdCollisions_AndAbsoluteOriginRestoresCleanly()
+    {
+        var playerA = new WaypointRegistry();
+        playerA.SetIdNamespaceSeed(0x1234);
+
+        var playerB = new WaypointRegistry();
+        playerB.SetIdNamespaceSeed(0x2345);
+
+        SeaChartPin? pinA1 = playerA.AddOrUpdate(100.0, 200.0, "Ada A", PinIconKind.Anchor, 1);
+        SeaChartPin? pinB1 = playerB.AddOrUpdate(300.0, 400.0, "Ada B", PinIconKind.Star, 2);
+
+        Assert.NotNull(pinA1);
+        Assert.NotNull(pinB1);
+        Assert.True(pinA1!.Id > 0);
+        Assert.True(pinB1!.Id > 0);
+        Assert.NotEqual(pinA1.Id, pinB1.Id);
+
+        // Uzak forcedId hem korunmali hem yerel siradaki ID uretimini bozmamali
+        SeaChartPin? syncedB = playerA.AddOrUpdate(300.0, 400.0, "Ada B", PinIconKind.Star, 2, forcedId: pinB1.Id);
+        Assert.NotNull(syncedB);
+        Assert.Equal(pinB1.Id, syncedB!.Id);
+
+        SeaChartPin? pinA2 = playerA.AddOrUpdate(150.0, 250.0, "Ada A2");
+        Assert.NotNull(pinA2);
+        Assert.NotEqual(pinA1.Id, pinA2!.Id);
+
+        var coords = new AbsoluteSeaCoordinates();
+        coords.RestoreSavedOrigin(1200.5, -840.25, generation: 4);
+        Assert.Equal(1200.5, coords.WorldOriginAbsX, 3);
+        Assert.Equal(-840.25, coords.WorldOriginAbsZ, 3);
+        Assert.Equal(4, coords.ShiftGeneration);
+        coords.UnityToAbsolute(10f, -20f, out double absX, out double absZ);
+        Assert.Equal(1210.5, absX, 3);
+        Assert.Equal(-860.25, absZ, 3);
+    }
 }
