@@ -1,32 +1,32 @@
-# 🗺️ `SeaChart` (`v1.2.1`) — Yarı-3D Dinamik HUD Minimap & Üretilebilir Denizci Parşömen Haritası
+# 🗺️ `SeaChart` (`v1.3.0`) — Yarı-3D Dinamik HUD Minimap & Üretilebilir Denizci Parşömen Haritası
 
 Plugin GUID: `com.mo4tal.raft.sea-chart`  
-Sürüm: `1.2.1`  
+Sürüm: `1.3.0`  
 Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX + TextMeshPro SDF)
 
 **SeaChart**, Raft'ın oynanış ilerlemesine ve denizci parşömen estetiğine %100 entegre, Araştırma Masası'ndan öğrenilip üretilebilen çift katmanlı bir navigasyon sistemidir.
 
-## 1. İlerleme & Üretim Akışı (Erken Sal Sonrası Doğal Kazanım)
+## 1. İlerleme, Üretim & Kurşun Geçirmez Co-op Kalıcılığı (`v1.3.0`)
 1. **Araştırma Masası:** `2× Yosun Yapışkanı (VineGoo)`, `1× Bakır Külçe (CopperIngot)`, `2× Tüy (Feather)` ve `4× Halat (Rope)` araştırıldığında **`Denizci Parşömen Haritası`** tarifi açılır.
 2. **Üretim Menüsü (`Tab` → Navigasyon):** Tarifi ürettiğinizde çantada ekstra slot kaplamadan harita kalıcı olarak açılır ve sağ üst bildirim kartıyla duyurulur. (`ShareCraftWithCrew = true` ile co-op ekibi de ortak erişim kazanır; Yaratıcı modda otomatik açıktır.)
-3. **Sıfır `.rgd` Mutasyonu:** Harita, keşif sisi ve pin verileri vanilla kayıt dosyasına dokunmadan `RaftSimplified/SeaChart/<dunya>.chart` altında atomik (`.tmp` + `.bak`) olarak saklanır.
+3. **`WorldGuid` Yetkili Kalıcılık & Çift Yönlü El Sıkışma (`REQ`/`STATE`):** Harita, keşif sisi ve pin verileri vanilla `.rgd` dosyasına dokunmadan `RaftSimplified/SeaChart/world_<guidN>.chart` altında atomik (`.tmp` + `.bak`) olarak saklanır. Eski `v1.2.1` kayıtları çakışan `WorldGuid` korumasıyla güvenle göç ettirilir; geçici anahtardan yetkili anahtara geçişte bellek içi ilerleme asla sıfırlanmaz. İstemciler bağlandığında sınırlı yeniden denemeli `[RSM|1|REQ]` el sıkışmasıyla Host ile çift yönlü kilit açma + tüm pin + dünya kökeni eşitlemesi yapar.
 
-## 2. Entegre Yarı-3D Dinamik HUD Minimap (`F10`)
-- Sol üst köşede vanilla Raft ahşap/parşömen tasarım diliyle uyumlu (`#3E2816` / `#593B21` / `#C4AA72`, `15°`/`45°` çentikli) `256×256` SDF dairesel çerçeve ve iç derinlik gölgesi içinde canlı **`52°` yarı-3D izometrik kabartma** görünümü sunar.
-- **Dinamik Deniz & Günün Saati Atmosferi (`0 B/frame`):** `AzureSkyController` üzerinden şafak/gündüz/günbatımı/gece deniz tonlarını yumuşakça uygular; düşük opaklıklı `ScrollingNauticalGridSprite` katmanı `uvRect` kaydırmasıyla oyuncunun dünya hareketiyle akan canlı okyanus hissi verir.
-- **Bakış Konisi, Sal Sürüklenme Vektörü & Aktif Radar Sinyalleri:** Merkez okun önünde yarı-saydam görüş açısı yelpazesi, sal hareket halindeyken rüzgâr okundan ayrışan sıcak kehribar/altın `Raft.Velocity` rota oku ve `Reciever.AllRecievers` üzerindeki enerjili/sinyalli radar noktaları (`1.0s` önbellekli) kenar-kıstırmalı ikonlarla gösterilir.
-- **Co-op Acil Durum Köprüsü (`CrewStatusHud` + Vanilla Yedek):** `Delegate.CreateDelegate` ile `CrewStatusExternalApi.TryGetPlayerSummary` bağlanır; baygın veya kritik sağlığa düşen co-op arkadaşları minimap ve tam ekran haritada nabız yapan kırmızı-kehribar renk ve `⚠` etiketiyle öne çıkarılır.
-- **Zenginleştirilmiş Alt Telemetri & Yüksek FPS:** Yarı-3D kamera `enabled = false` disipliniyle `15 Hz` aralıkla manuel `Render()` tetikler; alt telemetri hapı saat + çapa/hız + en yakın aktif alıcı mesafesini yalnızca değer değiştiğinde (`0 B/frame`) günceller. `F10` tuşuyla menzil (`90m → 200m → 420m → Gizli`) değiştirilebilir.
+## 2. Gerçek & %100 Senkronize Hareket Hızı + Deniz Telemetrisi (`v1.3.0`)
+- **`SeaChartTelemetryKinematics` (`0 B/frame`):** `WorldShift`'e duyarsız gerçek mutlak yer değiştirme hızını (`dAbsX/dt, dAbsZ/dt`, EMA `τ = 0.28s`, `< 0.08 m/s` ölü bölge) fizik hızıyla kaynaştırır; çapa inikken kesin `0.0 m/s` verir ve adaya takılma kaynaklı hayalet çarpışma hızını bastırır.
+- **Host → İstemci `[RSM|1|TELEM]` Senkronu:** Çok oyunculuda Host yetkili hız (`speedTenths`), çapa durumu, sürüklenme yönü ve oyun içi saati değişim kısıtlamalı (`0.50s` / `2.5s` kalp atışı; tek oyunculuda `0` paket) yayınlar; yedek olarak `sqrt(networkVelocity)` + `networkPosition` füzyonu kullanılır.
+- HUD Minimap alt telemetri hapı, sal sürüklenme oku ve `[M]` tam ekran istatistik paneli bu tek birleşik telemetri kaynağından beslenir.
 
-## 3. Tam Ekran Etkileşimli Parşömen Harita (`M` / `Esc`) & Pusula Pinleri
-- **Stratejik Parşömen Modu & Vanilla Ahşap Panel Yenilemesi (`v1.2.1`):** %100 opak kartografik deniz zemini, koyu siyah yerine **vanilla dalga odunu (`#543B22` kuyu, terakota kapat/sil butonları)**, `ColorSwatchSprite` renk seçici düzeltmesi, `PlayerCompass` stili `11pt` telemetri vinyeti ve `0 B/frame` pin etiketi önbelleği (`GetOrFormatPinMarkerText`) ile gelir.
-- **Co-op Pin İzolasyonu & 3+ Oyuncu Rölesi (`SteamID` Salt):** Her oyuncu `SteamID` tabanlı pin ID ad alanı (`SetIdNamespaceSeed`) kullanır; Host `RPCExclude` rölesi ve istemci `WorldOriginX/Z` senkronuyla çakışma ve kayma yaşanmaz.
-- **Yarı-3D Canlı Yakın Plan:** Tek tıkla canlı yarı-3D kamera görünümüne geçip sürükleyerek `360°` döndürme ve `35°..88°` eğim ayarı yapabilirsiniz (`nearClipPlane = 1.0f`, `farClipPlane = 1400f`, dikdörtgen pencereyle 1:1 en/boy eşlemesi).
-- **Kalıcı Pinler & `PlayerCompass` Senkronizasyonu:** Haritaya sol tıkla isimli, 6 renkli ve 6 ikonlu pin bırakabilir (`Maks 12`), sağ tıkla veya sağ panelden silebilir, her pin için üst HUD pusula (`PlayerCompass`) yönlendirmesini açıp kapatabilirsiniz.
-- **Kayan Dünya (`WorldShiftManager`) Koruması:** Raft dünya merkezini sıfırladığında (`ResetToCenter`) `double` mutlak koordinat sistemi ve `0.18 sn` koruma penceresi sayesinde pinler, seyir rotası ve keşif sisi sıfır kayma ile sabit kalır.
+## 3. Gerçek 3D Yükseklik, 3D Su Yüzeyi, Genişletilmiş 3D Model/LOD & Performans Optimizasyonu (`v1.3.0`)
+- **Gerçek 3D Yükseklik Projeksiyonu & Paralaks Kilidi:** İzometrik projeksiyon `deltaY * cosPitch` katkısıyla çok katlı sal/ada yüksekliklerini doğru yansıtır; kayan deniz ızgarası yükseklik paralaks düzeltmesiyle deniz düzlemine kilitli kalır; Yarı-3D modalda pin tıklamaları fiziksel/deniz düzlemi ışın izlemeyle (`TryRaycastViewportToWorld`) paralakssız çalışır.
+- **3D Deniz Seviyesi Su Yüzeyi & Genişletilmiş Katman/LOD:** Prosedürel `128×128` dalgalı/kostik su yüzeyi yalnızca `Camera.Render()` sırasında aktifleşir (oyuncu kamerası asla görmez); ağaç, enkaz, etkileşimli nesne, canlı ve uzak ada LOD'ları (`lodBias` dinamik yükseltme, `shadowDistance = 0`, `pixelLightCount = 0`) yüksek netlikle çizilir.
+- **Uyarlanabilir Boşta Render Hızı:** Oyuncu/kamera sabitken render hızı otomatik olarak `≤ 6 Hz` düzeyine inerek boşta GPU yükünü ~%60 azaltır; hareket/dönüşte anında tam `RenderRefreshHz` hızına çıkar.
+- **Bitişik Çok Katlı Sal Izgarası (`Tier 0..4` + İstasyonlar):** Rastgele stride atlaması yerine sıfır tahsisli uzamsal ızgara gruplamasıyla 5 kat yüksekliği ve dümen/motor/çapa/alıcı/yelken istasyonları korunur.
+- **Canlı Katman Anahtarları (`[M]` Sağ Panel):** `3D`, `Su`, `Detay`, `Izgara`, `Oklar`, `Telemetri` katmanları doğrudan harita içinden tek tıkla açılıp kapatılabilir (`3D` kapalıyken `Camera.Render()` tamamen atlanıp hafif 2.5D güverte/deniz minimapine geçilir).
+- **Co-op Acil Durum Köprüsü (`CrewStatusHud` + Vanilla Yedek):** Bayat/senkronlanmamış `0 HP` yanlış alarmı giderilmiştir; yalnızca gerçekten baygın veya kritik sağlığa düşen ekip arkadaşları nabız yapan `⚠` uyarısıyla gösterilir.
 
 ## Yapılandırma (`BepInEx/config/com.mo4tal.raft.sea-chart.cfg`)
 - `[01. Genel]`: `Enabled`, `ToggleMapKey` (`M`), `MinimapCycleKey` (`F10`)
 - `[02. Ilerleme ve Uretim]`: `RequireResearchAndCraft` (`true`), `ShareCraftWithCrew` (`true`)
 - `[03. Minimap Gorunumu]`: `MinimapAnchor` (`TopLeft`), `MinimapSize` (`196`), `MinimapOpacity` (`0.90`), `Semi3DPitchDegrees` (`52`), `RenderRefreshHz` (`15`), `RotateWithHeading` (`true`)
 - `[04. Pin ve Isaretler]`: `MaxPins` (`12`)
+- `[05. Gorunum Katmanlari]`: `EnableSemi3DRelief` (`true`), `EnableWaterRender` (`true`), `EnableDetailModels` (`true`), `EnableOceanGridAndFov` (`true`), `EnableWindAndDriftArrows` (`true`), `EnableTelemetryPill` (`true`)

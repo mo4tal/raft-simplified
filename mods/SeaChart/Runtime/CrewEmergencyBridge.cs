@@ -63,8 +63,14 @@ internal static class CrewEmergencyBridge
             ? Mathf.Clamp01(remote.Stats.stat_health.NormalValue)
             : (vanillaDead ? 0f : 1f);
 
+        // Co-op başlangıcında henüz senkronlanmamış/bayat 0 HP değerini asla baygın (downed) veya kritik sayma
+        if (!vanillaDead && vanillaHp <= 0f)
+        {
+            vanillaHp = 1f;
+        }
+
         hpNormalized = vanillaHp;
-        isDowned = vanillaDead || vanillaHp <= 0f;
+        isDowned = vanillaDead;
         isCritical = !isDowned && vanillaHp <= VanillaCriticalHealthThreshold;
         return true;
     }

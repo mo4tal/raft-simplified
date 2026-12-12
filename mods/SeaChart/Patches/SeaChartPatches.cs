@@ -228,6 +228,9 @@ internal static class SeaChartPatches
                     Kind = SeaChartSyncKind.LearnRecipe,
                     RecipeLearned = true,
                     ChartCrafted = SeaChartWorldStore.ActiveState.ChartCrafted,
+                    PinId = SeaChartWorldStore.CurrentWorldGuidHash32,
+                    WorldOriginX = SeaChartWorldStore.ActiveState.Coordinates.WorldOriginAbsX,
+                    WorldOriginZ = SeaChartWorldStore.ActiveState.Coordinates.WorldOriginAbsZ,
                 });
             }
         }
@@ -354,6 +357,9 @@ internal static class SeaChartPatches
                     Kind = SeaChartSyncKind.CraftChart,
                     RecipeLearned = true,
                     ChartCrafted = true,
+                    PinId = SeaChartWorldStore.CurrentWorldGuidHash32,
+                    WorldOriginX = SeaChartWorldStore.ActiveState.Coordinates.WorldOriginAbsX,
+                    WorldOriginZ = SeaChartWorldStore.ActiveState.Coordinates.WorldOriginAbsZ,
                 });
             }
 
@@ -500,6 +506,40 @@ internal static class SeaChartPatches
         SeaChartHudAndModalController.Instance?.CloseModalFromEsc();
     }
 
+    [HarmonyPatch(typeof(SaveAndLoad), "SaveWorld")]
+    [HarmonyPostfix]
+    private static void SaveWorldPostfix()
+    {
+        try
+        {
+            if (Plugin.Settings != null && Plugin.Settings.Cached.Enabled)
+            {
+                SeaChartWorldStore.SaveCurrentWorld();
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"SeaChart SaveWorld senkron kaydı hatası: {ex.Message}");
+        }
+    }
+
+    [HarmonyPatch(typeof(RGD_World), nameof(RGD_World.RestoreWorld))]
+    [HarmonyPostfix]
+    private static void RestoreWorldPostfix()
+    {
+        try
+        {
+            if (Plugin.Settings != null && Plugin.Settings.Cached.Enabled)
+            {
+                SeaChartWorldStore.EnsureLoadedForCurrentWorld();
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"SeaChart RestoreWorld dünya yükleme hatası: {ex.Message}");
+        }
+    }
+
     [HarmonyPatch(typeof(Pickup), nameof(Pickup.OnSceneEvent), new[] { typeof(SceneEvent) })]
     [HarmonyPostfix]
     private static void OnSceneEventPostfix(SceneEvent sceneEvent)
@@ -516,14 +556,48 @@ internal static class SeaChartPatches
     {
         if (Raft_Network.IsHost && Plugin.Settings != null && Plugin.Settings.Cached.Enabled)
         {
-            SeaChartWorldState st = SeaChartWorldStore.ActiveState;
+            SeaChartWorldStore.EnsureLoadedForCurrentWorld();
+            BroadcastFullWorldStateToPeers();
+        }
+    }
+
+    public static void BroadcastFullWorldStateToPeers()
+    {
+        if (!Raft_Network.IsHost || Plugin.Settings == null || !Plugin.Settings.Cached.Enabled)
+        {
+            return;
+        }
+
+        SeaChartWorldStore.EnsureLoadedForCurrentWorld();
+        SeaChartWorldState st = SeaChartWorldStore.ActiveState;
+        bool shareCraft = Plugin.Settings.Cached.ShareCraftWithCrew;
+        int guidHash = SeaChartWorldStore.CurrentWorldGuidHash32;
+
+        BroadcastSyncMessage(new SeaChartSyncMessage
+        {
+            Kind = SeaChartSyncKind.StateSnapshot,
+            RecipeLearned = st.RecipeLearned,
+            ChartCrafted = st.ChartCrafted && shareCraft,
+            PinId = guidHash,
+            WorldOriginX = st.Coordinates.WorldOriginAbsX,
+            WorldOriginZ = st.Coordinates.WorldOriginAbsZ,
+        });
+
+        IReadOnlyList<SeaChartPin> pins = st.Waypoints.Pins;
+        for (int i = 0; i < pins.Count; i++)
+        {
+            SeaChartPin p = pins[i];
             BroadcastSyncMessage(new SeaChartSyncMessage
             {
-                Kind = SeaChartSyncKind.StateSnapshot,
-                RecipeLearned = st.RecipeLearned,
-                ChartCrafted = st.ChartCrafted && Plugin.Settings.Cached.ShareCraftWithCrew,
+                Kind = SeaChartSyncKind.PinUpsert,
+                PinId = p.Id,
+                AbsX = p.AbsX,
+                AbsZ = p.AbsZ,
+                IconKind = (byte)p.Icon,
+                ColorIndex = p.ColorIndex,
                 WorldOriginX = st.Coordinates.WorldOriginAbsX,
                 WorldOriginZ = st.Coordinates.WorldOriginAbsZ,
+                Label = p.Label,
             });
         }
     }
@@ -557,7 +631,11 @@ internal static class SeaChartPatches
                 ApplyIncomingSync(msg);
 
                 // 3+ kişilik co-op oturumlarında Host, bir istemciden gelen pin/harita paketini diğerlerine röleler
-                if (Raft_Network.IsHost && __instance != null && __instance.network != null)
+                bool shouldRelay = msg.Kind == SeaChartSyncKind.LearnRecipe ||
+                                   msg.Kind == SeaChartSyncKind.CraftChart ||
+                                   msg.Kind == SeaChartSyncKind.PinUpsert ||
+                                   msg.Kind == SeaChartSyncKind.PinDelete;
+                if (shouldRelay && Raft_Network.IsHost && __instance != null && __instance.network != null)
                 {
                     var relay = new Message_IngameChat(Messages.Ingame_Chat_Message, __instance, textWriterSteamID, text);
                     __instance.network.RPCExclude(
@@ -615,11 +693,14 @@ internal static class SeaChartPatches
     {
         SeaChartWorldStore.EnsureLoadedForCurrentWorld();
         SeaChartWorldState state = SeaChartWorldStore.ActiveState;
+        int localGuidHash = SeaChartWorldStore.CurrentWorldGuidHash32;
+        bool shareCraft = Plugin.Settings?.Cached.ShareCraftWithCrew == true;
+        bool guidMatchesOrLegacy = msg.PinId == 0 || localGuidHash == 0 || msg.PinId == localGuidHash;
 
         switch (msg.Kind)
         {
             case SeaChartSyncKind.LearnRecipe:
-                if (msg.RecipeLearned && !state.RecipeLearned)
+                if (guidMatchesOrLegacy && msg.RecipeLearned && !state.RecipeLearned)
                 {
                     state.RecipeLearned = true;
                     SeaChartRecipeRegistrar.SyncLearnedStateToMenu(true);
@@ -629,7 +710,7 @@ internal static class SeaChartPatches
                 break;
 
             case SeaChartSyncKind.CraftChart:
-                if (Plugin.Settings?.Cached.ShareCraftWithCrew == true && msg.ChartCrafted)
+                if (guidMatchesOrLegacy && shareCraft && msg.ChartCrafted)
                 {
                     SeaChartHudAndModalController.Instance?.NotifyRecipeLearnedOrCrafted(craftedNow: true);
                 }
@@ -660,37 +741,100 @@ internal static class SeaChartPatches
 
                 break;
 
+            case SeaChartSyncKind.StateRequest:
+                if (Raft_Network.IsHost)
+                {
+                    bool hostDirty = false;
+                    if (shareCraft &&
+                        msg.PinId != 0 &&
+                        localGuidHash != 0 &&
+                        msg.PinId == localGuidHash &&
+                        (msg.RecipeLearned || msg.ChartCrafted))
+                    {
+                        if (msg.RecipeLearned && !state.RecipeLearned)
+                        {
+                            state.RecipeLearned = true;
+                            SeaChartRecipeRegistrar.SyncLearnedStateToMenu(true);
+                            hostDirty = true;
+                        }
+
+                        if (msg.ChartCrafted && !state.ChartCrafted)
+                        {
+                            state.RecipeLearned = true;
+                            state.ChartCrafted = true;
+                            SeaChartRecipeRegistrar.SyncLearnedStateToMenu(true);
+                            hostDirty = true;
+                        }
+                    }
+
+                    if (hostDirty)
+                    {
+                        SeaChartWorldStore.SaveCurrentWorld();
+                    }
+
+                    BroadcastFullWorldStateToPeers();
+                }
+
+                break;
+
             case SeaChartSyncKind.StateSnapshot:
-                bool dirty = false;
-                if (!Raft_Network.IsHost &&
-                    !double.IsNaN(msg.WorldOriginX) && !double.IsInfinity(msg.WorldOriginX) &&
-                    !double.IsNaN(msg.WorldOriginZ) && !double.IsInfinity(msg.WorldOriginZ) &&
-                    (Math.Abs(state.Coordinates.WorldOriginAbsX - msg.WorldOriginX) > 0.05 ||
-                     Math.Abs(state.Coordinates.WorldOriginAbsZ - msg.WorldOriginZ) > 0.05))
+                SeaChartHudAndModalController.Instance?.NotifyHostHandshakePacketReceived();
+                if (!guidMatchesOrLegacy)
                 {
-                    state.Coordinates.RestoreSavedOrigin(msg.WorldOriginX, msg.WorldOriginZ, state.Coordinates.ShiftGeneration);
-                    dirty = true;
+                    break;
                 }
 
-                if (msg.RecipeLearned && !state.RecipeLearned)
-                {
-                    state.RecipeLearned = true;
-                    SeaChartRecipeRegistrar.SyncLearnedStateToMenu(true);
-                    dirty = true;
-                }
-
-                if (Plugin.Settings?.Cached.ShareCraftWithCrew == true && msg.ChartCrafted && !state.ChartCrafted)
-                {
-                    state.ChartCrafted = true;
-                    dirty = true;
-                }
-
+                bool dirty = ApplyOriginAndUnlockMonotonically(state, msg, shareCraft);
                 if (dirty)
                 {
                     SeaChartWorldStore.SaveCurrentWorld();
                 }
 
                 break;
+
+            case SeaChartSyncKind.TelemetrySync:
+                if (!Raft_Network.IsHost)
+                {
+                    SeaChartHudAndModalController.Instance?.NotifyHostHandshakePacketReceived();
+                    SeaChartHudAndModalController.Instance?.OnRemoteTelemetryReceived(msg);
+                    if (ApplyOriginAndUnlockMonotonically(state, msg, shareCraft))
+                    {
+                        SeaChartWorldStore.SaveCurrentWorld();
+                    }
+                }
+
+                break;
         }
+    }
+
+    private static bool ApplyOriginAndUnlockMonotonically(SeaChartWorldState state, SeaChartSyncMessage msg, bool shareCraft)
+    {
+        bool dirty = false;
+        if (!Raft_Network.IsHost &&
+            !double.IsNaN(msg.WorldOriginX) && !double.IsInfinity(msg.WorldOriginX) &&
+            !double.IsNaN(msg.WorldOriginZ) && !double.IsInfinity(msg.WorldOriginZ) &&
+            (Math.Abs(state.Coordinates.WorldOriginAbsX - msg.WorldOriginX) > 0.05 ||
+             Math.Abs(state.Coordinates.WorldOriginAbsZ - msg.WorldOriginZ) > 0.05))
+        {
+            state.Coordinates.RestoreSavedOrigin(msg.WorldOriginX, msg.WorldOriginZ, state.Coordinates.ShiftGeneration);
+            dirty = true;
+        }
+
+        if (msg.RecipeLearned && !state.RecipeLearned)
+        {
+            state.RecipeLearned = true;
+            SeaChartRecipeRegistrar.SyncLearnedStateToMenu(true);
+            dirty = true;
+        }
+
+        if (shareCraft && msg.ChartCrafted && !state.ChartCrafted)
+        {
+            state.RecipeLearned = true;
+            state.ChartCrafted = true;
+            SeaChartRecipeRegistrar.SyncLearnedStateToMenu(true);
+            dirty = true;
+        }
+
+        return dirty;
     }
 }

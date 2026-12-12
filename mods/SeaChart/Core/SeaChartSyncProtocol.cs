@@ -11,6 +11,8 @@ public enum SeaChartSyncKind : byte
     PinUpsert = 2,
     PinDelete = 3,
     StateSnapshot = 4,
+    StateRequest = 5,
+    TelemetrySync = 6,
 }
 
 public sealed class SeaChartSyncMessage
@@ -46,6 +48,8 @@ public static class SeaChartSyncProtocol
             SeaChartSyncKind.CraftChart => "CRAFT",
             SeaChartSyncKind.PinUpsert => "PIN_ADD",
             SeaChartSyncKind.PinDelete => "PIN_DEL",
+            SeaChartSyncKind.StateRequest => "REQ",
+            SeaChartSyncKind.TelemetrySync => "TELEM",
             _ => "STATE",
         };
 
@@ -96,6 +100,8 @@ public static class SeaChartSyncProtocol
             "PIN_ADD" => SeaChartSyncKind.PinUpsert,
             "PIN_DEL" => SeaChartSyncKind.PinDelete,
             "STATE" => SeaChartSyncKind.StateSnapshot,
+            "REQ" => SeaChartSyncKind.StateRequest,
+            "TELEM" => SeaChartSyncKind.TelemetrySync,
             _ => (SeaChartSyncKind)255,
         };
         if ((byte)kind == 255)

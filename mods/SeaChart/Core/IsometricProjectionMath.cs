@@ -23,7 +23,37 @@ public static class IsometricProjectionMath
         out float screenX,
         out float screenY)
     {
-        if (float.IsNaN(deltaX) || float.IsNaN(deltaZ) || metersPerHalfExtent <= 0.001f || halfExtentPx <= 0.1f)
+        WorldDeltaToScreenOffset(
+            deltaX,
+            0f,
+            deltaZ,
+            mapYawDegrees,
+            pitchDegrees,
+            metersPerHalfExtent,
+            halfExtentPx,
+            out screenX,
+            out screenY);
+    }
+
+    /// <summary>
+    /// Gerçek 3D yükseklik (<paramref name="deltaY"/>) destekli ortografik yarı-3D izometrik projeksiyon.
+    /// <c>pitch &gt;= 89.5°</c> iken tam kuş bakışı (<c>sinPitch = 1, cosPitch = 0</c>) olarak düşer.
+    /// </summary>
+    public static void WorldDeltaToScreenOffset(
+        float deltaX,
+        float deltaY,
+        float deltaZ,
+        float mapYawDegrees,
+        float pitchDegrees,
+        float metersPerHalfExtent,
+        float halfExtentPx,
+        out float screenX,
+        out float screenY)
+    {
+        if (float.IsNaN(deltaX) || float.IsInfinity(deltaX) ||
+            float.IsNaN(deltaY) || float.IsInfinity(deltaY) ||
+            float.IsNaN(deltaZ) || float.IsInfinity(deltaZ) ||
+            metersPerHalfExtent <= 0.001f || halfExtentPx <= 0.1f)
         {
             screenX = 0f;
             screenY = 0f;
@@ -40,14 +70,66 @@ public static class IsometricProjectionMath
         float localRight = (deltaX * cosYaw) - (deltaZ * sinYaw);
         float localForward = (deltaX * sinYaw) + (deltaZ * cosYaw);
 
-        // Yarı-3D perspektif sıkıştırması: 90° tam üstten (1.0x), 52° eğimde sin(52°) ≈ 0.788x
-        float sinPitch = pitchDegrees >= 89.5f
-            ? 1f
-            : MathF.Sin(Math.Clamp(pitchDegrees, MinPitchDegrees, MaxPitchDegrees) * Deg2Rad);
+        // Yarı-3D perspektif sıkıştırması + 3D yükseklik katkısı:
+        // 90° tam üstten (sin=1, cos=0), 52° eğimde sin(52°) ≈ 0.788, cos(52°) ≈ 0.616
+        float sinPitch;
+        float cosPitch;
+        if (pitchDegrees >= 89.5f)
+        {
+            sinPitch = 1f;
+            cosPitch = 0f;
+        }
+        else
+        {
+            float pitchRad = Math.Clamp(pitchDegrees, MinPitchDegrees, MaxPitchDegrees) * Deg2Rad;
+            sinPitch = MathF.Sin(pitchRad);
+            cosPitch = MathF.Cos(pitchRad);
+        }
+
+        float projectedUp = (localForward * sinPitch) + (deltaY * cosPitch);
         float scale = halfExtentPx / metersPerHalfExtent;
 
         screenX = localRight * scale;
-        screenY = localForward * scale * sinPitch;
+        screenY = projectedUp * scale;
+    }
+
+    /// <summary>
+    /// Oyuncu zıplarken veya yüksek kule/ada tepesine tırmandığında kayan deniz ızgarasının
+    /// deniz düzlemine kilitli kalması için yükseklik paralaksı UV düzeltmesini hesaplar.
+    /// </summary>
+    public static void ComputeElevationParallaxUvOffset(
+        float seaLevelMinusFocusY,
+        float mapYawDegrees,
+        float pitchDegrees,
+        double metersPerTile,
+        out float du,
+        out float dv)
+    {
+        if (float.IsNaN(seaLevelMinusFocusY) || float.IsInfinity(seaLevelMinusFocusY) ||
+            float.IsNaN(mapYawDegrees) || float.IsInfinity(mapYawDegrees) ||
+            float.IsNaN(pitchDegrees) || float.IsInfinity(pitchDegrees) ||
+            double.IsNaN(metersPerTile) || double.IsInfinity(metersPerTile) ||
+            metersPerTile <= 0.001 || pitchDegrees >= 89.5f)
+        {
+            du = 0f;
+            dv = 0f;
+            return;
+        }
+
+        float pitchRad = Math.Clamp(pitchDegrees, MinPitchDegrees, MaxPitchDegrees) * Deg2Rad;
+        float sinPitch = MathF.Max(0.25f, MathF.Sin(pitchRad));
+        float cosPitch = MathF.Cos(pitchRad);
+        float cotPitch = cosPitch / sinPitch;
+
+        // Odak (focusY) deniz seviyesinin üstündeyken (seaLevelMinusFocusY < 0),
+        // kamera bakış doğrusu deniz düzlemini bakış yönünde +(|dy| * cot(pitch)) ileride keser.
+        float forwardShiftMeters = -seaLevelMinusFocusY * cotPitch;
+        float yawRad = mapYawDegrees * Deg2Rad;
+        float shiftX = forwardShiftMeters * MathF.Sin(yawRad);
+        float shiftZ = forwardShiftMeters * MathF.Cos(yawRad);
+
+        du = (float)(shiftX / metersPerTile);
+        dv = (float)(shiftZ / metersPerTile);
     }
 
     public static void ScreenOffsetToWorldDelta(

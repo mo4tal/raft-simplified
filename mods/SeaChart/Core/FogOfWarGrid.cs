@@ -300,6 +300,68 @@ public sealed class FogOfWarGrid
         }
     }
 
+    public bool MergeFrom(FogOfWarGrid other)
+    {
+        if (other == null)
+        {
+            return false;
+        }
+
+        bool changed = false;
+        if (other.RevealedCellCount > 0)
+        {
+            if (RevealedCellCount == 0)
+            {
+                _originCellX = other._originCellX;
+                _originCellZ = other._originCellZ;
+                Array.Copy(other._revealedBits, _revealedBits, WordCount);
+                RevealedCellCount = other.RevealedCellCount;
+                changed = true;
+            }
+            else
+            {
+                for (int z = 0; z < GridSize; z++)
+                {
+                    for (int x = 0; x < GridSize; x++)
+                    {
+                        if (!other.IsGridCellRevealed(x, z))
+                        {
+                            continue;
+                        }
+
+                        int worldCellX = other._originCellX + x;
+                        int worldCellZ = other._originCellZ + z;
+                        int localX = worldCellX - _originCellX;
+                        int localZ = worldCellZ - _originCellZ;
+                        if ((uint)localX < GridSize && (uint)localZ < GridSize && SetCellBit(localX, localZ))
+                        {
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (_trailCount == 0 && other._trailCount > 0)
+        {
+            for (int i = 0; i < other._trailCount; i++)
+            {
+                TrailSample s = other.GetTrailSampleChronological(i);
+                if (RecordRaftTrailSample(s.AbsX, s.AbsZ, minStepMeters: 0.0))
+                {
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            DirtyVersion++;
+        }
+
+        return changed;
+    }
+
     private void EnsureCenteredNear(int centerCellX, int centerCellZ)
     {
         int localX = centerCellX - _originCellX;
