@@ -1,7 +1,7 @@
-# 🗺️ `SeaChart` (`v1.0.1`) — Yarı-3D HUD Minimap & Üretilebilir Denizci Parşömen Haritası
+# 🗺️ `SeaChart` (`v1.1.0`) — Yarı-3D HUD Minimap & Üretilebilir Denizci Parşömen Haritası
 
 Plugin GUID: `com.mo4tal.raft.sea-chart`  
-Sürüm: `1.0.1`  
+Sürüm: `1.1.0`  
 Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX + TextMeshPro SDF)
 
 **SeaChart**, Raft'ın oynanış ilerlemesine ve denizci parşömen estetiğine %100 entegre, Araştırma Masası'ndan öğrenilip üretilebilen çift katmanlı bir navigasyon sistemidir.
@@ -17,8 +17,8 @@ Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX + TextMeshPro SDF)
 - Dönen `K / D / G / B` kerteriz halkası, rüzgâr yönü oku, çapa/seyir hızı telemetrisi (`m/s`), co-op arkadaşlar ve kenara sabitlenen pinler içerir. `F10` tuşuyla menzil (`90m → 200m → 420m → Gizli`) değiştirilebilir.
 
 ## 3. Tam Ekran Etkileşimli Parşömen Harita (`M` / `Esc`) & Pusula Pinleri
-- **Stratejik Parşömen Modu:** Keşif sisi (`ulong[]` bit-paketlenmiş `128×128` ızgara), `256` noktalı sal seyir rotası, `BlockCreator` olaylarıyla güncellenen 2.5D sal kat planı ve aktif `Reciever` radar sinyallerini gösterir.
-- **Yarı-3D Canlı Yakın Plan:** Tek tıkla canlı yarı-3D kamera görünümüne geçip sürükleyerek `360°` döndürme ve `35°..88°` eğim ayarı yapabilirsiniz.
+- **Stratejik Parşömen Modu:** %100 opak kartografik deniz zemini üzerinde pürüzsüz keşif sisi (`ulong[]` bit-paketlenmiş `128×128` ızgara), sürekli mürekkep çizgisiyle `256` noktalı sal seyir rotası, `BlockCreator` olaylarıyla güncellenen 2.5D sal kat planı ve aktif `Reciever` radar sinyallerini gösterir.
+- **Yarı-3D Canlı Yakın Plan:** Tek tıkla canlı yarı-3D kamera görünümüne geçip sürükleyerek `360°` döndürme ve `35°..88°` eğim ayarı yapabilirsiniz (`nearClipPlane = 1.0f`, `farClipPlane = 1400f`, dikdörtgen pencereyle 1:1 en/boy eşlemesi).
 - **Kalıcı Pinler & `PlayerCompass` Senkronizasyonu:** Haritaya sol tıkla isimli, 6 renkli ve 6 ikonlu pin bırakabilir (`Maks 12`), sağ tıkla veya sağ panelden silebilir, her pin için üst HUD pusula (`PlayerCompass`) yönlendirmesini açıp kapatabilirsiniz.
 - **Kayan Dünya (`WorldShiftManager`) Koruması:** Raft dünya merkezini sıfırladığında (`ResetToCenter`) `double` mutlak koordinat sistemi ve `0.18 sn` koruma penceresi sayesinde pinler, seyir rotası ve keşif sisi sıfır kayma ile sabit kalır.
 

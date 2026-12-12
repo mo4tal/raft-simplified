@@ -61,6 +61,7 @@ public sealed class SeaChartCoreTests
     [InlineData(90f, 65f)]
     [InlineData(173f, 40f)]
     [InlineData(270f, 88f)]
+    [InlineData(0f, 90f)]
     public void IsometricProjectionMath_RoundTripsScreenAndWorldOffsetsWithinTolerance(float yaw, float pitch)
     {
         const float dx = 142.5f;
@@ -259,5 +260,169 @@ public sealed class SeaChartCoreTests
             Assert.InRange(rdx, dx - 0.1f, dx + 0.1f);
             Assert.InRange(rdz, dz - 0.1f, dz + 0.1f);
         }
+    }
+
+    [Theory]
+    [InlineData(1920f, 1080f, 1320f, 800f)]
+    [InlineData(1366f, 768f, 1278f, 692f)]
+    [InlineData(800f, 600f, 820f, 540f)]
+    [InlineData(3840f, 2160f, 1320f, 800f)]
+    [InlineData(float.NaN, -100f, 1320f, 800f)]
+    public void MapViewportMath_ComputesResponsiveSheetSizeWithinBounds(
+        float canvasW,
+        float canvasH,
+        float expectedW,
+        float expectedH)
+    {
+        MapViewportMath.ComputeResponsiveSheetSize(canvasW, canvasH, out float w, out float h);
+        Assert.Equal(expectedW, w, 2);
+        Assert.Equal(expectedH, h, 2);
+    }
+
+    [Fact]
+    public void MapViewportMath_ZoomClampingAndModeSwitchingRespectLimits()
+    {
+        Assert.Equal(MapViewportMath.StrategicMinZoomMeters, MapViewportMath.ClampZoomMeters(10f, semi3DMode: false), 2);
+        Assert.Equal(MapViewportMath.StrategicMaxZoomMeters, MapViewportMath.ClampZoomMeters(9999f, semi3DMode: false), 2);
+        Assert.Equal(MapViewportMath.Semi3DMinZoomMeters, MapViewportMath.ClampZoomMeters(5f, semi3DMode: true), 2);
+        Assert.Equal(MapViewportMath.Semi3DMaxZoomMeters, MapViewportMath.ClampZoomMeters(2000f, semi3DMode: true), 2);
+
+        float zoomedIn = MapViewportMath.ApplyZoomStep(500f, +1f, semi3DMode: false);
+        float zoomedOut = MapViewportMath.ApplyZoomStep(500f, -1f, semi3DMode: false);
+        Assert.True(zoomedIn < 500f);
+        Assert.True(zoomedOut > 500f);
+
+        float switchedTo3D = MapViewportMath.SwitchModeZoom(2200f, targetSemi3DMode: true);
+        Assert.Equal(MapViewportMath.Semi3DMaxZoomMeters, switchedTo3D, 2);
+    }
+
+    [Fact]
+    public void MapViewportMath_ViewportLocalToWorldRejectsOutsidePointsAndRoundTripsInside()
+    {
+        const float vpW = 860f;
+        const float vpH = 640f;
+        const double panX = 1250.0;
+        const double panZ = -640.0;
+
+        // Viewport dışındaki koordinatlar kesinlikle reddedilmeli (yan panel / başlık tıklamaları)
+        Assert.False(MapViewportMath.IsPointInsideViewport(431f, 0f, vpW, vpH));
+        Assert.False(MapViewportMath.IsPointInsideViewport(0f, -325f, vpW, vpH));
+        Assert.False(MapViewportMath.TryViewportLocalToAbsWorld(
+            450f, 100f, vpW, vpH, panX, panZ, 0f, 90f, 520f, out _, out _));
+
+        // Merkez tıklaması tam pan merkezini vermeli
+        Assert.True(MapViewportMath.TryViewportLocalToAbsWorld(
+            0f, 0f, vpW, vpH, panX, panZ, 0f, 90f, 520f, out double centerX, out double centerZ));
+        Assert.Equal(panX, centerX, 4);
+        Assert.Equal(panZ, centerZ, 4);
+
+        // Kanvas-yerel dönüşüm ve ters projeksiyon tutarlı olmalı (Yarı-3D ve Stratejik)
+        Assert.True(MapViewportMath.TryViewportLocalToAbsWorld(
+            215f, -110f, vpW, vpH, panX, panZ, 35f, 52f, 240f, out double worldX, out double worldZ));
+        IsometricProjectionMath.WorldDeltaToScreenOffset(
+            (float)(worldX - panX), (float)(worldZ - panZ), 35f, 52f, 240f, vpW * 0.5f,
+            out float backLocalX, out float backLocalY);
+        Assert.InRange(backLocalX, 214.5f, 215.5f);
+        Assert.InRange(backLocalY, -110.5f, -109.5f);
+    }
+
+    [Fact]
+    public void MapViewportMath_PanDeltaAndClampKeepCoordinatesFiniteAndBounded()
+    {
+        MapViewportMath.ComputeModalPanWorldDelta(
+            prevLocalX: 10f, prevLocalY: 20f,
+            currLocalX: 110f, currLocalY: 20f,
+            viewYawDegrees: 0f, viewPitchDegrees: 90f,
+            zoomMeters: 400f, viewportHalfW: 400f,
+            out float deltaX, out float deltaZ);
+
+        // Haritayı 100px sağa sürükleyince odak 100m sola (-X) kaymalı
+        Assert.Equal(-100f, deltaX, 2);
+        Assert.Equal(0f, deltaZ, 2);
+
+        MapViewportMath.ClampPanOffset(
+            panAbsX: 120000.0, panAbsZ: 0.0,
+            anchorAbsX: 0.0, anchorAbsZ: 0.0,
+            maxRadiusMeters: 50000.0,
+            out double cx, out double cz);
+        Assert.Equal(50000.0, cx, 2);
+        Assert.Equal(0.0, cz, 2);
+
+        MapViewportMath.ClampPanOffset(
+            double.NaN, double.PositiveInfinity,
+            anchorAbsX: 320.0, anchorAbsZ: -150.0,
+            maxRadiusMeters: 50000.0,
+            out double rx, out double rz);
+        Assert.Equal(320.0, rx, 2);
+        Assert.Equal(-150.0, rz, 2);
+    }
+
+    [Fact]
+    public void MapViewportMath_Semi3DCameraAspectMatchesViewportAndTrailSegmentsConnect()
+    {
+        MapViewportMath.ComputeSemi3DCameraParams(
+            viewportWidth: 840f,
+            viewportHeight: 560f,
+            orthoHalfHorizontalMeters: 300f,
+            out float aspect,
+            out float orthoVert,
+            out int rtW,
+            out int rtH);
+
+        Assert.Equal(1.5f, aspect, 3);
+        Assert.Equal(200f, orthoVert, 3); // orthoVert * aspect == 300m == horizontal half-extent
+        Assert.Equal(768, rtW);
+        Assert.Equal(512, rtH);
+
+        MapViewportMath.ComputeTrailSegmentGeometry(10f, 20f, 40f, 60f, out float cx, out float cy, out float len, out float ang);
+        Assert.Equal(25f, cx, 2);
+        Assert.Equal(40f, cy, 2);
+        Assert.Equal(50f, len, 2);
+        Assert.InRange(ang, 53.0f, 53.3f);
+    }
+
+    [Fact]
+    public void MapViewportMath_FogOverlayAndMinimapSafePositionsAreAccurate()
+    {
+        var fog = new FogOfWarGrid();
+        fog.RevealCircle(0.0, 0.0, 150.0);
+        fog.GetGridWorldCenter(out double gcx, out double gcz);
+        Assert.Equal(0.0, gcx, 2);
+        Assert.Equal(0.0, gcz, 2);
+
+        MapViewportMath.ComputeFogOverlayLayout(
+            gcx, gcz, FogOfWarGrid.GridSize * FogOfWarGrid.CellSizeMeters,
+            panAbsX: 0.0, panAbsZ: 0.0,
+            viewYawDegrees: 0f, viewPitchDegrees: 90f,
+            zoomMeters: 640f, viewportHalfW: 400f,
+            out float fx, out float fy, out float fw, out float fh);
+        Assert.Equal(0f, fx, 2);
+        Assert.Equal(0f, fy, 2);
+        Assert.Equal(8000f, fw, 1); // 12800m * (400 / 640) = 8000px
+        Assert.Equal(8000f, fh, 1);
+
+        MapViewportMath.ComputeMinimapSafePosition(
+            anchorCorner: 0, minimapSize: 220f,
+            canvasWidth: 1920f, canvasHeight: 1080f,
+            out float mx, out float my, out float maskSize, out float bezelSize, out float teleW);
+        Assert.Equal(22f, mx, 1);
+        Assert.Equal(-22f, my, 1);
+        Assert.Equal(200f, maskSize, 1);
+        Assert.Equal(212f, bezelSize, 1);
+        Assert.Equal(214f, teleW, 1);
+
+        MapViewportMath.ComputeMinimapSafePosition(
+            anchorCorner: 1, minimapSize: 196f,
+            canvasWidth: 1920f, canvasHeight: 1080f,
+            out float blX, out float blY, out _, out _, out _);
+        Assert.Equal(22f, blX, 1);
+        Assert.Equal(152f, blY, 1);
+
+        MapViewportMath.ComputeMinimapSafePosition(
+            anchorCorner: 2, minimapSize: 196f,
+            canvasWidth: 1920f, canvasHeight: 1080f,
+            out float brX, out float brY, out _, out _, out _);
+        Assert.Equal(-22f, brX, 1);
+        Assert.Equal(24f, brY, 1);
     }
 }

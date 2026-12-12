@@ -14,6 +14,29 @@ public enum ChatNotificationMode
     AllTiers = 2,
 }
 
+internal readonly struct CachedBarrelUiOptions
+{
+    public CachedBarrelUiOptions(
+        bool enabled,
+        bool showTopRightToasts,
+        bool showCompactHudStatus,
+        bool showInventoryGuidePanel,
+        KeyCode toggleHudKey)
+    {
+        Enabled = enabled;
+        ShowTopRightToasts = showTopRightToasts;
+        ShowCompactHudStatus = showCompactHudStatus;
+        ShowInventoryGuidePanel = showInventoryGuidePanel;
+        ToggleHudKey = toggleHudKey;
+    }
+
+    public bool Enabled { get; }
+    public bool ShowTopRightToasts { get; }
+    public bool ShowCompactHudStatus { get; }
+    public bool ShowInventoryGuidePanel { get; }
+    public KeyCode ToggleHudKey { get; }
+}
+
 internal sealed class BarrelLootConfig
 {
     public ConfigEntry<bool> Enabled { get; }
@@ -82,6 +105,9 @@ internal sealed class BarrelLootConfig
     private BarrelScopeOptions? _cachedScope;
     private ProgressionOptions? _cachedProgressionOptions;
     private IReadOnlyDictionary<ProgressionStage, StageLootPool>? _cachedStageCatalog;
+    private CachedBarrelUiOptions _cachedUiOptions;
+
+    public CachedBarrelUiOptions CachedUiOptions => _cachedUiOptions;
 
     public IReadOnlyDictionary<ProgressionStage, StagePoolConfigEntries> StagePools { get; }
 
@@ -440,6 +466,8 @@ internal sealed class BarrelLootConfig
             [ProgressionStage.Stage3_BiofuelIndustry] = BindStagePool(config, "Stage3_BiofuelIndustry", stageDefaults[ProgressionStage.Stage3_BiofuelIndustry]),
             [ProgressionStage.Stage4_TitaniumElectric] = BindStagePool(config, "Stage4_TitaniumElectric", stageDefaults[ProgressionStage.Stage4_TitaniumElectric]),
         };
+
+        RefreshUiOptionsCache();
     }
 
     private static TierConfigEntries BindTier(
@@ -576,7 +604,18 @@ internal sealed class BarrelLootConfig
             _cachedScope = null;
             _cachedProgressionOptions = null;
             _cachedStageCatalog = null;
+            RefreshUiOptionsCache();
         }
+    }
+
+    private void RefreshUiOptionsCache()
+    {
+        _cachedUiOptions = new CachedBarrelUiOptions(
+            enabled: Enabled.Value,
+            showTopRightToasts: ShowTopRightToastNotifications.Value,
+            showCompactHudStatus: ShowCompactHudStatus.Value,
+            showInventoryGuidePanel: ShowInventoryGuidePanel.Value,
+            toggleHudKey: ToggleHudKey.Value);
     }
 
     public ChatNotificationMode ResolveChatMode()

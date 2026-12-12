@@ -13,6 +13,10 @@ internal sealed class TurkishLocalizationConfig
     public ConfigEntry<string> CustomOverridesFileName { get; }
     public ConfigEntry<bool> ExportTemplateOverridesFile { get; }
 
+    public bool CachedEnabled { get; private set; }
+    public KeyCode CachedToggleLanguageKey { get; private set; }
+    public KeyCode CachedReloadOverridesKey { get; private set; }
+
     public TurkishLocalizationConfig(ConfigFile config)
     {
         Enabled = config.Bind(
@@ -56,5 +60,14 @@ internal sealed class TurkishLocalizationConfig
             "ExportTemplateOverridesFile",
             true,
             "Özel çeviri dosyası mevcut değilse açıklamalı örnek bir UTF-8 şablon dosyası oluşturur.");
+
+        RefreshCache();
+    }
+
+    public void RefreshCache()
+    {
+        CachedEnabled = Enabled.Value;
+        CachedToggleLanguageKey = ToggleLanguageKey.Value;
+        CachedReloadOverridesKey = ReloadOverridesKey.Value;
     }
 }

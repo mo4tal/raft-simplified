@@ -26,6 +26,9 @@ internal static class SeaChartPatches
     private static readonly AccessTools.FieldRef<ResearchMenuItem, Inventory_ResearchTable?> ResearchInventoryRef =
         AccessTools.FieldRefAccess<ResearchMenuItem, Inventory_ResearchTable?>("inventoryRef");
 
+    private static readonly AccessTools.FieldRef<Throwable, bool> ThrowableNeedReleaseRef =
+        AccessTools.FieldRefAccess<Throwable, bool>("needToReleaseBeforeThrow");
+
     [HarmonyPatch(typeof(ItemManager), "LoadAllItems")]
     [HarmonyPostfix]
     private static void LoadAllItemsPostfix()
@@ -104,6 +107,63 @@ internal static class SeaChartPatches
         }
     }
 
+    [HarmonyPatch(typeof(CraftingMenu), "InitializeRecipes")]
+    [HarmonyPostfix]
+    private static void CraftingInitializeRecipesPostfix(CraftingMenu __instance)
+    {
+        try
+        {
+            SeaChartRecipeRegistrar.EnsureResearchTableAndCraftingMenuSynced(preferredCraftingMenu: __instance);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"SeaChart CraftingMenu.InitializeRecipes senkron hatası: {ex.Message}");
+        }
+    }
+
+    [HarmonyPatch(typeof(Inventory_ResearchTable), nameof(Inventory_ResearchTable.CreateMenuItems), new[] { typeof(CraftingMenu) })]
+    [HarmonyPostfix]
+    private static void CreateMenuItemsPostfix(Inventory_ResearchTable __instance, CraftingMenu craftingMenu)
+    {
+        try
+        {
+            SeaChartRecipeRegistrar.EnsureResearchTableAndCraftingMenuSynced(__instance, craftingMenu);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"SeaChart CreateMenuItems senkron hatası: {ex.Message}");
+        }
+    }
+
+    [HarmonyPatch(typeof(Inventory_ResearchTable), nameof(Inventory_ResearchTable.SetTable), new[] { typeof(ResearchTable) })]
+    [HarmonyPostfix]
+    private static void SetTablePostfix(Inventory_ResearchTable __instance)
+    {
+        try
+        {
+            SeaChartWorldStore.EnsureLoadedForCurrentWorld();
+            SeaChartRecipeRegistrar.EnsureResearchTableAndCraftingMenuSynced(__instance);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"SeaChart SetTable senkron hatası: {ex.Message}");
+        }
+    }
+
+    [HarmonyPatch(typeof(Inventory_ResearchTable), nameof(Inventory_ResearchTable.Research), new[] { typeof(Item_Base), typeof(bool) })]
+    [HarmonyPostfix]
+    private static void ResearchPostfix(Inventory_ResearchTable __instance)
+    {
+        try
+        {
+            SeaChartRecipeRegistrar.EnsureResearchTableAndCraftingMenuSynced(__instance);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"SeaChart Research senkron hatası: {ex.Message}");
+        }
+    }
+
     [HarmonyPatch(typeof(RGD_ResearchTableWorld), MethodType.Constructor, new[] { typeof(Inventory_ResearchTable) })]
     [HarmonyPostfix]
     private static void ResearchTableWorldCtorPostfix(RGD_ResearchTableWorld __instance)
@@ -122,23 +182,20 @@ internal static class SeaChartPatches
 
     [HarmonyPatch(typeof(RGD_ResearchTableWorld), nameof(RGD_ResearchTableWorld.RestoreResearchTableWorld), new[] { typeof(Inventory_ResearchTable) })]
     [HarmonyPostfix]
-    private static void RestoreResearchTableWorldPostfix()
+    private static void RestoreResearchTableWorldPostfix(Inventory_ResearchTable inventoryRef)
     {
         try
         {
             SeaChartWorldStore.EnsureLoadedForCurrentWorld();
-            if (SeaChartWorldStore.ActiveState.RecipeLearned)
-            {
-                SeaChartRecipeRegistrar.SyncLearnedStateToMenu(true);
-            }
+            SeaChartRecipeRegistrar.EnsureResearchTableAndCraftingMenuSynced(inventoryRef);
         }
-        catch
+        catch (Exception ex)
         {
-            // Yoksay
+            Plugin.Log?.LogDebug($"SeaChart RestoreResearchTableWorld senkron hatası: {ex.Message}");
         }
     }
 
-    [HarmonyPatch(typeof(Inventory_ResearchTable), nameof(Inventory_ResearchTable.LearnItem))]
+    [HarmonyPatch(typeof(Inventory_ResearchTable), nameof(Inventory_ResearchTable.LearnItem), new[] { typeof(Item_Base), typeof(Network_UserId) })]
     [HarmonyPostfix]
     private static void LearnItemPostfix(Item_Base item, bool __result)
     {
@@ -149,6 +206,7 @@ internal static class SeaChartPatches
                 SeaChartWorldStore.EnsureLoadedForCurrentWorld();
                 SeaChartWorldStore.ActiveState.RecipeLearned = true;
                 SeaChartWorldStore.SaveCurrentWorld();
+                SeaChartRecipeRegistrar.EnsureResearchTableAndCraftingMenuSynced();
 
                 SeaChartBridge.PushToast(
                     categoryTag: "TARİF ÖĞRENİLDİ",
@@ -159,15 +217,12 @@ internal static class SeaChartPatches
                     durationSeconds: 6.2f,
                     coalesceKey: "seachart-learned");
 
-                if (Plugin.Settings?.Cached.ShareCraftWithCrew == true)
+                BroadcastSyncMessage(new SeaChartSyncMessage
                 {
-                    BroadcastSyncMessage(new SeaChartSyncMessage
-                    {
-                        Kind = SeaChartSyncKind.LearnRecipe,
-                        RecipeLearned = true,
-                        ChartCrafted = SeaChartWorldStore.ActiveState.ChartCrafted,
-                    });
-                }
+                    Kind = SeaChartSyncKind.LearnRecipe,
+                    RecipeLearned = true,
+                    ChartCrafted = SeaChartWorldStore.ActiveState.ChartCrafted,
+                });
             }
         }
         catch (Exception ex)
@@ -204,6 +259,7 @@ internal static class SeaChartPatches
             {
                 // Vanilla Message_ResearchTable_ResearchOrLearn paketine 24701 indeksini sızdırmadan doğrudan öğren ve [RSM|1|LEARN|...] ile senkronize et
                 invRef.LearnItem(item, localPlayer.steamID);
+                invRef.TestResearcherAchievement(autoLearnRecipe: false);
             }
 
             return false;
@@ -304,6 +360,84 @@ internal static class SeaChartPatches
         }
     }
 
+    // --- Tam Fare, Tekerlek, Klavye ve Araç Kullanımı İzolasyonu ---
+
+    [HarmonyPatch(typeof(MouseLook), "Update")]
+    [HarmonyPrefix]
+    private static bool MouseLookUpdatePrefix()
+    {
+        return !SeaChartHudAndModalController.IsMapModalOpen;
+    }
+
+    [HarmonyPatch(typeof(Hotbar), "HandleHotbarSelection")]
+    [HarmonyPrefix]
+    private static bool HotbarSelectionPrefix()
+    {
+        return !SeaChartHudAndModalController.IsMapModalOpen &&
+               !SeaChartHudAndModalController.IsPinInputFocused;
+    }
+
+    [HarmonyPatch(typeof(Player), "Update")]
+    [HarmonyPrefix]
+    private static bool PlayerUpdatePrefix()
+    {
+        return !SeaChartHudAndModalController.IsMapModalOpen &&
+               !SeaChartHudAndModalController.IsPinInputFocused;
+    }
+
+    [HarmonyPatch(typeof(UsableTool), "Update")]
+    [HarmonyPrefix]
+    private static bool UsableToolUpdatePrefix(ref bool __result)
+    {
+        if (SeaChartHudAndModalController.IsMapModalOpen)
+        {
+            __result = false;
+            return false;
+        }
+
+        return true;
+    }
+
+    [HarmonyPatch(typeof(Axe), "Update")]
+    [HarmonyPrefix]
+    private static bool AxeUpdatePrefix()
+    {
+        return !SeaChartHudAndModalController.IsMapModalOpen;
+    }
+
+    [HarmonyPatch(typeof(FishingRod), "Update")]
+    [HarmonyPrefix]
+    private static bool FishingRodUpdatePrefix()
+    {
+        return !SeaChartHudAndModalController.IsMapModalOpen;
+    }
+
+    [HarmonyPatch(typeof(BlockCreator), "Update")]
+    [HarmonyPrefix]
+    private static bool BlockCreatorUpdatePrefix()
+    {
+        return !SeaChartHudAndModalController.IsMapModalOpen;
+    }
+
+    [HarmonyPatch(typeof(Throwable), "HandleLocalClient")]
+    [HarmonyPrefix]
+    private static bool ThrowableHandleLocalClientPrefix(Throwable __instance)
+    {
+        if (SeaChartHudAndModalController.IsMapModalOpen)
+        {
+            if (__instance != null)
+            {
+                ThrowableNeedReleaseRef(__instance) = true;
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    // --- Dünya Olayları & Ağ Senkronizasyonu ---
+
     [HarmonyPatch(typeof(BlockCreator), nameof(BlockCreator.CreateBlock))]
     [HarmonyPostfix]
     private static void CreateBlockPostfix()
@@ -329,12 +463,18 @@ internal static class SeaChartPatches
     [HarmonyPrefix]
     private static bool OpenMenuPrefix(MenuType menuType)
     {
-        if (menuType == MenuType.PauseMenu &&
-            (SeaChartHudAndModalController.IsMapModalOpen ||
-             Time.frameCount == SeaChartHudAndModalController.LastEscCloseFrame))
+        if (menuType == MenuType.PauseMenu)
         {
-            SeaChartHudAndModalController.Instance?.CloseModalFromEsc();
-            return false;
+            if (Time.frameCount == SeaChartHudAndModalController.LastEscCloseFrame)
+            {
+                return false;
+            }
+
+            if (SeaChartHudAndModalController.IsMapModalOpen)
+            {
+                SeaChartHudAndModalController.Instance?.HandleEscapeKeyFromPatch();
+                return false;
+            }
         }
 
         return true;
@@ -361,14 +501,14 @@ internal static class SeaChartPatches
     [HarmonyPostfix]
     private static void OnPlayerJoinedPostfix()
     {
-        if (Raft_Network.IsHost && Plugin.Settings?.Cached.ShareCraftWithCrew == true)
+        if (Raft_Network.IsHost)
         {
             SeaChartWorldState st = SeaChartWorldStore.ActiveState;
             BroadcastSyncMessage(new SeaChartSyncMessage
             {
                 Kind = SeaChartSyncKind.StateSnapshot,
                 RecipeLearned = st.RecipeLearned,
-                ChartCrafted = st.ChartCrafted,
+                ChartCrafted = st.ChartCrafted && Plugin.Settings?.Cached.ShareCraftWithCrew == true,
                 WorldOriginX = st.Coordinates.WorldOriginAbsX,
                 WorldOriginZ = st.Coordinates.WorldOriginAbsZ,
             });
@@ -424,10 +564,11 @@ internal static class SeaChartPatches
         switch (msg.Kind)
         {
             case SeaChartSyncKind.LearnRecipe:
-                if (msg.RecipeLearned)
+                if (msg.RecipeLearned && !state.RecipeLearned)
                 {
                     state.RecipeLearned = true;
                     SeaChartRecipeRegistrar.SyncLearnedStateToMenu(true);
+                    SeaChartWorldStore.SaveCurrentWorld();
                 }
 
                 break;
@@ -450,31 +591,41 @@ internal static class SeaChartPatches
                     showOnCompass: true,
                     forcedId: msg.PinId);
                 SeaChartBridge.SyncAllPinsToCompass(state);
+                SeaChartHudAndModalController.Instance?.RefreshPinListIfOpen();
+                SeaChartWorldStore.SaveCurrentWorld();
                 break;
 
             case SeaChartSyncKind.PinDelete:
                 if (state.Waypoints.RemoveById(msg.PinId))
                 {
                     SeaChartBridge.SyncAllPinsToCompass(state);
+                    SeaChartHudAndModalController.Instance?.RefreshPinListIfOpen();
+                    SeaChartWorldStore.SaveCurrentWorld();
                 }
 
                 break;
 
             case SeaChartSyncKind.StateSnapshot:
-                if (msg.RecipeLearned)
+                bool dirty = false;
+                if (msg.RecipeLearned && !state.RecipeLearned)
                 {
                     state.RecipeLearned = true;
                     SeaChartRecipeRegistrar.SyncLearnedStateToMenu(true);
+                    dirty = true;
                 }
 
-                if (Plugin.Settings?.Cached.ShareCraftWithCrew == true && msg.ChartCrafted)
+                if (Plugin.Settings?.Cached.ShareCraftWithCrew == true && msg.ChartCrafted && !state.ChartCrafted)
                 {
                     state.ChartCrafted = true;
+                    dirty = true;
+                }
+
+                if (dirty)
+                {
+                    SeaChartWorldStore.SaveCurrentWorld();
                 }
 
                 break;
         }
-
-        SeaChartWorldStore.SaveCurrentWorld();
     }
 }

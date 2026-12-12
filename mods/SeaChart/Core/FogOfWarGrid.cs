@@ -43,6 +43,14 @@ public sealed class FogOfWarGrid
     public int RevealedCellCount { get; private set; }
     public int TrailCount => _trailCount;
     public int DirtyVersion { get; private set; }
+    public int OriginCellX => _originCellX;
+    public int OriginCellZ => _originCellZ;
+
+    public void GetGridWorldCenter(out double absX, out double absZ)
+    {
+        absX = (_originCellX + (GridSize * 0.5)) * CellSizeMeters;
+        absZ = (_originCellZ + (GridSize * 0.5)) * CellSizeMeters;
+    }
 
     public void Reset()
     {

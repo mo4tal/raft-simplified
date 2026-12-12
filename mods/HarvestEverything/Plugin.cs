@@ -14,7 +14,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.harvest-everything";
     public const string PluginName = "HarvestEverything";
-    public const string PluginVersion = "1.0.2";
+    public const string PluginVersion = "1.0.3";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static HarvestEverythingConfig Settings { get; private set; } = null!;
@@ -88,6 +88,9 @@ public sealed class Plugin : BaseUnityPlugin
             Log.LogDebug("Plugin GameObject OnDestroy tetiklendi (uygulama kapanmıyor); HarvestEverything aktif tutuluyor.");
             return;
         }
+
+        Config.SettingChanged -= OnConfigChanged;
+        Config.ConfigReloaded -= OnConfigReloaded;
 
         HarvestHudController.DestroyInstance();
         HarvestRuntimeController.ResetWorldSession();

@@ -31,12 +31,47 @@ internal static class PlayerInventorySortPatches
         {
             if (__instance is PlayerInventory playerInventory)
             {
-                PlayerInventorySorterRuntime.EnsureSortButtonAttached(playerInventory);
+                PlayerInventorySorterRuntime.OnInventoryOpenedOrResized(playerInventory);
             }
         }
         catch (Exception ex)
         {
             Plugin.Log.LogDebug($"PlayerInventory.Show Sort butonu kontrol hatasi: {ex.Message}");
+        }
+    }
+
+    [HarmonyPatch(typeof(CanvasHelper), nameof(CanvasHelper.OpenMenu), new[] { typeof(MenuType), typeof(bool) })]
+    [HarmonyPostfix]
+    private static void CanvasHelperOpenMenuPostfix(MenuType menuType, bool __result)
+    {
+        try
+        {
+            if (__result && menuType == MenuType.Inventory)
+            {
+                PlayerInventory? playerInventory = ComponentManager<PlayerInventory>.Value;
+                if (playerInventory != null)
+                {
+                    PlayerInventorySorterRuntime.OnInventoryOpenedOrResized(playerInventory);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogDebug($"CanvasHelper.OpenMenu Sort butonu hizalama hatasi: {ex.Message}");
+        }
+    }
+
+    [HarmonyPatch(typeof(PlayerInventory), nameof(PlayerInventory.SetBackpackActiveSlots), new[] { typeof(int) })]
+    [HarmonyPostfix]
+    private static void SetBackpackActiveSlotsPostfix(PlayerInventory __instance)
+    {
+        try
+        {
+            PlayerInventorySorterRuntime.OnInventoryOpenedOrResized(__instance);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogDebug($"SetBackpackActiveSlots Sort butonu kontrol hatasi: {ex.Message}");
         }
     }
 
@@ -50,6 +85,8 @@ internal static class PlayerInventorySortPatches
             {
                 return;
             }
+
+            PlayerInventorySorterRuntime.SyncLayoutIfScreenOrPanelChanged(__instance);
 
             CachedSortRuntimeOptions sortOpts = Plugin.Settings.SortRuntimeOptions;
             if (!sortOpts.Enabled ||

@@ -24,7 +24,7 @@ internal readonly struct RaftDeckCell
 /// </summary>
 internal sealed class RaftFootprintScanner
 {
-    private const int MaxDrawnCells = 480;
+    private const int MaxDrawnCells = 256;
 
     private readonly List<RaftDeckCell> _cells = new(256);
     private bool _dirty = true;

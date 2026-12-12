@@ -15,7 +15,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.player-compass";
     public const string PluginName = "PlayerCompass";
-    public const string PluginVersion = "1.1.0";
+    public const string PluginVersion = "1.1.1";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static PlayerCompassConfig Settings { get; private set; } = null!;

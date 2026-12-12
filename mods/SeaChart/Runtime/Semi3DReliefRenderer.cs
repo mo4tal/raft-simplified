@@ -1,23 +1,28 @@
 using System;
+using RaftSimplified.SeaChart.Core;
 using UnityEngine;
 
 namespace RaftSimplified.SeaChart.Runtime;
 
 /// <summary>
 /// <c>camera.enabled = false</c> disipliniyle çalışan, yalnızca belirlenen aralıkta (15 Hz)
-/// manuel <see cref="Camera.Render"/> tetikleyen yarı-3D izometrik kabartma motoru.
-/// Su, gölge ve UI katmanlarını dışlayıp yalnızca adaları, çok katlı 3D sal yapısını ve oyuncuları çizer.
+/// veya açılışta (<c>forceImmediate: true</c>) manuel <see cref="Camera.Render"/> tetikleyen yarı-3D izometrik kabartma motoru.
+/// Su, gölge, şeffaf efekt ve UI katmanlarını dışlayıp yalnızca adaları, araziyi, çok katlı 3D sal yapısını ve oyuncuları çizer.
 /// </summary>
 internal sealed class Semi3DReliefRenderer
 {
     private const int MinimapResolution = 256;
-    private const int ModalResolution = 512;
+    private const int DefaultModalWidth = 768;
+    private const int DefaultModalHeight = 512;
+    private const float CameraBackoffMeters = 450f;
 
     private Camera? _camera;
     private RenderTexture? _minimapRt;
     private RenderTexture? _modalRt;
+    private int _modalRtWidth = DefaultModalWidth;
+    private int _modalRtHeight = DefaultModalHeight;
     private int _renderLayerMask;
-    private bool _maskResolved;
+    private bool _maskResolvedWithGround;
     private float _nextMinimapRenderTime;
     private float _nextModalRenderTime;
 
@@ -26,11 +31,6 @@ internal sealed class Semi3DReliefRenderer
 
     public void EnsureInitialized()
     {
-        if (_camera != null && _minimapRt != null && _modalRt != null)
-        {
-            return;
-        }
-
         if (_camera == null)
         {
             var camGo = new GameObject("RaftSimplified_SeaChart_ReliefCamera")
@@ -40,20 +40,22 @@ internal sealed class Semi3DReliefRenderer
             UnityEngine.Object.DontDestroyOnLoad(camGo);
 
             _camera = camGo.AddComponent<Camera>();
-            _camera.enabled = false; // ASLA her kare render etmez; yalnızca zamanlayıcı ile manuel Render()
+            _camera.enabled = false; // ASLA her kare render etmez; yalnızca zamanlayıcı veya forceImmediate ile manuel Render()
             _camera.orthographic = true;
+            _camera.renderingPath = RenderingPath.Forward;
             _camera.clearFlags = CameraClearFlags.SolidColor;
-            _camera.backgroundColor = new Color(0.11f, 0.25f, 0.30f, 1.0f); // Derin deniz kartografik arduvaz-teal
-            _camera.nearClipPlane = -380f;
-            _camera.farClipPlane = 580f;
+            _camera.backgroundColor = new Color(0.10f, 0.24f, 0.29f, 1.0f); // %100 opak derin deniz kartografik arduvaz-teal
+            _camera.nearClipPlane = 1.0f;
+            _camera.farClipPlane = 1400f;
+            _camera.depthTextureMode = DepthTextureMode.None;
             _camera.useOcclusionCulling = false;
             _camera.allowHDR = false;
             _camera.allowMSAA = false;
             _camera.depth = -99f;
         }
 
-        _minimapRt ??= CreateRt("SeaChart_Minimap_RT", MinimapResolution);
-        _modalRt ??= CreateRt("SeaChart_Modal_RT", ModalResolution);
+        _minimapRt ??= CreateRt("SeaChart_Minimap_RT", MinimapResolution, MinimapResolution);
+        _modalRt ??= CreateRt("SeaChart_Modal_RT", _modalRtWidth, _modalRtHeight);
         ResolveLayerMask();
     }
 
@@ -78,7 +80,9 @@ internal sealed class Semi3DReliefRenderer
         }
 
         _nextMinimapRenderTime = now + (1f / Math.Clamp(refreshHz, 6, 30));
-        RenderInternal(_minimapRt, focusWorldPos, yawDegrees, pitchDegrees, orthoHalfExtentMeters);
+        _camera.ResetAspect();
+        float safeOrtho = Mathf.Max(22f, orthoHalfExtentMeters);
+        RenderInternal(_minimapRt, focusWorldPos, yawDegrees, pitchDegrees, safeOrtho);
     }
 
     public void RenderModalIfDue(
@@ -86,11 +90,13 @@ internal sealed class Semi3DReliefRenderer
         float yawDegrees,
         float pitchDegrees,
         float orthoHalfExtentMeters,
+        float viewportWidth,
+        float viewportHeight,
         int refreshHz,
         bool forceImmediate = false)
     {
         EnsureInitialized();
-        if (_camera == null || _modalRt == null)
+        if (_camera == null)
         {
             return;
         }
@@ -102,7 +108,50 @@ internal sealed class Semi3DReliefRenderer
         }
 
         _nextModalRenderTime = now + (1f / Math.Clamp(refreshHz, 6, 30));
-        RenderInternal(_modalRt, focusWorldPos, yawDegrees, pitchDegrees, orthoHalfExtentMeters);
+
+        MapViewportMath.ComputeSemi3DCameraParams(
+            viewportWidth,
+            viewportHeight,
+            orthoHalfExtentMeters,
+            out float camAspect,
+            out float orthoVerticalMeters,
+            out int targetW,
+            out int targetH);
+
+        EnsureModalRtSize(targetW, targetH);
+        if (_modalRt == null)
+        {
+            return;
+        }
+
+        _camera.aspect = camAspect;
+        RenderInternal(_modalRt, focusWorldPos, yawDegrees, pitchDegrees, orthoVerticalMeters);
+    }
+
+    private void EnsureModalRtSize(int targetW, int targetH)
+    {
+        if (_modalRt != null &&
+            Math.Abs(_modalRtWidth - targetW) <= 2 &&
+            Math.Abs(_modalRtHeight - targetH) <= 2)
+        {
+            return;
+        }
+
+        if (_modalRt != null)
+        {
+            if (_camera != null && ReferenceEquals(_camera.targetTexture, _modalRt))
+            {
+                _camera.targetTexture = null;
+            }
+
+            _modalRt.Release();
+            UnityEngine.Object.Destroy(_modalRt);
+            _modalRt = null;
+        }
+
+        _modalRtWidth = targetW;
+        _modalRtHeight = targetH;
+        _modalRt = CreateRt("SeaChart_Modal_RT", _modalRtWidth, _modalRtHeight);
     }
 
     private void RenderInternal(
@@ -110,7 +159,7 @@ internal sealed class Semi3DReliefRenderer
         Vector3 focusWorldPos,
         float yawDegrees,
         float pitchDegrees,
-        float orthoHalfExtentMeters)
+        float orthoVerticalMeters)
     {
         if (_camera == null)
         {
@@ -124,27 +173,39 @@ internal sealed class Semi3DReliefRenderer
 
         ResolveLayerMask();
 
-        float clampedPitch = Mathf.Clamp(pitchDegrees, 35f, 88f);
+        float clampedPitch = Mathf.Clamp(
+            pitchDegrees,
+            IsometricProjectionMath.MinPitchDegrees,
+            IsometricProjectionMath.MaxPitchDegrees);
         Quaternion rot = Quaternion.Euler(clampedPitch, yawDegrees, 0f);
         Vector3 forward = rot * Vector3.forward;
 
         _camera.cullingMask = _renderLayerMask;
-        _camera.orthographicSize = Mathf.Max(22f, orthoHalfExtentMeters);
-        _camera.transform.position = focusWorldPos - (forward * 140f);
+        _camera.nearClipPlane = 1.0f;
+        _camera.farClipPlane = 1400f;
+        _camera.clearFlags = CameraClearFlags.SolidColor;
+        _camera.orthographicSize = Mathf.Max(16f, orthoVerticalMeters);
+        _camera.transform.position = focusWorldPos - (forward * CameraBackoffMeters);
         _camera.transform.rotation = rot;
         _camera.targetTexture = target;
 
-        // Gölge hesaplamasını kapatarak 0 gölge maliyetiyle hızlı ve okunaklı kartografik kabartma elde et
+        // D3D11/DXVK'da derinlik ve alfa bütünlüğü için hedef dokuyu açıkça temizle + 0 gölge maliyeti
         float prevShadowDist = QualitySettings.shadowDistance;
         bool prevFog = RenderSettings.fog;
+        RenderTexture? prevActive = RenderTexture.active;
         try
         {
+            RenderTexture.active = target;
+            GL.Clear(clearDepth: true, clearColor: true, _camera.backgroundColor);
+            RenderTexture.active = prevActive;
+
             QualitySettings.shadowDistance = 0f;
             RenderSettings.fog = false;
             _camera.Render();
         }
         finally
         {
+            RenderTexture.active = prevActive;
             QualitySettings.shadowDistance = prevShadowDist;
             RenderSettings.fog = prevFog;
             _camera.targetTexture = null;
@@ -153,42 +214,57 @@ internal sealed class Semi3DReliefRenderer
 
     private void ResolveLayerMask()
     {
-        if (_maskResolved && _renderLayerMask != 0)
+        bool groundMasksReady = (int)LayerMasks.MASK_GroundMask != 0;
+        if (_maskResolvedWithGround && _renderLayerMask != 0)
         {
             return;
         }
 
-        int include = 0;
-        int defLayer = LayerMask.NameToLayer("Default");
-        int blockLayer = LayerMask.NameToLayer("Block");
-        int obsLayer = LayerMask.NameToLayer("Obstruction");
-        int playersLayer = LayerMask.NameToLayer("Players");
-        int remoteLayer = LayerMask.NameToLayer("RemotePlayer");
-        int domesticLayer = LayerMask.NameToLayer("CollideWithBlock");
+        // Dikkat: LayerMasks.MASK_Default bitmask değil 0 indeksidir; Default katmanı (1 << 0) ile eklenir.
+        int include =
+            (int)LayerMasks.MASK_GroundMask |
+            (int)LayerMasks.MASK_GroundMask_NonRaft |
+            (int)LayerMasks.MASK_GroundMask_Raft |
+            (int)LayerMasks.MASK_Block |
+            (int)LayerMasks.MASK_Obstruction |
+            (int)LayerMasks.MASK_Players |
+            (int)LayerMasks.MASK_RemotePlayer |
+            (1 << 0);
 
-        if (defLayer >= 0) include |= 1 << defLayer;
-        if (blockLayer >= 0) include |= 1 << blockLayer;
-        if (obsLayer >= 0) include |= 1 << obsLayer;
-        if (playersLayer >= 0) include |= 1 << playersLayer;
-        if (remoteLayer >= 0) include |= 1 << remoteLayer;
-        if (domesticLayer >= 0) include |= 1 << domesticLayer;
+        string[] includeNames =
+        {
+            "Default",
+            "Block",
+            "Obstruction",
+            "Players",
+            "RemotePlayer",
+            "CollideWithBlock",
+        };
+        for (int i = 0; i < includeNames.Length; i++)
+        {
+            int layer = LayerMask.NameToLayer(includeNames[i]);
+            if (layer >= 0)
+            {
+                include |= 1 << layer;
+            }
+        }
 
-        include |= (int)LayerMasks.MASK_Block |
-                   (int)LayerMasks.MASK_Obstruction |
-                   (int)LayerMasks.MASK_Players |
-                   (int)LayerMasks.MASK_RemotePlayer;
+        int exclude =
+            (int)LayerMasks.MASK_Water |
+            (int)LayerMasks.MASK_TransparentFX |
+            (int)LayerMasks.MASK_Item |
+            (int)LayerMasks.MASK_DroppedItem |
+            (1 << 5); // UI katmanı dışla
 
-        int exclude = (int)LayerMasks.MASK_Water |
-                      (int)LayerMasks.MASK_TransparentFX |
-                      (int)LayerMasks.MASK_Item |
-                      (int)LayerMasks.MASK_DroppedItem |
-                      (1 << 5); // UI katmanı hariç
-
-        int waterLayer = LayerMask.NameToLayer("Water");
-        if (waterLayer >= 0) exclude |= 1 << waterLayer;
-
-        int handCamLayer = LayerMask.NameToLayer("HandCamera");
-        if (handCamLayer >= 0) exclude |= 1 << handCamLayer;
+        string[] excludeNames = { "Water", "UI", "HandCamera", "TransparentFX" };
+        for (int i = 0; i < excludeNames.Length; i++)
+        {
+            int layer = LayerMask.NameToLayer(excludeNames[i]);
+            if (layer >= 0)
+            {
+                exclude |= 1 << layer;
+            }
+        }
 
         _renderLayerMask = include & ~exclude;
         if (_renderLayerMask == 0)
@@ -196,12 +272,15 @@ internal sealed class Semi3DReliefRenderer
             _renderLayerMask = ~exclude;
         }
 
-        _maskResolved = true;
+        if (groundMasksReady)
+        {
+            _maskResolvedWithGround = true;
+        }
     }
 
-    private static RenderTexture CreateRt(string name, int size)
+    private static RenderTexture CreateRt(string name, int width, int height)
     {
-        var rt = new RenderTexture(size, size, 16, RenderTextureFormat.ARGB32)
+        var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32)
         {
             name = name,
             filterMode = FilterMode.Bilinear,
@@ -238,6 +317,6 @@ internal sealed class Semi3DReliefRenderer
             _modalRt = null;
         }
 
-        _maskResolved = false;
+        _maskResolvedWithGround = false;
     }
 }

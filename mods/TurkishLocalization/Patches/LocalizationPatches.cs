@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using HarmonyLib;
 using I2.Loc;
 using RaftSimplified.TurkishLocalization.Core;
@@ -252,6 +253,29 @@ internal static class LocalizationPatches
     }
 
     /// <summary>
+    /// I2.Loc klasik UnityEngine.UI.Text bilesenini sonradan yerellestirdiginde veya font
+    /// terimini uyguladiginda Türkçe glif/overflow destegini gunceller; slot/sayici bilesenleri
+    /// LegacyTextFontPolicy tarafindan korunmaya devam eder.
+    /// </summary>
+    [HarmonyPatch(
+        typeof(LocalizeTarget_UnityUI_Text),
+        nameof(LocalizeTarget_UnityUI_Text.DoLocalize),
+        new[] { typeof(Localize), typeof(string), typeof(string) })]
+    [HarmonyPostfix]
+    private static void UnityUiTextDoLocalizePostfix(LocalizeTarget_UnityUI_Text __instance)
+    {
+        if (__instance != null &&
+            __instance.mTarget != null &&
+            Plugin.Settings != null &&
+            Plugin.Settings.Enabled.Value &&
+            Plugin.Settings.EnableFontFallback.Value &&
+            I2IntegrationManager.IsTurkishCurrentlyActive())
+        {
+            FontFallbackManager.UpgradeLegacyTextIfNeeded(__instance.mTarget);
+        }
+    }
+
+    /// <summary>
     /// ItemManager esyalarini ilk kez yukledigi anda (ItemsLoaded: false -> true)
     /// tum Item_Base.settings_Inventory.DisplayName ve Description alanlarini tek seferde yerellestirir.
     /// </summary>
@@ -273,16 +297,45 @@ internal static class LocalizationPatches
     }
 
     /// <summary>
-    /// Ana menude Settings basladiginda aktif dil Türkçe ise tum Item_Base esyalarinin
-    /// DisplayName@Description alanlarinin Türkçe oldugunu garanti eder.
+    /// ItemManager.PreloadAllItems() arka plan coroutine'i tamamlandiginda (ItemsLoaded == true)
+    /// aktif dil Türkçe ise tum Item_Base esyalarinin Ad/Aciklama alanlarini yerellestirir.
+    /// </summary>
+    [HarmonyPatch(typeof(ItemManager), nameof(ItemManager.PreloadAllItems), new Type[0])]
+    [HarmonyPostfix]
+    private static void ItemManagerPreloadAllItemsPostfix(ref IEnumerator __result)
+    {
+        if (__result == null)
+        {
+            return;
+        }
+
+        __result = WrapPreloadAllItems(__result);
+    }
+
+    private static IEnumerator WrapPreloadAllItems(IEnumerator inner)
+    {
+        while (inner.MoveNext())
+        {
+            yield return inner.Current;
+        }
+
+        if (ItemManager.ItemsLoaded && I2IntegrationManager.IsTurkishCurrentlyActive())
+        {
+            I2IntegrationManager.LocalizeLoadedItemsIfReady();
+        }
+    }
+
+    /// <summary>
+    /// Ana menude Settings basladiginda esyalar zaten yuklenmisse ve aktif dil Türkçe ise
+    /// DisplayName/Description alanlarini gunceller; ItemManager.GetAllItems() cagirmayarak
+    /// arka plandaki PreloadAllItems() coroutine'i ile liste yarisini engeller.
     /// </summary>
     [HarmonyPatch(typeof(Settings), nameof(Settings.Start), new Type[0])]
     [HarmonyPostfix]
     private static void SettingsStartPostfix()
     {
-        if (I2IntegrationManager.IsTurkishCurrentlyActive())
+        if (ItemManager.ItemsLoaded && I2IntegrationManager.IsTurkishCurrentlyActive())
         {
-            ItemManager.GetAllItems();
             I2IntegrationManager.LocalizeLoadedItemsIfReady();
         }
     }

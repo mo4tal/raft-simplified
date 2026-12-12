@@ -11,6 +11,20 @@ public enum CompassTickKind : byte
     NorthCardinal = 4,
 }
 
+public readonly struct CompassCorridorLayout
+{
+    public CompassCorridorLayout(float safeTapeWidth, float safeScale, float availableCorridorWidth)
+    {
+        SafeTapeWidth = safeTapeWidth;
+        SafeScale = safeScale;
+        AvailableCorridorWidth = availableCorridorWidth;
+    }
+
+    public float SafeTapeWidth { get; }
+    public float SafeScale { get; }
+    public float AvailableCorridorWidth { get; }
+}
+
 /// <summary>
 /// Unity bağımlılığı içermeyen, yüksek hassasiyetli ve sıfır bellek tahsisli pusula matematiği.
 /// Raft'ın el pusulası (Handheld_Compass) ile birebir aynı koordinat düzlemini kullanır:
@@ -19,6 +33,82 @@ public enum CompassTickKind : byte
 public static class CompassMath
 {
     private const float RadToDeg = 180f / MathF.PI;
+
+    public const float DefaultLeftReservePx = 230f;
+    public const float DefaultRightReservePx = 438f;
+    public const float VignetteExtraWidthPx = 90f;
+    public const float MinSafeTapeWidthPx = 240f;
+    public const float MinReadableTapeWidthPx = 340f;
+
+    /// <summary>
+    /// Sol üst SeaChart minimap ve sağ üst BarrelLootBoost F8 rozeti / Toast alanı arasında kalan
+    /// merkezi güvenli yatay koridora göre pusula şeridi genişliğini hesaplar.
+    /// </summary>
+    public static float ResolveSafeCompassWidth(
+        float requestedWidth,
+        float scale,
+        float canvasWidth,
+        float leftReservedPx = DefaultLeftReservePx,
+        float rightReservedPx = DefaultRightReservePx,
+        float vignetteExtraPx = VignetteExtraWidthPx)
+    {
+        return ResolveSafeCompassLayout(
+            requestedWidth,
+            scale,
+            canvasWidth,
+            leftReservedPx,
+            rightReservedPx,
+            vignetteExtraPx).SafeTapeWidth;
+    }
+
+    /// <summary>
+    /// Tüm en-boy oranlarında (4:3, 16:10, 16:9, 21:9, 32:9) pusula şeridi ve vinyet bandının
+    /// yan HUD öğelerine çarpmaması için güvenli genişlik ve gerektiğinde yumuşak ölçek döndürür.
+    /// </summary>
+    public static CompassCorridorLayout ResolveSafeCompassLayout(
+        float requestedWidth,
+        float scale,
+        float canvasWidth,
+        float leftReservedPx = DefaultLeftReservePx,
+        float rightReservedPx = DefaultRightReservePx,
+        float vignetteExtraPx = VignetteExtraWidthPx)
+    {
+        float safeReq = IsFinitePositive(requestedWidth) ? Math.Clamp(requestedWidth, 300f, 1200f) : 740f;
+        float safeScale = IsFinitePositive(scale) ? Math.Clamp(scale, 0.70f, 1.60f) : 1.0f;
+        float safeCanvasW = IsFinitePositive(canvasWidth) ? Math.Max(640f, canvasWidth) : 1920f;
+        float safeVignette = !float.IsNaN(vignetteExtraPx) && !float.IsInfinity(vignetteExtraPx)
+            ? Math.Max(0f, vignetteExtraPx)
+            : VignetteExtraWidthPx;
+
+        float maxSideBudget = safeCanvasW * 0.42f;
+        float safeLeft = !float.IsNaN(leftReservedPx) && !float.IsInfinity(leftReservedPx)
+            ? Math.Clamp(leftReservedPx, 0f, maxSideBudget)
+            : Math.Min(DefaultLeftReservePx, maxSideBudget);
+        float safeRight = !float.IsNaN(rightReservedPx) && !float.IsInfinity(rightReservedPx)
+            ? Math.Clamp(rightReservedPx, 0f, maxSideBudget)
+            : Math.Min(DefaultRightReservePx, maxSideBudget);
+
+        // Pusula tam yatay merkezde (0.5) olduğu için her iki taraftaki en dar boşluk koridoru belirler
+        float halfCanvas = safeCanvasW * 0.5f;
+        float safeHalfCorridor = Math.Max(140f, halfCanvas - Math.Max(safeLeft, safeRight));
+        float fullCorridorWidth = safeHalfCorridor * 2f;
+
+        float effectiveScale = safeScale;
+        float maxTapeAtScale = (fullCorridorWidth / effectiveScale) - safeVignette;
+
+        if (maxTapeAtScale < MinReadableTapeWidthPx && effectiveScale > 0.70f)
+        {
+            float neededScale = fullCorridorWidth / (MinReadableTapeWidthPx + safeVignette);
+            effectiveScale = Math.Clamp(neededScale, 0.70f, safeScale);
+            maxTapeAtScale = (fullCorridorWidth / effectiveScale) - safeVignette;
+        }
+
+        float safeBudget = Math.Max(MinSafeTapeWidthPx, maxTapeAtScale);
+        float safeWidth = MathF.Min(safeReq, safeBudget);
+        return new CompassCorridorLayout(safeWidth, effectiveScale, fullCorridorWidth);
+    }
+
+    private static bool IsFinitePositive(float v) => !float.IsNaN(v) && !float.IsInfinity(v) && v > 0f;
 
     /// <summary>
     /// Herhangi bir açıyı (-10800..+10800, negatif sıfır, 360, NaN/Inf dahil) güvenli biçimde [0, 360) aralığına sarar.

@@ -1,10 +1,10 @@
-# BarrelLootBoost (`v3.1.0`)
+# BarrelLootBoost (`v3.1.1`)
 
 **GUID:** `com.mo4tal.raft.barrel-loot-boost`  
-**Sürüm:** `3.1.0`  
+**Sürüm:** `3.1.1`  
 **Hedef:** Raft (`netstandard2.1`, BepInEx 5 + HarmonyX + TextMeshPro SDF)
 
-## Öne Çıkan Özellikler (`v3.1.0`)
+## Öne Çıkan Özellikler (`v3.1.1`)
 
 Denizdeki tüm yüzen variller (`Pickup_Floating_Barrel`), yüzen kasalar (`Pickup_Floating_Box`) ve ada/kule/sal kasaları (`LandmarkCrate*`) toplandığında **elle toplama**, **basılı tutma (`PickupChanneling`)**, **kanca (`Hook`)** ve **toplama ağı (`ItemCollector`)** yollarının tamamında **%100 Saf ADD (Üstüne Ekleme)** mantığıyla çalışır.
 
@@ -22,7 +22,7 @@ Denizdeki tüm yüzen variller (`Pickup_Floating_Barrel`), yüzen kasalar (`Pick
 
 Ayrıca büyük **Konvoy İkramiye Kademeleri** (`%5.0` Bereketli Akıntı `+5x`, `%3.0` Konvoy Zulası `+7x`, `%1.0` Efsanevi Tufan Kasası `+10x`) hem `MinBarrelsBetweenTriggers = 3` ardışık patlama korumasına hem de `SoftPityThreshold = 16` şanssızlık korumasına sahiptir.
 
-### 3. `v3.1.0` Sağ Üst Zengin Bildirim Kartları (Toast UI) & Yenilenen Vanilya Arayüz (`0 B/kare` Tahsisat)
+### 3. `v3.1.1` Sağ Üst Zengin Bildirim Kartları (Toast UI), Uyarlamalı Ekran Düzeni & `0 B/kare` Tahsisat
 - **Sohbet Kirliliği Olmadan Sağ Üst Geçici Bildirimler (`ToastNotificationQueue` + `BarrelStatusUiController`):**
   - Konvoy Kaydı (`Lore`), Ustalık Seviyesi (`1..15`), Sal Evresi (`Evre 1..4`), Efsanevi İkramiye (`10x`) ve Sal Savunma uyarıları artık sol alt sohbet kutusuna (`CreateLocalChatMessage`) kesilerek düşmek yerine **sağ üst köşede** 9-dilimli sıcak ahşap/parşömen bildirim kartları olarak görünür (`MirrorAutomaticEventsToChat = false` varsayılan).
   - Her kartta kategori vurgu şeridi, yüksek kontrastlı prosedürel ikon, tek satır üst etiket, `%100` net `WordWrap` açıklama ve yumuşak süre çubuğu bulunur; aynı olaylar `CoalesceKey` ile yerinde güncellenir, envanter/harita açıkken süreler otomatik duraklatılır.
@@ -32,7 +32,8 @@ Ayrıca büyük **Konvoy İkramiye Kademeleri** (`%5.0` Bereketli Akıntı `+5x`
   - Tüm çözünürlüklerde (`800p` Steam Deck, `1080p`, `1440p`, `4K`) dinamik SDF `TMP_FontAsset` üzerinden tam Türkçe Unicode (`ç, ğ, ı, İ, ö, ş, ü`) ve doğal cümle düzeniyle çizilir.
 - **9-Dilimli (Nine-Slice) Ahşap/Parşömen Tasarım ve Çakışmasız Yerleşim:**
   - Sağ üstteki `F8` HUD rozeti yarı saydam sıcak ahşap kapsül formundadır; üst ortadaki pusula veya oyun görüşüyle çakışmaz.
-  - Envanter (`Tab`) açıldığında görünen **Sal İlerlemesi ve Ufuk Konvoyu** kartı (`416×306`), oyuncu envanter ızgarası ve `RaftQoL` Sırala (`Sort`) butonuyla asla üst üste binmez; kelime sarma ve otomatik ölçekleme sayesinde hiçbir satır kesilmez.
+  - Envanter (`Tab`) açıldığında görünen **Sal İlerlemesi ve Ufuk Konvoyu** kartı (`BarrelUiLayoutMath`) oyuncu envanteri, sırt çantası genişletmesi, Research/Crafting panelleri ve `RaftQoL` Sırala butonu (`GetWorldCorners`) ile canlı ölçülerek güvenli alana yerleşir; `4:3`, `16:10` Steam Deck (`1280×800`) ve geniş (`21:9` / `32:9`) ekranlarda sıkıştırılıp ölçeklenerek üst üste binmez.
+  - Sağ üst `CompactHudBadge` ve `TopRightToastStack` önbellekli yapılandırma (`CachedUiOptions`) ve `OnDestroy` GPU kaynak temizliğiyle `0 B/frame` tahsisatla çalışır.
   - **Konvoy Seyir Defteri** alt kartında görünür `‹` / `›` gezinme düğmeleri ve `X / 15` sayfa göstergesi yer alır.
 - **Sıfır Kare-Başı Tahsisat (`0 B/frame`):** Durum değerleri değişmedikçe `Update` döngüsünde tek bir string bile üretilmez; `WorldGuid` ve `Inventory_ResearchTable` sorguları önbelleklidir.
 

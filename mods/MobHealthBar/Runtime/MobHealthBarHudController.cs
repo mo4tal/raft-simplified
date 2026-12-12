@@ -41,6 +41,7 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
     private readonly ScreenBarPlacement[] _placementBuffer = new ScreenBarPlacement[MobHealthBarConfig.AbsoluteMaxPoolSize];
 
     private Canvas? _canvas;
+    private RectTransform? _canvasRect;
     private GameObject? _barsContainerGo;
     private bool _allHiddenState = true;
     private bool _userToggledHidden;
@@ -90,6 +91,21 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
         _instance.HideAllWidgetsImmediate();
     }
 
+    public static void DestroyIfQuitting()
+    {
+        Plugin.Registry.Clear();
+        if (_instance != null)
+        {
+            _instance._slotPool.ResetAll();
+            if (_instance.gameObject != null)
+            {
+                Destroy(_instance.gameObject);
+            }
+
+            _instance = null;
+        }
+    }
+
     private void Awake()
     {
         gameObject.hideFlags |= HideFlags.HideAndDontSave;
@@ -131,6 +147,7 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
         // Envanter, duraklatma ve diğer oyun menülerinin altında kalması için düşük sortingOrder
         _canvas.sortingOrder = -10;
         _canvas.pixelPerfect = false;
+        _canvasRect = _canvas.GetComponent<RectTransform>();
 
         var scaler = gameObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -233,14 +250,19 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
         float invCanvasScale = 1f / canvasScaleFactor;
         float screenW = Screen.width;
         float screenH = Screen.height;
-        float canvasW = screenW * invCanvasScale;
-        float canvasH = screenH * invCanvasScale;
+        float canvasW = (_canvasRect != null && _canvasRect.rect.width > 10f)
+            ? _canvasRect.rect.width
+            : (screenW * invCanvasScale);
+        float canvasH = (_canvasRect != null && _canvasRect.rect.height > 10f)
+            ? _canvasRect.rect.height
+            : (screenH * invCanvasScale);
 
         MobVisibilityOptions visOpts = settings.VisibilityOptions;
         int maxVisible = hud.MaxVisibleBars;
         bool checkLos = hud.CheckLineOfSight;
         float barOpacity = hud.BarOpacity;
         bool showCustomPetNames = hud.ShowCustomPetNames;
+        HitDeltaDisplayMode deltaMode = hud.HitDeltaMode;
         int occlusionMask = checkLos ? ResolveOcclusionLayerMask() : 0;
 
         int selectedCount = 0;
@@ -348,9 +370,12 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
             }
 
             Vector3 screenPt = cam.WorldToScreenPoint(anchorWorld);
+            float cullPadX = 140f * canvasScaleFactor;
+            float cullPadBottom = 80f * canvasScaleFactor;
+            float cullPadTop = 100f * canvasScaleFactor;
             if (screenPt.z <= 0.05f ||
-                screenPt.x < -140f || screenPt.x > screenW + 140f ||
-                screenPt.y < -80f || screenPt.y > screenH + 100f)
+                screenPt.x < -cullPadX || screenPt.x > screenW + cullPadX ||
+                screenPt.y < -cullPadBottom || screenPt.y > screenH + cullPadTop)
             {
                 continue;
             }
@@ -400,11 +425,17 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
                 IsInvulnerable = entity.IsInvurnerable,
             };
 
+            float rightDeltaPad = deltaMode != HitDeltaDisplayMode.Off ? 34f * eval.DistanceScale : 0f;
+            float minBarCenterX = (scaledWidth * 0.5f) + 10f;
+            float maxBarCenterX = MathF.Max(minBarCenterX + 8f, canvasW - (scaledWidth * 0.5f) - rightDeltaPad - 10f);
+            float minBarCenterY = (scaledHeight * 0.5f) + 12f;
+            float maxBarCenterY = MathF.Max(minBarCenterY + 24f, canvasH - (scaledHeight * 0.5f) - 18f);
+
             var placement = new ScreenBarPlacement
             {
                 EntityId = entry.EntityInstanceId,
-                X = screenPt.x * invCanvasScale,
-                Y = screenPt.y * invCanvasScale,
+                X = Mathf.Clamp(screenPt.x * invCanvasScale, minBarCenterX, maxBarCenterX),
+                Y = Mathf.Clamp(screenPt.y * invCanvasScale, minBarCenterY, maxBarCenterY),
                 Width = scaledWidth,
                 Height = scaledHeight,
                 Depth = screenPt.z,
@@ -446,14 +477,13 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
         ScreenOverlapSolver.Resolve(
             _placementBuffer.AsSpan(0, selectedCount),
             selectedCount,
-            minScreenY: 22f,
-            maxScreenY: Mathf.Max(64f, canvasH - 28f));
+            minScreenY: 26f,
+            maxScreenY: Mathf.Max(72f, canvasH - 36f));
 
         MobLanguageMode effectiveLanguage = ResolveEffectiveLanguage(hud.LanguageMode, now);
         HpTextFormat hpFormat = hud.HpFormat;
         bool showHpText = hpFormat != HpTextFormat.Hidden;
         bool showName = hud.ShowCreatureName;
-        HitDeltaDisplayMode deltaMode = hud.HitDeltaMode;
         float chipHold = hud.ChipHoldSeconds;
         float chipGlide = hud.ChipGlideSpeed;
 
@@ -524,9 +554,8 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
                 deltaTextChanged || isNewlyBound,
                 cachedDelta);
 
-            float clampedX = Mathf.Clamp(placement.X, 40f, Mathf.Max(60f, canvasW - 40f));
             widget.SetPlacementAndOpacity(
-                ScreenOverlapSolver.SnapHalfPixel(clampedX),
+                placement.X,
                 placement.Y,
                 cand.Scale,
                 cand.Alpha);

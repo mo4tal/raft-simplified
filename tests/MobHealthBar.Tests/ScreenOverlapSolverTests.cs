@@ -44,4 +44,18 @@ public sealed class ScreenOverlapSolverTests
         Assert.Equal(500f, bars[0].Y, 3);
         Assert.Equal(500f, bars[1].Y, 3);
     }
+
+    [Fact]
+    public void EdgeClampedBarsAtRightBorder_StillSeparateCleanlyWithinCanvasBounds()
+    {
+        Span<ScreenBarPlacement> bars = stackalloc ScreenBarPlacement[2];
+        bars[0] = new ScreenBarPlacement { EntityId = 10, X = 1810f, Y = 400f, Width = 188f, Height = 30f, Depth = 12f, PriorityScore = 800f };
+        bars[1] = new ScreenBarPlacement { EntityId = 20, X = 1810f, Y = 402f, Width = 128f, Height = 30f, Depth = 15f, PriorityScore = 700f };
+
+        ScreenOverlapSolver.Resolve(bars, count: 2, minScreenY: 26f, maxScreenY: 1044f);
+
+        Assert.Equal(400f, bars[0].Y, 3);
+        Assert.True(bars[1].Y - bars[0].Y >= 35f - 0.5f);
+        Assert.InRange(bars[1].Y, 26f, 1044f);
+    }
 }

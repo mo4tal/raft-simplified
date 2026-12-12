@@ -76,7 +76,7 @@ internal static class StackSizeApplier
             return;
         }
 
-        bool enabled = Plugin.Settings.Enabled.Value;
+        bool enabled = Plugin.Settings.CachedEnabled;
         StackBoostSettings settings = Plugin.Settings.BuildSettings();
 
         int scanned = 0;
@@ -164,7 +164,7 @@ internal static class StackSizeApplier
             }
         }
 
-        if (Plugin.Settings.LogModifiedSummary.Value || forceLog)
+        if (Plugin.Settings.CachedLogModifiedSummary || forceLog)
         {
             string sampleText;
             lock (Sync)
@@ -244,6 +244,17 @@ internal static class StackSizeApplier
         if (anyRestored && !Raft_Network.InMenuScene)
         {
             SyncExistingSceneSlots();
+        }
+    }
+
+    public static void ClearCacheOnQuit()
+    {
+        lock (Sync)
+        {
+            OriginalStackSizes.Clear();
+            _isApplied = false;
+            _lastSummary = default;
+            _lastSampleText = string.Empty;
         }
     }
 

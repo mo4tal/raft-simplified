@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RaftSimplified.BarrelLootBoost.Configuration;
 using RaftSimplified.BarrelLootBoost.Core;
 using TMPro;
 using UnityEngine;
@@ -40,23 +41,27 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
     private static BarrelStatusUiController? _instance;
 
     private Canvas? _canvas;
+    private RectTransform? _canvasRect;
     private GraphicRaycaster? _raycaster;
     private TMP_FontAsset? _sdfFont;
     private Material? _sdfUnderlayMaterial;
 
     // 1) Sag ust kompakt F8 HUD rozeti
     private GameObject? _hudBadgeRoot;
+    private RectTransform? _hudBadgeRect;
     private TextMeshProUGUI? _hudGlobalLine;
     private TextMeshProUGUI? _hudPersonalLine;
 
     // 2) Sag ust gecici bildirim karti yigini (3 onceden ayrilmis slot - 0 B/frame)
     private GameObject? _toastStackRoot;
+    private RectTransform? _toastStackRect;
     private readonly ToastNotificationQueue _toastQueue = new(ToastNotificationQueue.DefaultMaxVisible);
     private readonly ToastSlotWidgets[] _toastSlots = new ToastSlotWidgets[ToastNotificationQueue.DefaultMaxVisible];
     private bool _toastStackVisible;
 
     // 3) Envanter (Tab) Ilerleme Rehberi & Konvoy Seyir Defteri karti
     private GameObject? _guideCardRoot;
+    private RectTransform? _guideCardRect;
     private TextMeshProUGUI? _guideHeaderText;
     private TextMeshProUGUI? _guideHotkeyHintText;
     private TextMeshProUGUI? _guideGlobalText;
@@ -71,6 +76,19 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
     private TextMeshProUGUI? _prevLoreBtnLabel;
     private Button? _nextLoreBtn;
     private TextMeshProUGUI? _nextLoreBtnLabel;
+
+    // Cozunurluk / menu duyarli yerlesim onbellegi (0 B/frame)
+    private readonly List<Graphic> _menuGraphicScratch = new(64);
+    private readonly Vector3[] _cornerScratch = new Vector3[4];
+    private int _lastLayoutScreenW = -1;
+    private int _lastLayoutScreenH = -1;
+    private float _lastLayoutCanvasScale = -1f;
+    private float _lastLayoutCanvasW = -1f;
+    private float _lastLayoutCanvasH = -1f;
+    private bool _lastLayoutShowHud;
+    private bool _lastLayoutShowGuide;
+    private bool _pendingGuideLayoutRecheck;
+    private float _cachedToastPitch = BarrelUiLayoutMath.PreferredToastPitch;
 
     private bool _hudUserHidden;
     private int _selectedLoreChapterId;
@@ -106,6 +124,19 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         hostGo.hideFlags |= HideFlags.HideAndDontSave;
         DontDestroyOnLoad(hostGo);
         _instance = hostGo.AddComponent<BarrelStatusUiController>();
+    }
+
+    public static void DestroyIfQuitting()
+    {
+        if (_instance != null)
+        {
+            if (_instance.gameObject != null)
+            {
+                Destroy(_instance.gameObject);
+            }
+
+            _instance = null;
+        }
     }
 
     public static void NotifyGlobalSync(GlobalSyncPayload payload)
@@ -229,7 +260,11 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         _instance._forceDirty = true;
         _instance._nextStateCheckTime = 0f;
         _instance._toastQueue.Clear();
-        _instance.UpdateToastStackVisuals(showHudBadge: false, showToasts: false, pauseDecay: true, dt: 0f);
+        _instance._lastLayoutScreenW = -1;
+        _instance._lastLayoutShowHud = false;
+        _instance._lastLayoutShowGuide = false;
+        _instance._pendingGuideLayoutRecheck = false;
+        _instance.UpdateToastStackVisuals(showToasts: false, pauseDecay: true, dt: 0f);
     }
 
     private void Awake()
@@ -258,10 +293,18 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
     {
         try
         {
-            if (Plugin.Settings == null || !Plugin.Settings.Enabled.Value)
+            if (Plugin.Settings == null)
             {
                 SetAllVisible(hudVisible: false, guideVisible: false);
-                UpdateToastStackVisuals(showHudBadge: false, showToasts: false, pauseDecay: true, dt: 0f);
+                UpdateToastStackVisuals(showToasts: false, pauseDecay: true, dt: 0f);
+                return;
+            }
+
+            CachedBarrelUiOptions uiOpts = Plugin.Settings.CachedUiOptions;
+            if (!uiOpts.Enabled)
+            {
+                SetAllVisible(hudVisible: false, guideVisible: false);
+                UpdateToastStackVisuals(showToasts: false, pauseDecay: true, dt: 0f);
                 return;
             }
 
@@ -272,11 +315,11 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
             if (!inPlayableWorld)
             {
                 SetAllVisible(hudVisible: false, guideVisible: false);
-                UpdateToastStackVisuals(showHudBadge: false, showToasts: false, pauseDecay: true, dt: 0f);
+                UpdateToastStackVisuals(showToasts: false, pauseDecay: true, dt: 0f);
                 return;
             }
 
-            KeyCode toggleKey = Plugin.Settings.ToggleHudKey.Value;
+            KeyCode toggleKey = uiOpts.ToggleHudKey;
             if (toggleKey != KeyCode.None &&
                 !ChatTextFieldController.IsChatWindowSelected &&
                 !KeybindInterface.AssigningKey &&
@@ -303,22 +346,23 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
 
             bool showGuide = !pauseOrOtherBlockingMenu &&
                              inventoryAloneOpen &&
-                             Plugin.Settings.ShowInventoryGuidePanel.Value;
+                             uiOpts.ShowInventoryGuidePanel;
 
             bool showHud = vanillaHudVisible &&
                            !pauseOrOtherBlockingMenu &&
                            !showGuide &&
                            !_hudUserHidden &&
-                           Plugin.Settings.ShowCompactHudStatus.Value;
+                           uiOpts.ShowCompactHudStatus;
 
             bool showToasts = vanillaHudVisible &&
                               !pauseOrOtherBlockingMenu &&
                               !showGuide &&
                               CanvasHelper.ActiveMenu == MenuType.None &&
-                              Plugin.Settings.ShowTopRightToastNotifications.Value;
+                              uiOpts.ShowTopRightToasts;
+
+            RefreshResponsiveLayoutIfNeeded(showHud, showGuide, playerInv);
 
             UpdateToastStackVisuals(
-                showHudBadge: showHud,
                 showToasts: showToasts,
                 pauseDecay: !showToasts,
                 dt: Time.unscaledDeltaTime);
@@ -583,6 +627,7 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         _canvas.pixelPerfect = false;
         _canvas.sortingOrder = 14;
+        _canvasRect = _canvas.GetComponent<RectTransform>();
 
         var scaler = gameObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -609,6 +654,7 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         stackRt.anchoredPosition = new Vector2(-18f, -72f);
         stackRt.sizeDelta = new Vector2(404f, 300f);
         _toastStackRoot = stackGo;
+        _toastStackRect = stackRt;
 
         Sprite cardSprite = BarrelUiStyle.GetToastCardSprite();
         Sprite insetSprite = BarrelUiStyle.GetInsetBoxSprite();
@@ -759,7 +805,195 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         _toastStackVisible = false;
     }
 
-    private void UpdateToastStackVisuals(bool showHudBadge, bool showToasts, bool pauseDecay, float dt)
+    private void RefreshResponsiveLayoutIfNeeded(bool showHud, bool showGuide, PlayerInventory? playerInv)
+    {
+        if (_canvas == null || _canvasRect == null)
+        {
+            return;
+        }
+
+        Rect canvasLocalRect = _canvasRect.rect;
+        float canvasW = canvasLocalRect.width > 10f ? canvasLocalRect.width : (Screen.width / Mathf.Max(0.01f, _canvas.scaleFactor));
+        float canvasH = canvasLocalRect.height > 10f ? canvasLocalRect.height : (Screen.height / Mathf.Max(0.01f, _canvas.scaleFactor));
+        float scaleFactor = Mathf.Max(0.01f, _canvas.scaleFactor);
+
+        bool openedGuideThisFrame = showGuide && !_lastLayoutShowGuide;
+        bool screenOrHudChanged =
+            Screen.width != _lastLayoutScreenW ||
+            Screen.height != _lastLayoutScreenH ||
+            Mathf.Abs(scaleFactor - _lastLayoutCanvasScale) > 0.002f ||
+            Mathf.Abs(canvasW - _lastLayoutCanvasW) > 0.5f ||
+            Mathf.Abs(canvasH - _lastLayoutCanvasH) > 0.5f ||
+            showHud != _lastLayoutShowHud ||
+            showGuide != _lastLayoutShowGuide;
+
+        if (!screenOrHudChanged && !(_pendingGuideLayoutRecheck && showGuide))
+        {
+            return;
+        }
+
+        _pendingGuideLayoutRecheck = openedGuideThisFrame;
+
+        bool hasMenuRightEdge = false;
+        float occupiedMenuMaxXFromLeft = 0f;
+        if (showGuide)
+        {
+            hasMenuRightEdge = TryMeasureOccupiedMenusMaxXFromLeft(
+                playerInv,
+                ComponentManager<CraftingMenu>.Value,
+                canvasLocalRect,
+                canvasW,
+                canvasH,
+                out occupiedMenuMaxXFromLeft);
+        }
+
+        BarrelResponsiveLayoutResult layout = BarrelUiLayoutMath.ComputeLayout(
+            canvasWidth: canvasW,
+            canvasHeight: canvasH,
+            hudBadgeVisible: showHud,
+            hasOccupiedMenuRightEdge: hasMenuRightEdge,
+            occupiedMenuMaxXFromLeft: occupiedMenuMaxXFromLeft);
+
+        _cachedToastPitch = layout.ToastSlotPitch;
+
+        if (_hudBadgeRect != null)
+        {
+            _hudBadgeRect.anchoredPosition = new Vector2(layout.HudBadge.X, layout.HudBadge.Y);
+            _hudBadgeRect.sizeDelta = new Vector2(layout.HudBadge.Width, layout.HudBadge.Height);
+            _hudBadgeRect.localScale = new Vector3(layout.HudBadge.Scale, layout.HudBadge.Scale, 1f);
+        }
+
+        if (_toastStackRect != null)
+        {
+            _toastStackRect.anchoredPosition = new Vector2(layout.ToastStack.X, layout.ToastStack.Y);
+            _toastStackRect.sizeDelta = new Vector2(layout.ToastStack.Width, layout.ToastStack.Height);
+            _toastStackRect.localScale = new Vector3(layout.ToastStack.Scale, layout.ToastStack.Scale, 1f);
+        }
+
+        if (_guideCardRect != null)
+        {
+            _guideCardRect.anchoredPosition = new Vector2(layout.GuideCard.X, layout.GuideCard.Y);
+            _guideCardRect.sizeDelta = new Vector2(layout.GuideCard.Width, layout.GuideCard.Height);
+            _guideCardRect.localScale = new Vector3(layout.GuideCard.Scale, layout.GuideCard.Scale, 1f);
+        }
+
+        _lastLayoutScreenW = Screen.width;
+        _lastLayoutScreenH = Screen.height;
+        _lastLayoutCanvasScale = scaleFactor;
+        _lastLayoutCanvasW = canvasW;
+        _lastLayoutCanvasH = canvasH;
+        _lastLayoutShowHud = showHud;
+        _lastLayoutShowGuide = showGuide;
+    }
+
+    private bool TryMeasureOccupiedMenusMaxXFromLeft(
+        PlayerInventory? playerInv,
+        CraftingMenu? craftingMenu,
+        Rect canvasLocalRect,
+        float canvasW,
+        float canvasH,
+        out float maxXFromLeft)
+    {
+        maxXFromLeft = 0f;
+        bool foundAny = false;
+
+        if (_canvasRect == null)
+        {
+            return false;
+        }
+
+        if (playerInv != null && playerInv.gameObject.activeInHierarchy)
+        {
+            foundAny |= AccumulateOccupiedMenuMaxX(playerInv.gameObject, canvasLocalRect, canvasW, canvasH, ref maxXFromLeft);
+        }
+
+        if (craftingMenu != null && craftingMenu.gameObject.activeInHierarchy)
+        {
+            foundAny |= AccumulateOccupiedMenuMaxX(craftingMenu.gameObject, canvasLocalRect, canvasW, canvasH, ref maxXFromLeft);
+        }
+
+        return foundAny && maxXFromLeft > 40f;
+    }
+
+    private bool AccumulateOccupiedMenuMaxX(
+        GameObject menuRoot,
+        Rect canvasLocalRect,
+        float canvasW,
+        float canvasH,
+        ref float maxXFromLeft)
+    {
+        if (_canvasRect == null)
+        {
+            return false;
+        }
+
+        bool found = false;
+        _menuGraphicScratch.Clear();
+        menuRoot.GetComponentsInChildren(includeInactive: false, _menuGraphicScratch);
+
+        for (int i = 0; i < _menuGraphicScratch.Count; i++)
+        {
+            Graphic g = _menuGraphicScratch[i];
+            if (g == null || !g.enabled || g.color.a <= 0.05f)
+            {
+                continue;
+            }
+
+            RectTransform rt = g.rectTransform;
+            if (rt == null)
+            {
+                continue;
+            }
+
+            rt.GetWorldCorners(_cornerScratch);
+            float minX = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity;
+            float minY = float.PositiveInfinity;
+            float maxY = float.NegativeInfinity;
+
+            for (int c = 0; c < 4; c++)
+            {
+                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                        _canvasRect,
+                        _cornerScratch[c],
+                        cam: null,
+                        out Vector2 localPt))
+                {
+                    continue;
+                }
+
+                if (localPt.x < minX) minX = localPt.x;
+                if (localPt.x > maxX) maxX = localPt.x;
+                if (localPt.y < minY) minY = localPt.y;
+                if (localPt.y > maxY) maxY = localPt.y;
+            }
+
+            float w = maxX - minX;
+            float h = maxY - minY;
+            if (w <= 2f || h <= 2f)
+            {
+                continue;
+            }
+
+            // Tam ekran karartma veya tum ekran raycast katmanlarini haric tut
+            if (w >= canvasW * 0.80f || h >= canvasH * 0.88f)
+            {
+                continue;
+            }
+
+            float rightFromLeft = maxX - canvasLocalRect.xMin;
+            if (rightFromLeft > maxXFromLeft && rightFromLeft < canvasW * 0.96f)
+            {
+                maxXFromLeft = rightFromLeft;
+                found = true;
+            }
+        }
+
+        _menuGraphicScratch.Clear();
+        return found;
+    }
+
+    private void UpdateToastStackVisuals(bool showToasts, bool pauseDecay, float dt)
     {
         if (_toastStackRoot == null)
         {
@@ -781,15 +1015,6 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         }
 
         EnsureFontReady();
-        if (_toastStackRoot != null)
-        {
-            var stackRt = (RectTransform)_toastStackRoot.transform;
-            float topY = showHudBadge ? -72f : -16f;
-            if (Mathf.Abs(stackRt.anchoredPosition.y - topY) > 0.1f)
-            {
-                stackRt.anchoredPosition = new Vector2(-18f, topY);
-            }
-        }
 
         IReadOnlyList<ToastNotificationItem> active = _toastQueue.ActiveItems;
         for (int i = 0; i < _toastSlots.Length; i++)
@@ -838,7 +1063,7 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
             float slideX = (1f - easeOut) * 34f;
             float fadeOut = item.RemainingSeconds < 0.35f ? Mathf.Clamp01(item.RemainingSeconds / 0.35f) : 1f;
             float targetAlpha = easeOut * fadeOut;
-            float targetY = -i * 92f;
+            float targetY = -i * _cachedToastPitch;
 
             if (float.IsNaN(slot.LastPosX) || Mathf.Abs(slideX - slot.LastPosX) > 0.05f || Mathf.Abs(targetY - slot.LastPosY) > 0.05f)
             {
@@ -874,6 +1099,7 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
             anchoredPos: new Vector2(-18f, -16f),
             size: new Vector2(384f, 48f),
             tint: new Color(1f, 1f, 1f, 0.90f));
+        _hudBadgeRect = _hudBadgeRoot.GetComponent<RectTransform>();
 
         _hudGlobalLine = CreateTmpLabel(
             "HudGlobalLine",
@@ -911,6 +1137,7 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
             anchoredPos: new Vector2(-20f, -22f),
             size: new Vector2(416f, 306f),
             tint: Color.white);
+        _guideCardRect = _guideCardRoot.GetComponent<RectTransform>();
 
         // Ust Baslik + F8 Ipucu Rozeti
         _guideHeaderText = CreateTmpLabel(

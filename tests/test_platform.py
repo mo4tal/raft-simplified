@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import hashlib
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tarfile
@@ -25,16 +27,16 @@ import config  # noqa: E402
 
 HAS_RAFT_INSTALL = config.RAFT_ASSEMBLY_CSHARP.is_file()
 
-# v3.1.1 paketindeki 8 mod: ad -> (GUID, sürüm)
+# v3.2.0 koleksiyonundaki 8 mod: ad -> (GUID, sürüm)
 EXPECTED_MODS: dict[str, tuple[str, str]] = {
-    "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.0"),
-    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.0.2"),
-    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.1.0"),
-    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.0"),
-    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.2.0"),
-    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.0.1"),
-    "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.2"),
-    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.0.3"),
+    "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.1"),
+    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.0.3"),
+    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.1.1"),
+    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.1"),
+    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.3.0"),
+    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.1.0"),
+    "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.3"),
+    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.0.4"),
 }
 
 # Varsayılan kısayollar: mod -> KeyCode listesi (KeyCode.None olanlar hariç)
@@ -59,6 +61,7 @@ def load_script_module(script_name: str, module_name: str):
     spec = importlib.util.spec_from_file_location(module_name, SCRIPTS_DIR / script_name)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = mod
     spec.loader.exec_module(mod)
     return mod
 
@@ -796,6 +799,797 @@ class TestCrossPlatformInstallersMatrix(unittest.TestCase):
                         self.assertEqual(actual_digest, expected_digest, f"SHA-256 uyuşmazlığı: {rel_name}")
 
 
+_CS_TYPE_ALIASES: dict[str, str] = {
+    "Boolean": "bool",
+    "System.Boolean": "bool",
+    "bool": "bool",
+    "Byte": "byte",
+    "System.Byte": "byte",
+    "byte": "byte",
+    "SByte": "sbyte",
+    "System.SByte": "sbyte",
+    "sbyte": "sbyte",
+    "Int16": "short",
+    "System.Int16": "short",
+    "short": "short",
+    "UInt16": "ushort",
+    "System.UInt16": "ushort",
+    "ushort": "ushort",
+    "Int32": "int",
+    "System.Int32": "int",
+    "int": "int",
+    "UInt32": "uint",
+    "System.UInt32": "uint",
+    "uint": "uint",
+    "Int64": "long",
+    "System.Int64": "long",
+    "long": "long",
+    "UInt64": "ulong",
+    "System.UInt64": "ulong",
+    "ulong": "ulong",
+    "Single": "float",
+    "System.Single": "float",
+    "float": "float",
+    "Double": "double",
+    "System.Double": "double",
+    "double": "double",
+    "Char": "char",
+    "System.Char": "char",
+    "char": "char",
+    "String": "string",
+    "System.String": "string",
+    "string": "string",
+    "Object": "object",
+    "System.Object": "object",
+    "object": "object",
+}
+
+_ECMA_PRIMITIVES: dict[int, str] = {
+    0x01: "void",
+    0x02: "bool",
+    0x03: "char",
+    0x04: "sbyte",
+    0x05: "byte",
+    0x06: "short",
+    0x07: "ushort",
+    0x08: "int",
+    0x09: "uint",
+    0x0A: "long",
+    0x0B: "ulong",
+    0x0C: "float",
+    0x0D: "double",
+    0x0E: "string",
+    0x18: "IntPtr",
+    0x19: "UIntPtr",
+    0x1C: "object",
+}
+
+
+def _normalize_cs_type_name(type_expr: str) -> str:
+    cleaned = type_expr.strip().rstrip("&")
+    if cleaned.endswith("[]"):
+        return _normalize_cs_type_name(cleaned[:-2]) + "[]"
+    if "<" in cleaned:
+        base = cleaned[: cleaned.find("<")].split("`")[0]
+        base_short = base.split(".")[-1].split("+")[-1]
+        return _CS_TYPE_ALIASES.get(base_short, base_short) + "<>"
+    short = cleaned.split(".")[-1].split("+")[-1]
+    return _CS_TYPE_ALIASES.get(cleaned, _CS_TYPE_ALIASES.get(short, short))
+
+
+@dataclass(frozen=True)
+class _BinaryTypeRecord:
+    dll_name: str
+    full_name: str
+    short_name: str
+    extends: str | None
+    fields: frozenset[str]
+    methods: tuple[tuple[str, tuple[str, ...]], ...]
+    properties: frozenset[str]
+
+
+class _ManagedBinaryIndex:
+    """Raft_Data/Managed/*.dll içindeki tüm TypeDef, kalıtım (TypeSpec dahil), Field, Property ve MethodDef imzalarını indeksler."""
+
+    def __init__(self, managed_dir: Path) -> None:
+        self.by_full: dict[str, list[_BinaryTypeRecord]] = {}
+        self.by_short_top: dict[str, list[_BinaryTypeRecord]] = {}
+        self.by_short_any: dict[str, list[_BinaryTypeRecord]] = {}
+        for dll in sorted(managed_dir.glob("*.dll")):
+            self._load_dll(dll)
+
+    def _load_dll(self, path: Path) -> None:
+        d = path.read_bytes()
+        if len(d) < 0x40 or d[:2] != b"MZ":
+            return
+        pe_off = struct.unpack_from("<I", d, 0x3C)[0]
+        if pe_off + 24 > len(d) or d[pe_off : pe_off + 4] != b"PE\x00\x00":
+            return
+        num_sec = struct.unpack_from("<H", d, pe_off + 6)[0]
+        opt_sz = struct.unpack_from("<H", d, pe_off + 20)[0]
+        opt_off = pe_off + 24
+        magic = struct.unpack_from("<H", d, opt_off)[0]
+        if magic == 0x10B:
+            dd_off = opt_off + 96
+        elif magic == 0x20B:
+            dd_off = opt_off + 112
+        else:
+            return
+        sec_off = opt_off + opt_sz
+        sections = [struct.unpack_from("<IIII", d, sec_off + i * 40 + 8) for i in range(num_sec)]
+
+        def rva_to_off(rva: int) -> int:
+            for vsize, vaddr, raw_sz, raw_ptr in sections:
+                if vaddr <= rva < vaddr + max(vsize, raw_sz):
+                    return raw_ptr + (rva - vaddr)
+            raise ValueError(f"RVA eşlenemedi: {rva:#x}")
+
+        cli_rva, cli_sz = struct.unpack_from("<II", d, dd_off + 14 * 8)
+        if not cli_rva or not cli_sz:
+            return
+        cli_off = rva_to_off(cli_rva)
+        meta_rva, _ = struct.unpack_from("<II", d, cli_off + 8)
+        meta_off = rva_to_off(meta_rva)
+        if d[meta_off : meta_off + 4] != b"BSJB":
+            return
+        ver_len = struct.unpack_from("<I", d, meta_off + 12)[0]
+        pos = meta_off + 16 + ((ver_len + 3) & ~3)
+        _, num_streams = struct.unpack_from("<HH", d, pos)
+        pos += 4
+        streams: dict[str, tuple[int, int]] = {}
+        for _ in range(num_streams):
+            soff, ssz = struct.unpack_from("<II", d, pos)
+            pos += 8
+            ne = d.find(b"\x00", pos)
+            streams[d[pos:ne].decode("ascii", errors="replace")] = (meta_off + soff, ssz)
+            pos = ((ne + 1) + 3) & ~3
+
+        tname = "#~" if "#~" in streams else "#-" if "#-" in streams else None
+        if not tname or "#Strings" not in streams or "#Blob" not in streams:
+            return
+        sh = d[streams["#Strings"][0] : streams["#Strings"][0] + streams["#Strings"][1]]
+        bh = d[streams["#Blob"][0] : streams["#Blob"][0] + streams["#Blob"][1]]
+        tbl_off, _ = streams[tname]
+        _, _, _, hs, _ = struct.unpack_from("<IBBBB", d, tbl_off)
+        valid_mask, _ = struct.unpack_from("<QQ", d, tbl_off + 8)
+        c = tbl_off + 24
+        rc: dict[int, int] = {}
+        for tid in range(64):
+            if (valid_mask >> tid) & 1:
+                rc[tid] = struct.unpack_from("<I", d, c)[0]
+                c += 4
+            else:
+                rc[tid] = 0
+
+        ssz = 4 if (hs & 1) else 2
+        gsz = 4 if (hs & 2) else 2
+        bsz = 4 if (hs & 4) else 2
+
+        def idx(tid: int) -> int:
+            return 4 if rc.get(tid, 0) >= 65536 else 2
+
+        def coded(tables: tuple[int, ...], bits: int) -> int:
+            return 4 if max(rc.get(t, 0) for t in tables) >= (1 << (16 - bits)) else 2
+
+        def ru(sz: int) -> int:
+            nonlocal c
+            val = struct.unpack_from("<H" if sz == 2 else "<I", d, c)[0]
+            c += sz
+            return val
+
+        def cstr(off: int) -> str:
+            end = sh.find(b"\x00", off)
+            return sh[off : (end if end != -1 else len(sh))].decode("utf-8", errors="replace")
+
+        def read_cu(buf: bytes, off: int) -> tuple[int, int]:
+            b0 = buf[off]
+            if (b0 & 0x80) == 0:
+                return b0, off + 1
+            if (b0 & 0xC0) == 0x80:
+                return ((b0 & 0x3F) << 8) | buf[off + 1], off + 2
+            return ((b0 & 0x1F) << 24) | (buf[off + 1] << 16) | (buf[off + 2] << 8) | buf[off + 3], off + 4
+
+        ext_sz = coded((0x02, 0x01, 0x1B), 2)
+        fidx = idx(0x04)
+        midx = idx(0x06)
+        pidx = idx(0x08)
+        pridx = idx(0x17)
+        mdor = coded((0x06, 0x0A), 1)
+
+        # 0x00 Module, 0x01 TypeRef
+        c += rc[0x00] * (2 + ssz + 3 * gsz)
+        rs_sz = coded((0x00, 0x1A, 0x23, 0x01), 2)
+        trefs: list[tuple[str, str]] = []
+        for _ in range(rc[0x01]):
+            ru(rs_sz)
+            ni = ru(ssz)
+            nsi = ru(ssz)
+            trefs.append((cstr(nsi), cstr(ni)))
+
+        # 0x02 TypeDef
+        raw_td: list[tuple[int, str, str, int, int, int]] = []
+        for _ in range(rc[0x02]):
+            fl = ru(4)
+            nm = cstr(ru(ssz))
+            ns = cstr(ru(ssz))
+            ext = ru(ext_sz)
+            f_start = ru(fidx)
+            m_start = ru(midx)
+            raw_td.append((fl, nm, ns, ext, f_start, m_start))
+
+        # 0x03 FieldPtr, 0x04 Field
+        c += rc[0x03] * fidx
+        fields: list[str] = []
+        for _ in range(rc[0x04]):
+            ru(2)
+            fields.append(cstr(ru(ssz)))
+            ru(bsz)
+
+        # 0x05 MethodPtr, 0x06 MethodDef
+        c += rc[0x05] * midx
+        raw_methods: list[tuple[str, int]] = []
+        for _ in range(rc[0x06]):
+            ru(4)
+            ru(2)
+            ru(2)
+            mname = cstr(ru(ssz))
+            sig = ru(bsz)
+            ru(pidx)
+            raw_methods.append((mname, sig))
+
+        # 0x07..0x14
+        c += rc[0x07] * pidx + rc[0x08] * (4 + ssz) + rc[0x09] * (idx(0x02) + ext_sz)
+        c += rc[0x0A] * (coded((0x02, 0x01, 0x1A, 0x06, 0x1B), 3) + ssz + bsz)
+        c += rc[0x0B] * (2 + coded((0x04, 0x08, 0x17), 2) + bsz)
+        c += rc[0x0C] * (
+            coded(
+                (
+                    0x06, 0x04, 0x01, 0x02, 0x08, 0x09, 0x0A, 0x00, 0x0E, 0x17, 0x14,
+                    0x11, 0x1A, 0x1B, 0x20, 0x23, 0x26, 0x27, 0x28, 0x2A, 0x2C, 0x2B,
+                ),
+                5,
+            )
+            + coded((0x06, 0x0A), 3)
+            + bsz
+        )
+        c += rc[0x0D] * (coded((0x04, 0x08), 1) + bsz)
+        c += rc[0x0E] * (2 + coded((0x02, 0x06, 0x20), 2) + bsz)
+        c += rc[0x0F] * (6 + idx(0x02)) + rc[0x10] * (4 + fidx) + rc[0x11] * bsz
+        c += rc[0x12] * (idx(0x02) + idx(0x14)) + rc[0x13] * idx(0x14) + rc[0x14] * (2 + ssz + ext_sz)
+
+        # 0x15 PropertyMap, 0x16 PropertyPtr, 0x17 Property
+        pmaps: dict[int, int] = {}
+        for _ in range(rc[0x15]):
+            td_i = ru(idx(0x02))
+            p_start = ru(pridx)
+            pmaps[td_i] = p_start
+        c += rc[0x16] * pridx
+        props: list[str] = []
+        for _ in range(rc[0x17]):
+            ru(2)
+            props.append(cstr(ru(ssz)))
+            ru(bsz)
+
+        # 0x18..0x1B (TypeSpec)
+        c += rc[0x18] * (2 + midx + coded((0x14, 0x17), 1)) + rc[0x19] * (idx(0x02) + 2 * mdor) + rc[0x1A] * ssz
+        tspecs = [ru(bsz) for _ in range(rc[0x1B])]
+
+        # 0x1C..0x28
+        c += rc[0x1C] * (2 + coded((0x04, 0x06), 1) + ssz + idx(0x1A)) + rc[0x1D] * (4 + fidx)
+        c += rc[0x1E] * 8 + rc[0x1F] * 4
+        c += rc[0x20] * (16 + bsz + 2 * ssz) + rc[0x21] * 4 + rc[0x22] * 12 + rc[0x23] * (12 + 2 * bsz + 2 * ssz)
+        c += rc[0x24] * (4 + idx(0x23)) + rc[0x25] * (12 + idx(0x23)) + rc[0x26] * (4 + ssz + bsz)
+        c += rc[0x27] * (8 + 2 * ssz + coded((0x26, 0x23, 0x27), 2))
+        c += rc[0x28] * (8 + ssz + coded((0x26, 0x23), 2))
+
+        # 0x29 NestedClass
+        nested = {ru(idx(0x02)): ru(idx(0x02)) for _ in range(rc[0x29])}
+
+        def td_fullname(td1: int) -> str:
+            _fl, nm, ns, _ex, _fs, _ms = raw_td[td1 - 1]
+            if td1 in nested:
+                return f"{td_fullname(nested[td1])}+{nm}"
+            return f"{ns}.{nm}" if ns else nm
+
+        def resolve_tdor_full(tok: int) -> str | None:
+            tag = tok & 3
+            row = tok >> 2
+            if tag == 0 and 1 <= row <= len(raw_td):
+                return td_fullname(row)
+            if tag == 1 and 1 <= row <= len(trefs):
+                rns, rnm = trefs[row - 1]
+                return f"{rns}.{rnm}" if rns else rnm
+            return None
+
+        def resolve_tdor_short(tok: int) -> str:
+            tag = tok & 3
+            row = tok >> 2
+            if tag == 0 and 1 <= row <= len(raw_td):
+                return raw_td[row - 1][1]
+            if tag == 1 and 1 <= row <= len(trefs):
+                return trefs[row - 1][1]
+            return "?"
+
+        def resolve_tspec_base(sig_idx: int) -> str | None:
+            if sig_idx <= 0 or sig_idx >= len(bh):
+                return None
+            _, p = read_cu(bh, sig_idx)
+            if p < len(bh) and bh[p] == 0x15:
+                p += 1
+                if p < len(bh) and bh[p] in (0x11, 0x12):
+                    p += 1
+                    tok, _ = read_cu(bh, p)
+                    return resolve_tdor_full(tok)
+            return None
+
+        def parse_ptype(p: int, end: int) -> tuple[str, int]:
+            while p < end and bh[p] in (0x1F, 0x20, 0x45):
+                if bh[p] in (0x1F, 0x20):
+                    p += 1
+                    _, p = read_cu(bh, p)
+                else:
+                    p += 1
+            if p >= end:
+                return "?", p
+            et = bh[p]
+            p += 1
+            if et in _ECMA_PRIMITIVES:
+                return _ECMA_PRIMITIVES[et], p
+            if et in (0x11, 0x12):
+                tok, p = read_cu(bh, p)
+                return resolve_tdor_short(tok), p
+            if et == 0x10:
+                return parse_ptype(p, end)
+            if et == 0x1D:
+                inner, p = parse_ptype(p, end)
+                return f"{inner}[]", p
+            if et == 0x14:
+                inner, p = parse_ptype(p, end)
+                _, p = read_cu(bh, p)
+                ns_cnt, p = read_cu(bh, p)
+                for _ in range(ns_cnt):
+                    _, p = read_cu(bh, p)
+                nl_cnt, p = read_cu(bh, p)
+                for _ in range(nl_cnt):
+                    _, p = read_cu(bh, p)
+                return f"{inner}[]", p
+            if et == 0x15:
+                p += 1  # CLASS/VALUETYPE
+                tok, p = read_cu(bh, p)
+                base_nm = resolve_tdor_short(tok)
+                gcnt, p = read_cu(bh, p)
+                for _ in range(gcnt):
+                    _, p = parse_ptype(p, end)
+                return f"{base_nm.split('`')[0]}<>", p
+            if et in (0x13, 0x1E):
+                gidx, p = read_cu(bh, p)
+                return f"T{gidx}", p
+            if et == 0x0F:
+                inner, p = parse_ptype(p, end)
+                return f"{inner}*", p
+            return f"unk_{et:#x}", end
+
+        methods: list[tuple[str, tuple[str, ...]]] = []
+        for mname, sig in raw_methods:
+            ptypes: list[str] = []
+            if 0 < sig < len(bh):
+                blen, p = read_cu(bh, sig)
+                end = p + blen
+                cc = bh[p]
+                p += 1
+                if cc & 0x10:
+                    _, p = read_cu(bh, p)
+                pc, p = read_cu(bh, p)
+                _, p = parse_ptype(p, end)
+                for _ in range(pc):
+                    pt, p = parse_ptype(p, end)
+                    ptypes.append(_normalize_cs_type_name(pt))
+            methods.append((mname, tuple(ptypes)))
+
+        pm_items = sorted(pmaps.items(), key=lambda x: x[1])
+        prop_ranges: dict[int, list[str]] = {}
+        for i, (td_i, start_p) in enumerate(pm_items):
+            end_p = pm_items[i + 1][1] if i + 1 < len(pm_items) else len(props) + 1
+            prop_ranges[td_i] = props[max(0, start_p - 1) : max(0, end_p - 1)]
+
+        for i, (_fl, nm, _ns, ext, fl, ml) in enumerate(raw_td):
+            td1 = i + 1
+            f_end = raw_td[i + 1][4] if i + 1 < len(raw_td) else len(fields) + 1
+            m_end = raw_td[i + 1][5] if i + 1 < len(raw_td) else len(methods) + 1
+            ext_name = None
+            if ext:
+                tag = ext & 3
+                row = ext >> 2
+                if tag in (0, 1):
+                    ext_name = resolve_tdor_full(ext)
+                elif tag == 2 and 1 <= row <= len(tspecs):
+                    ext_name = resolve_tspec_base(tspecs[row - 1])
+            fn = td_fullname(td1)
+            rec = _BinaryTypeRecord(
+                dll_name=path.name,
+                full_name=fn,
+                short_name=nm,
+                extends=ext_name,
+                fields=frozenset(fields[max(0, fl - 1) : max(0, f_end - 1)]),
+                methods=tuple(methods[max(0, ml - 1) : max(0, m_end - 1)]),
+                properties=frozenset(prop_ranges.get(td1, [])),
+            )
+            self.by_full.setdefault(fn, []).append(rec)
+            if td1 not in nested:
+                self.by_short_top.setdefault(nm, []).append(rec)
+            self.by_short_any.setdefault(nm, []).append(rec)
+
+    def lookup(self, type_name: str, usings: list[str]) -> list[_BinaryTypeRecord]:
+        candidates = [type_name]
+        if "." in type_name:
+            candidates.append(type_name.replace(".", "+"))
+        for u in usings:
+            candidates.append(f"{u}.{type_name}")
+            if "." in type_name:
+                candidates.append(f"{u}.{type_name.replace('.', '+')}")
+        for cand in candidates:
+            if cand in self.by_full:
+                return self.by_full[cand]
+        short = type_name.split(".")[-1]
+        return self.by_short_top.get(short) or self.by_short_any.get(short) or []
+
+    def resolve_members(
+        self, type_name: str, usings: list[str]
+    ) -> tuple[bool, set[str], list[tuple[str, tuple[str, ...]]], set[str]]:
+        roots = self.lookup(type_name, usings)
+        if not roots:
+            return False, set(), [], set()
+        visited: set[tuple[str, str]] = set()
+        queue = list(roots)
+        fields: set[str] = set()
+        methods: list[tuple[str, tuple[str, ...]]] = []
+        properties: set[str] = set()
+        while queue:
+            rec = queue.pop(0)
+            key = (rec.dll_name, rec.full_name)
+            if key in visited:
+                continue
+            visited.add(key)
+            fields |= rec.fields
+            methods.extend(rec.methods)
+            properties |= rec.properties
+            if rec.extends:
+                queue.extend(self.by_full.get(rec.extends, []))
+        return True, fields, methods, properties
+
+
+def _strip_cs_comments_preserving_literals(src: str) -> str:
+    """C# tek/çok satırlı yorumları temizler; normal/verbatim string ve char literallerini korur."""
+    out: list[str] = []
+    i = 0
+    n = len(src)
+    while i < n:
+        if src[i : i + 2] == '@"' or src[i : i + 3] in ('$@"', '@$"'):
+            prefix_len = 2 if src[i : i + 2] == '@"' else 3
+            out.append(src[i : i + prefix_len])
+            i += prefix_len
+            while i < n:
+                ch = src[i]
+                out.append(ch)
+                i += 1
+                if ch == '"':
+                    if i < n and src[i] == '"':
+                        out.append(src[i])
+                        i += 1
+                    else:
+                        break
+            continue
+        if src[i] == '"':
+            out.append('"')
+            i += 1
+            while i < n:
+                ch = src[i]
+                out.append(ch)
+                i += 1
+                if ch == "\\" and i < n:
+                    out.append(src[i])
+                    i += 1
+                elif ch == '"':
+                    break
+            continue
+        if src[i] == "'":
+            out.append("'")
+            i += 1
+            while i < n:
+                ch = src[i]
+                out.append(ch)
+                i += 1
+                if ch == "\\" and i < n:
+                    out.append(src[i])
+                    i += 1
+                elif ch == "'":
+                    break
+            continue
+        if src[i : i + 2] == "//":
+            nl = src.find("\n", i)
+            if nl == -1:
+                break
+            i = nl
+            continue
+        if src[i : i + 2] == "/*":
+            end = src.find("*/", i + 2)
+            i = end + 2 if end != -1 else n
+            out.append(" ")
+            continue
+        out.append(src[i])
+        i += 1
+    return "".join(out)
+
+
+def _read_balanced_delimiter(src: str, start_idx: int, open_ch: str = "(", close_ch: str = ")") -> tuple[str, int]:
+    depth = 0
+    i = start_idx
+    n = len(src)
+    while i < n:
+        c = src[i]
+        if c == '"':
+            i += 1
+            while i < n:
+                if src[i] == "\\" and i + 1 < n:
+                    i += 2
+                elif src[i] == '"':
+                    i += 1
+                    break
+                else:
+                    i += 1
+            continue
+        if c == "'":
+            i += 1
+            while i < n:
+                if src[i] == "\\" and i + 1 < n:
+                    i += 2
+                elif src[i] == "'":
+                    i += 1
+                    break
+                else:
+                    i += 1
+            continue
+        if c == open_ch:
+            depth += 1
+        elif c == close_ch:
+            depth -= 1
+            if depth == 0:
+                return src[start_idx + 1 : i], i
+        i += 1
+    return "", n
+
+
+def _split_top_level_args(arg_str: str) -> list[str]:
+    args: list[str] = []
+    depth = 0
+    cur: list[str] = []
+    i = 0
+    n = len(arg_str)
+    while i < n:
+        c = arg_str[i]
+        if c == '"':
+            cur.append(c)
+            i += 1
+            while i < n:
+                cur.append(arg_str[i])
+                if arg_str[i] == "\\" and i + 1 < n:
+                    i += 1
+                    cur.append(arg_str[i])
+                    i += 1
+                elif arg_str[i] == '"':
+                    i += 1
+                    break
+                else:
+                    i += 1
+            continue
+        if c == "'":
+            cur.append(c)
+            i += 1
+            while i < n:
+                cur.append(arg_str[i])
+                if arg_str[i] == "\\" and i + 1 < n:
+                    i += 1
+                    cur.append(arg_str[i])
+                    i += 1
+                elif arg_str[i] == "'":
+                    i += 1
+                    break
+                else:
+                    i += 1
+            continue
+        if c in "([{<":
+            depth += 1
+            cur.append(c)
+        elif c in ")]}>":
+            depth -= 1
+            cur.append(c)
+        elif c == "," and depth == 0:
+            item = "".join(cur).strip()
+            if item:
+                args.append(item)
+            cur = []
+        else:
+            cur.append(c)
+        i += 1
+    tail = "".join(cur).strip()
+    if tail:
+        args.append(tail)
+    return args
+
+
+def _extract_cs_member_literal(expr: str) -> str | None:
+    expr = expr.strip()
+    m_str = re.fullmatch(r'"([^"]+)"', expr)
+    if m_str:
+        return m_str.group(1)
+    m_nameof = re.fullmatch(r"nameof\(([^)]+)\)", expr)
+    if m_nameof:
+        return m_nameof.group(1).split(".")[-1].strip()
+    return None
+
+
+def _extract_typeof_param_list(arg_list: list[str]) -> tuple[str, ...] | None:
+    for arg in arg_list:
+        a = arg.strip()
+        if re.fullmatch(r"new\s+(?:System\.)?Type\s*\[\s*0\s*\]|Array\.Empty<\s*(?:System\.)?Type\s*>\s*\(\s*\)", a):
+            return ()
+        if re.match(r"new(?:\s+(?:System\.)?Type)?\s*\[\s*\]\s*\{", a):
+            b_inner, _ = _read_balanced_delimiter(a, a.find("{"), "{", "}")
+            items = _split_top_level_args(b_inner)
+            if items and all(item.strip().startswith("typeof(") for item in items):
+                parsed: list[str] = []
+                for item in items:
+                    inner_t, _ = _read_balanced_delimiter(item.strip(), item.strip().find("("), "(", ")")
+                    parsed.append(_normalize_cs_type_name(inner_t))
+                return tuple(parsed)
+    return None
+
+
+def _extract_cs_binary_targets(
+    cs_source: str,
+) -> tuple[list[str], list[tuple[str, str, str, tuple[str, ...] | None]]]:
+    """C# kaynağından (usings, [(kind, target_type, member_name, param_types_or_none), ...]) çıkarır."""
+    stripped = _strip_cs_comments_preserving_literals(cs_source)
+    usings = re.findall(r"(?m)^\s*using\s+([A-Za-z0-9_.]+)\s*;", stripped)
+    targets: list[tuple[str, str, str, tuple[str, ...] | None]] = []
+
+    # 1. AccessTools.* çağrıları
+    for match in re.finditer(
+        r"AccessTools\.(FieldRefAccess|Field|Property|PropertyGetter|PropertySetter|Method|Constructor)\b",
+        stripped,
+    ):
+        kind = match.group(1)
+        pos = match.end()
+        while pos < len(stripped) and stripped[pos].isspace():
+            pos += 1
+        gargs = None
+        if pos < len(stripped) and stripped[pos] == "<":
+            gargs, end_g = _read_balanced_delimiter(stripped, pos, "<", ">")
+            pos = end_g + 1
+            while pos < len(stripped) and stripped[pos].isspace():
+                pos += 1
+        if pos >= len(stripped) or stripped[pos] != "(":
+            continue
+        inner, _ = _read_balanced_delimiter(stripped, pos, "(", ")")
+        args = _split_top_level_args(inner)
+        ttype: str | None = None
+        member: str | None = None
+        param_types: tuple[str, ...] | None = None
+
+        if kind == "FieldRefAccess":
+            if gargs and len(_split_top_level_args(gargs)) == 2 and args and args[0].startswith('"'):
+                ttype = _split_top_level_args(gargs)[0].strip()
+                member = _extract_cs_member_literal(args[0])
+            elif args and args[0].startswith("typeof("):
+                ttype, _ = _read_balanced_delimiter(args[0], args[0].find("("), "(", ")")
+                member = _extract_cs_member_literal(args[1]) if len(args) > 1 else None
+        elif kind == "Constructor":
+            if args and args[0].startswith("typeof("):
+                ttype, _ = _read_balanced_delimiter(args[0], args[0].find("("), "(", ")")
+                member = ".ctor"
+                param_types = _extract_typeof_param_list(args[1:])
+        else:
+            if args and args[0].startswith("typeof("):
+                ttype, _ = _read_balanced_delimiter(args[0], args[0].find("("), "(", ")")
+                member = _extract_cs_member_literal(args[1]) if len(args) > 1 else None
+                if kind == "Method":
+                    param_types = _extract_typeof_param_list(args[2:])
+
+        if ttype and member:
+            norm_kind = kind
+            if kind == "PropertyGetter":
+                norm_kind = "Method"
+                member = f"get_{member}"
+            elif kind == "PropertySetter":
+                norm_kind = "Method"
+                member = f"set_{member}"
+            targets.append((norm_kind, ttype.strip(), member, param_types))
+
+    # 2. [HarmonyPatch(...)] öznitelikleri (sınıf düzeyi typeof(T) kalıtımı dahil)
+    class_target_type: str | None = None
+    for match in re.finditer(r"\[HarmonyPatch\s*\(", stripped):
+        inner, _ = _read_balanced_delimiter(stripped, match.end() - 1, "(", ")")
+        args = _split_top_level_args(inner)
+        if not args:
+            continue
+
+        if args[0].startswith("typeof("):
+            ttype, _ = _read_balanced_delimiter(args[0], args[0].find("("), "(", ")")
+            ttype = ttype.strip()
+            if len(args) == 1:
+                class_target_type = ttype
+                continue
+            rest = args[1:]
+        elif class_target_type is not None:
+            ttype = class_target_type
+            rest = args
+        else:
+            continue
+
+        if not rest:
+            continue
+        arg1 = rest[0].strip()
+        param_types = _extract_typeof_param_list(rest[1:])
+        method_kind = next((a.strip() for a in rest[1:] if a.strip().startswith("MethodType.")), None)
+
+        if arg1 == "MethodType.Constructor":
+            member = ".ctor"
+        else:
+            member = _extract_cs_member_literal(arg1)
+            if member and method_kind == "MethodType.Getter":
+                member = f"get_{member}"
+            elif member and method_kind == "MethodType.Setter":
+                member = f"set_{member}"
+
+        if member:
+            targets.append(("HarmonyPatch", ttype, member, param_types))
+
+    return usings, targets
+
+
+def _verify_cs_binary_targets(
+    index: _ManagedBinaryIndex,
+    source_label: str,
+    cs_source: str,
+) -> tuple[int, list[str]]:
+    usings, targets = _extract_cs_binary_targets(cs_source)
+    errors: list[str] = []
+    for kind, ttype, member, param_types in targets:
+        found, fields, methods, props = index.resolve_members(ttype, usings)
+        if not found:
+            errors.append(f"{source_label}: {kind}({ttype}, {member}) -> TİP BULUNAMADI")
+            continue
+
+        if kind in ("FieldRefAccess", "Field"):
+            if member not in fields:
+                errors.append(f"{source_label}: {kind}({ttype}, {member}) -> ALAN BULUNAMADI")
+        elif kind == "Property":
+            if member not in props:
+                errors.append(f"{source_label}: {kind}({ttype}, {member}) -> ÖZELLİK (Property) BULUNAMADI")
+        else:
+            matching_sigs = [sig for mname, sig in methods if mname == member]
+            if not matching_sigs:
+                errors.append(f"{source_label}: {kind}({ttype}, {member}) -> METOD BULUNAMADI")
+            elif param_types is not None and param_types not in matching_sigs:
+                errors.append(
+                    f"{source_label}: {kind}({ttype}, {member}, params={param_types}) -> "
+                    f"İMZA UYUŞMAZLIĞI (mevcut: {matching_sigs})"
+                )
+    return len(targets), errors
+
+
+def _extract_cs_method_body(cs_source: str, signature_regex: str) -> str | None:
+    stripped = _strip_cs_comments_preserving_literals(cs_source)
+    m = re.search(signature_regex, stripped)
+    if m is None:
+        return None
+    brace_idx = stripped.find("{", m.end())
+    if brace_idx == -1:
+        return None
+    body, _ = _read_balanced_delimiter(stripped, brace_idx, "{", "}")
+    return body
+
+
 class TestModLifecycleAndBinaryContract(unittest.TestCase):
     def test_mods_and_template_have_lifecycle_armor(self) -> None:
         plugin_files = sorted((PROJECT_ROOT / "mods").glob("*/Plugin.cs"))
@@ -931,13 +1725,123 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
                 f"{type_name} Assembly-CSharp.dll içinde yok",
             )
 
+    @unittest.skipUnless(HAS_RAFT_INSTALL, "Yerel Steam Raft kurulumu bulunamadı (CI ortamı).")
+    def test_all_mod_reflection_and_harmony_targets_exist_in_raft_binaries(self) -> None:
+        index = _ManagedBinaryIndex(config.RAFT_MANAGED_DIR)
+        self.assertEqual(
+            len(index.by_full.get("Settings", [])),
+            1,
+            "ECMA-335 NestedClass çözümü global Settings sınıfını tekil olarak ayırmalıdır.",
+        )
+
+        total_checked = 0
+        all_errors: list[str] = []
+        mod_cs_files = sorted(
+            p
+            for p in (PROJECT_ROOT / "mods").glob("*/**/*.cs")
+            if "/obj/" not in p.as_posix() and "/bin/" not in p.as_posix()
+        )
+        self.assertTrue(mod_cs_files, "mods/ altında C# kaynak dosyası bulunamadı.")
+
+        # Çapraz mod köprüleri (AccessTools.TypeByName + GetMethod)
+        mod_type_methods: dict[str, set[str]] = {}
+        for cs_path in mod_cs_files:
+            stripped = _strip_cs_comments_preserving_literals(cs_path.read_text(encoding="utf-8"))
+            ns_match = re.search(r"(?m)^\s*namespace\s+([A-Za-z0-9_.]+)\s*[;{]", stripped)
+            cls_match = re.search(r"\bclass\s+([A-Za-z0-9_]+)\b", stripped)
+            if ns_match and cls_match:
+                full_cls = f"{ns_match.group(1)}.{cls_match.group(1)}"
+                methods = set(
+                    re.findall(
+                        r"\bpublic\s+static\s+(?:async\s+)?[A-Za-z0-9_<>?.\[\]]+\s+([A-Za-z0-9_]+)\s*\(",
+                        stripped,
+                    )
+                )
+                mod_type_methods.setdefault(full_cls, set()).update(methods)
+
+        for cs_path in mod_cs_files:
+            src = cs_path.read_text(encoding="utf-8")
+            rel = cs_path.relative_to(PROJECT_ROOT).as_posix()
+            cnt, errs = _verify_cs_binary_targets(index, rel, src)
+            total_checked += cnt
+            all_errors.extend(errs)
+
+            # Çapraz mod AccessTools.TypeByName("RaftSimplified....") kontrolleri
+            stripped = _strip_cs_comments_preserving_literals(src)
+            for m_type in re.finditer(r'AccessTools\.TypeByName\(\s*"(RaftSimplified\.[^"]+)"\s*\)', stripped):
+                target_type = m_type.group(1)
+                if target_type not in mod_type_methods:
+                    all_errors.append(f"{rel}: AccessTools.TypeByName({target_type}) -> HEDEF MOD SINIFI YOK")
+            for m_get in re.finditer(r'\.GetMethod\(\s*"([^"]+)"', stripped):
+                method_name = m_get.group(1)
+                # Sadece aynı dosyada RaftSimplified köprü tipi varsa kontrol et
+                bridge_types = re.findall(r'AccessTools\.TypeByName\(\s*"(RaftSimplified\.[^"]+)"\s*\)', stripped)
+                if bridge_types and not any(method_name in mod_type_methods.get(bt, set()) for bt in bridge_types):
+                    all_errors.append(f"{rel}: Bridge GetMethod({method_name}) -> {bridge_types} içinde BULUNAMADI")
+
+        self.assertGreaterEqual(total_checked, 120, f"Beklenenden az yansıtma/patch hedefi tarandı: {total_checked}")
+        self.assertEqual(
+            all_errors,
+            [],
+            "Gerçek Raft Managed DLL ikilileriyle uyuşmayan AccessTools / HarmonyPatch hedefleri:\n  - "
+            + "\n  - ".join(all_errors),
+        )
+
+    @unittest.skipUnless(HAS_RAFT_INSTALL, "Yerel Steam Raft kurulumu bulunamadı (CI ortamı).")
+    def test_binary_contract_scanner_catches_invalid_targets(self) -> None:
+        index = _ManagedBinaryIndex(config.RAFT_MANAGED_DIR)
+        synthetic_bad = """
+        using HarmonyLib;
+        using I2.Loc;
+        using UnityEngine;
+        namespace TestDummy {
+            [HarmonyPatch]
+            class Bad {
+                void F() {
+                    AccessTools.Field(typeof(ItemInstance_Equipment), "equipType");
+                    AccessTools.Property(typeof(Item_Base), "NonExistentProperty");
+                    AccessTools.Method(typeof(MissingTypeXYZ), "Foo");
+                }
+                [HarmonyPatch(typeof(LocalizationManager), "MissingMethod")]
+                static void P1() {}
+                [HarmonyPatch(typeof(Block), nameof(Block.Damage), new[] { typeof(string) })]
+                static void P2() {}
+            }
+        }
+        """
+        checked, errors = _verify_cs_binary_targets(index, "synthetic_bad.cs", synthetic_bad)
+        self.assertEqual(checked, 5)
+        self.assertEqual(len(errors), 5, f"Beklenen 5 hata yakalanamadı: {errors}")
+
+        synthetic_good = """
+        using HarmonyLib;
+        using I2.Loc;
+        using System;
+        namespace TestDummy {
+            [HarmonyPatch]
+            class Good {
+                void F() {
+                    AccessTools.Field(typeof(ItemInstance_Equipment), "slotType");
+                    AccessTools.Property(typeof(Item_Base), nameof(Item_Base.UniqueName));
+                }
+                [HarmonyPatch(typeof(LocalizeTarget_UnityUI_Text), nameof(LocalizeTarget_UnityUI_Text.DoLocalize), new[] { typeof(Localize), typeof(string), typeof(string) })]
+                static void P1() {}
+                [HarmonyPatch(typeof(Settings), nameof(Settings.Start), new Type[0])]
+                static void P2() {}
+            }
+        }
+        """
+        checked_ok, errors_ok = _verify_cs_binary_targets(index, "synthetic_good.cs", synthetic_good)
+        self.assertEqual(checked_ok, 4)
+        self.assertEqual(errors_ok, [], f"Geçerli hedefler hatalı işaretlendi: {errors_ok}")
+
 
 class TestV3SevenModSuiteContract(unittest.TestCase):
-    """v3.1.0: 8 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
+    """v3.2.0: 8 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
 
     def test_all_seven_mods_have_expected_identity_versions_and_tests(self) -> None:
         projects = {p.stem: p for p in config.list_mod_projects()}
-        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.1.0 listesiyle uyuşmuyor")
+        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.2.0 listesiyle uyuşmuyor")
 
         seen_guids: set[str] = set()
         for name, (guid, version) in EXPECTED_MODS.items():
@@ -1013,9 +1917,9 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
             for kind, extra in (("Full", ["--bepinex-zip", str(bep_zip)]), ("ModOnly", [])):
                 with self.subTest(kind=kind):
-                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.1.0-{kind}.zip"
+                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.2.0-{kind}.zip"
                     proc = run_script(
-                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.1.0", *extra, "--out", str(out_zip)
+                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.2.0", *extra, "--out", str(out_zip)
                     )
                     self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                     with zipfile.ZipFile(out_zip, "r") as zf:
@@ -1046,7 +1950,7 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
                         for readme in ("KURULUM-WINDOWS.txt", "KURULUM-LINUX.txt"):
                             text = zf.read(readme).decode("utf-8")
-                            self.assertIn("v3.1.0", text)
+                            self.assertIn("v3.2.0", text)
                             self.assertIn("Mod DLL'leri (8)", text)
                             for name in EXPECTED_MODS:
                                 self.assertIn(f"{name}.dll", text)
@@ -1108,14 +2012,14 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
     def test_makefile_version_and_release_targets(self) -> None:
         makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.1\.1$")
+        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.2\.0$")
         self.assertIn("RaftSimplified-v$(VERSION)-Full.zip", makefile)
         self.assertIn("RaftSimplified-v$(VERSION)-ModOnly.zip", makefile)
         self.assertIn("SHA256SUMS-v$(VERSION).txt", makefile)
 
     def test_readme_documents_all_seven_mods_and_hotkeys(self) -> None:
         readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("v3.1.1", readme)
+        self.assertIn("v3.2.0", readme)
         for name in EXPECTED_MODS:
             self.assertIn(name, readme)
         for key_set in EXPECTED_DEFAULT_HOTKEYS.values():
@@ -1215,6 +2119,176 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
                 block = match.group(0)
                 self.assertNotIn("ItemManager.GetAllItems(", block, f"{cs_path} LoadAllItems yaması GetAllItems çağıramaz")
                 self.assertNotIn("ItemManager.LoadAllItems(", block, f"{cs_path} LoadAllItems yaması kendini çağıramaz")
+
+
+class TestV32ArchitectureAndRegressionContracts(unittest.TestCase):
+    """v3.2.0: Slot sayacı font koruması, Preload yarışsızlığı, RaftQoL hizalama, SeaChart kamera/araştırma ve sıcak yol sözleşmeleri."""
+
+    def test_preload_and_settings_start_have_no_get_all_items_race(self) -> None:
+        loc_patches = (PROJECT_ROOT / "mods" / "TurkishLocalization" / "Patches" / "LocalizationPatches.cs").read_text(
+            encoding="utf-8"
+        )
+        settings_body = _extract_cs_method_body(loc_patches, r"void\s+SettingsStartPostfix\s*\(")
+        self.assertIsNotNone(settings_body, "SettingsStartPostfix bulunamadı")
+        self.assertNotIn("ItemManager.GetAllItems(", settings_body or "")
+        self.assertNotIn("ItemManager.LoadAllItems(", settings_body or "")
+        self.assertIn("ItemManager.ItemsLoaded", settings_body or "")
+
+        stripped_loc = _strip_cs_comments_preserving_literals(loc_patches)
+        self.assertRegex(
+            stripped_loc,
+            r"\[HarmonyPatch\(\s*typeof\(ItemManager\)\s*,\s*nameof\(ItemManager\.PreloadAllItems\)",
+            "TurkishLocalization PreloadAllItems IEnumerator postfix sarmalayıcısı içermelidir.",
+        )
+        self.assertIn("MoveNext()", stripped_loc)
+
+        # Hiçbir moddaki PreloadAllItems / Settings.Start yaması ItemManager.GetAllItems() tetiklememeli
+        for cs_path in sorted((PROJECT_ROOT / "mods").glob("*/Patches/*.cs")):
+            stripped = _strip_cs_comments_preserving_literals(cs_path.read_text(encoding="utf-8"))
+            for match in re.finditer(
+                r'\[HarmonyPatch\([^)]*(?:"PreloadAllItems"|PreloadAllItems|Settings\.Start)[^)]*\).*?(?=\[HarmonyPatch\(|\Z)',
+                stripped,
+                re.S,
+            ):
+                block = match.group(0)
+                self.assertNotIn("ItemManager.GetAllItems(", block, f"{cs_path} başlangıç yaması GetAllItems çağıramaz")
+
+    def test_slot_counter_font_protection_contract(self) -> None:
+        policy_path = PROJECT_ROOT / "mods" / "TurkishLocalization" / "Core" / "LegacyTextFontPolicy.cs"
+        self.assertTrue(policy_path.is_file(), f"Eksik politika dosyası: {policy_path}")
+        policy_src = _strip_cs_comments_preserving_literals(policy_path.read_text(encoding="utf-8"))
+        for symbol in ("IsNumericOrCountOnlyText", "ShouldPreserveOriginalSlotOrCounterFont", "ShouldUseVerticalOverflow"):
+            self.assertIn(symbol, policy_src)
+
+        font_mgr = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "TurkishLocalization" / "Runtime" / "FontFallbackManager.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("LegacyTextFontPolicy.ShouldPreserveOriginalSlotOrCounterFont", font_mgr)
+        self.assertIn("VerticalWrapMode", font_mgr)
+        self.assertIn("OriginalVerticalOverflow", font_mgr)
+        self.assertIn("RestoreOriginalLegacyFonts", font_mgr)
+        self.assertIn("verticalOverflow", font_mgr)
+
+        loc_patches = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "TurkishLocalization" / "Patches" / "LocalizationPatches.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("LocalizeTarget_UnityUI_Text", loc_patches)
+        self.assertNotIn("LocalizeTarget_UnityStandard_Text", loc_patches)
+
+    def test_seachart_camera_slot_type_and_isolation_contract(self) -> None:
+        relief_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "SeaChart" / "Runtime" / "Semi3DReliefRenderer.cs").read_text(encoding="utf-8")
+        )
+        m_near = re.search(r"_camera\.nearClipPlane\s*=\s*([+-]?\d+(?:\.\d+)?)f\s*;", relief_src)
+        m_far = re.search(r"_camera\.farClipPlane\s*=\s*([+-]?\d+(?:\.\d+)?)f\s*;", relief_src)
+        self.assertIsNotNone(m_near, "Semi3DReliefRenderer nearClipPlane ataması bulunamadı")
+        self.assertIsNotNone(m_far, "Semi3DReliefRenderer farClipPlane ataması bulunamadı")
+        near_val = float(m_near.group(1))  # type: ignore[union-attr]
+        far_val = float(m_far.group(1))  # type: ignore[union-attr]
+        self.assertGreater(near_val, 0.0, f"nearClipPlane pozitif olmalı: {near_val}")
+        self.assertGreater(far_val, near_val, f"farClipPlane > nearClipPlane olmalı: {far_val} <= {near_val}")
+        self.assertIn("_camera.enabled = false", relief_src)
+        self.assertIn("LayerMasks.MASK_GroundMask", relief_src)
+        self.assertIn("(1 << 0)", relief_src)
+        self.assertNotIn("LayerMasks.MASK_Default", relief_src, "LayerMasks.MASK_Default bitmask değil 0 indeksidir; (1 << 0) kullanılmalı")
+
+        registrar_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "SeaChart" / "Runtime" / "SeaChartRecipeRegistrar.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn('"slotType"', registrar_src)
+        self.assertNotIn('"equipType"', registrar_src)
+        self.assertIn("EnsureResearchTableAndCraftingMenuSynced", registrar_src)
+        for field_reset in ("blueprintItem", "skins", "baseSkinItem", "selectedSkin"):
+            self.assertIn(field_reset, registrar_src)
+
+        modal_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "SeaChart" / "Runtime" / "SeaChartHudAndModalController.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("ScreenPointToLocalPointInRectangle", modal_src)
+        for cleanup_call in ("ReleaseLocalTextures", "_reliefRenderer.ReleaseAll", "ParchmentProceduralArt.ReleaseAll", "SeaChartRecipeRegistrar.ReleaseAssets", "SeaChartFontProvider.Release"):
+            self.assertIn(cleanup_call, modal_src)
+
+        sea_patches = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "SeaChart" / "Patches" / "SeaChartPatches.cs").read_text(encoding="utf-8")
+        )
+        for isolated_type in ("MouseLook", "Hotbar", "Player", "UsableTool", "Axe", "FishingRod", "BlockCreator", "Throwable"):
+            self.assertIn(f"typeof({isolated_type})", sea_patches)
+        for sync_hook in ("InitializeRecipes", "CreateMenuItems", "SetTable", "RestoreResearchTableWorld"):
+            self.assertIn(sync_hook, sea_patches)
+
+        art_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "SeaChart" / "Runtime" / "ParchmentProceduralArt.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("CartographicSeaBackdropSprite", art_src)
+        self.assertIn("ParchmentScrollSheet", art_src)
+        self.assertIn("ReleaseAll", art_src)
+
+    def test_raft_qol_inventory_panel_alignment_contract(self) -> None:
+        layout_math = PROJECT_ROOT / "mods" / "RaftQoL" / "Core" / "InventoryHeaderLayoutMath.cs"
+        self.assertTrue(layout_math.is_file(), f"Eksik hizalama matematiği dosyası: {layout_math}")
+        math_src = _strip_cs_comments_preserving_literals(layout_math.read_text(encoding="utf-8"))
+        self.assertIn("ComputeTopRightAnchoredPosition", math_src)
+        self.assertIn("Clamp", math_src)
+
+        sorter_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "RaftQoL" / "Runtime" / "PlayerInventorySorterRuntime.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("InventoryHeaderLayoutMath", sorter_src)
+        self.assertIn("SetParent(", sorter_src)
+        self.assertIn("RemoveAllListeners()", sorter_src)
+        self.assertIn("ReleaseAssets", sorter_src)
+        self.assertNotRegex(sorter_src, r"\bplayerInventory\.Sort\s*\(")
+
+        qol_patches = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "RaftQoL" / "Patches" / "PlayerInventorySortPatches.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("CanvasHelper.OpenMenu", qol_patches)
+        self.assertIn("SetBackpackActiveSlots", qol_patches)
+        self.assertIn("OnInventoryOpenedOrResized", qol_patches)
+
+    def test_mods_hotpath_and_asset_cleanup_contracts(self) -> None:
+        mod_dirs = sorted(p.parent for p in config.list_mod_projects())
+        for mod_dir in mod_dirs:
+            mod_name = mod_dir.name
+            cs_files = [
+                p
+                for p in sorted(mod_dir.glob("**/*.cs"))
+                if "/obj/" not in p.as_posix() and "/bin/" not in p.as_posix()
+            ]
+            combined_active = "\n".join(_strip_cs_comments_preserving_literals(p.read_text(encoding="utf-8")) for p in cs_files)
+
+            # Kültür mutasyonu yasağı (Windows/Linux Türkçe noktalı/noktasız I güvenliği)
+            self.assertNotRegex(
+                combined_active,
+                r"(?:CurrentCulture|CurrentUICulture)\s*=",
+                f"{mod_name} Thread/CultureInfo CurrentCulture mutasyonu yapmamalıdır.",
+            )
+
+            # Update / LateUpdate gövdelerinde doğrudan her kare FindObjectsOfType / FindObjectsOfTypeAll olmamalı
+            for cs_path in cs_files:
+                src = cs_path.read_text(encoding="utf-8")
+                for method_name in ("Update", "LateUpdate"):
+                    body = _extract_cs_method_body(src, rf"\bvoid\s+{method_name}\s*\(\s*\)")
+                    if body is None:
+                        continue
+                    self.assertNotIn(
+                        "FindObjectsOfType",
+                        body,
+                        f"{cs_path.name} {method_name}() içinde her kare FindObjectsOfType yasak",
+                    )
+
+            # GPU/Texture/Material/RenderTexture oluşturan modların OnDestroy'da temizlik yolu olmalı
+            allocates_gpu = any(
+                token in combined_active
+                for token in ("new Texture2D(", "new RenderTexture(", "new Material(")
+            )
+            if allocates_gpu:
+                plugin_src = _strip_cs_comments_preserving_literals((mod_dir / "Plugin.cs").read_text(encoding="utf-8"))
+                self.assertRegex(
+                    plugin_src,
+                    r"ReleaseAll|ReleaseAssets|DestroyIfQuitting|DestroyInstance|Release\(",
+                    f"{mod_name}/Plugin.cs OnDestroy içinde GPU/varlık temizliği çağrılmalıdır.",
+                )
 
 
 if __name__ == "__main__":

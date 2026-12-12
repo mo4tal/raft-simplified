@@ -27,8 +27,12 @@ internal sealed class HarvestHudController : MonoBehaviour
     private static bool _isEnsuringI2Sources;
 
     private Canvas? _canvas;
+    private RectTransform? _canvasRect;
     private CanvasGroup? _pillGroup;
     private RectTransform? _pillRect;
+    private int _lastPillScreenW = -1;
+    private int _lastPillScreenH = -1;
+    private float _lastPillCanvasH = -1f;
     private TextMeshProUGUI? _labelText;
     private GameObject? _barTrackObject;
     private Image? _barFillImage;
@@ -156,11 +160,13 @@ internal sealed class HarvestHudController : MonoBehaviour
 
         HarvestRuntimeController.TickTweens(dt);
 
-        if (Raft_Network.InMenuScene || SaveAndLoad.IsGameLoading)
+        if (Raft_Network.InMenuScene || SaveAndLoad.IsGameLoading || GameManager.IsLeavingGame)
         {
             HideImmediate();
             return;
         }
+
+        UpdateResponsivePillOffsetIfChanged();
 
         CanvasHelper? canvasHelper = ComponentManager<CanvasHelper>.Value;
         if (canvasHelper == null || !canvasHelper.UIState || CanvasHelper.ActiveMenu != MenuType.None)
@@ -253,7 +259,7 @@ internal sealed class HarvestHudController : MonoBehaviour
         bool changedTarget = newTargetId != _inspectedTargetId;
         _inspectedTargetId = newTargetId;
 
-        if (Plugin.Settings.ShowVanillaAimIcon.Value && canvasHelper.centerAim != null)
+        if (Plugin.Settings.CachedShowVanillaAimIcon && canvasHelper.centerAim != null)
         {
             canvasHelper.SetAimSprite(MapToolToAimSprite(heldTool));
             _ownsVanillaAimSprite = true;
@@ -263,7 +269,7 @@ internal sealed class HarvestHudController : MonoBehaviour
             ResetAimSpriteIfOwned(this);
         }
 
-        if (Plugin.Settings.ShowCrosshairIndicator.Value)
+        if (Plugin.Settings.CachedShowCrosshairIndicator)
         {
             ApplyTargetIndicatorState(
                 classification.MaterialKind,
@@ -369,6 +375,32 @@ internal sealed class HarvestHudController : MonoBehaviour
         {
             _pillRect.sizeDelta = visible ? new Vector2(198f, 44f) : new Vector2(246f, 34f);
         }
+    }
+
+    private void UpdateResponsivePillOffsetIfChanged()
+    {
+        if (_pillRect == null || _canvas == null || _canvasRect == null)
+        {
+            return;
+        }
+
+        float canvasH = _canvasRect.rect.height > 10f
+            ? _canvasRect.rect.height
+            : (Screen.height / Mathf.Max(0.01f, _canvas.scaleFactor));
+
+        if (Screen.width == _lastPillScreenW &&
+            Screen.height == _lastPillScreenH &&
+            Mathf.Abs(canvasH - _lastPillCanvasH) <= 0.5f)
+        {
+            return;
+        }
+
+        _lastPillScreenW = Screen.width;
+        _lastPillScreenH = Screen.height;
+        _lastPillCanvasH = canvasH;
+
+        float safeY = -Mathf.Clamp(canvasH * 0.041f, 34f, 48f);
+        _pillRect.anchoredPosition = new Vector2(0f, Mathf.Round(safeY));
     }
 
     private void HideImmediate()
@@ -494,6 +526,7 @@ internal sealed class HarvestHudController : MonoBehaviour
         _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         _canvas.sortingOrder = 14;
         _canvas.pixelPerfect = false;
+        _canvasRect = _canvas.GetComponent<RectTransform>();
 
         CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -541,6 +574,9 @@ internal sealed class HarvestHudController : MonoBehaviour
         }
 
         _labelText.fontSize = 15f;
+        _labelText.enableAutoSizing = true;
+        _labelText.fontSizeMin = 11.5f;
+        _labelText.fontSizeMax = 15f;
         _labelText.fontStyle = FontStyles.Normal;
         _labelText.color = new Color(0.96f, 0.93f, 0.85f, 0.98f);
         _labelText.alignment = TextAlignmentOptions.Center;

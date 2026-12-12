@@ -1,7 +1,7 @@
-# 🧭 `PlayerCompass` (`v1.1.0`) — Vanilla Uyumlu SDF HUD Pusulası & Dinamik Hedef İşaretleyicileri
+# 🧭 `PlayerCompass` (`v1.1.1`) — Vanilla Uyumlu SDF HUD Pusulası & Dinamik Hedef İşaretleyicileri
 
 Plugin GUID: `com.mo4tal.raft.player-compass`  
-Sürüm: `1.1.0`  
+Sürüm: `1.1.1`  
 Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
 **PlayerCompass**, ekranın üst-ortasına Raft'ın sıcak ahşap/fildişi görsel diliyle %100 uyumlu, her çözünürlükte (`800p` Steam Deck, `1080p`, `1440p`, `4K`) jilet netliğinde SDF `TextMeshProUGUI` tipografisiyle çizilen ve kare başına **sıfır bellek tahsisi (`0 B/frame`)** yapan modern bir pusula şeridi ekler.
@@ -23,7 +23,7 @@ Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
    - **Akıllı `Sal` İşaretleyicisi (`ShowRaftMarker = true`):** Salın üzerindeyken ekranı kirletmemek için tamamen gizlenir; adaya çıktığınızda veya dalış yaptığınızda (`>= 20m`, çift eşikli histerezis ile `16m` altında kapanır) otomatik belirerek salınızın yönünü ve mesafesini gösterir.
    - **Aktif Alıcı (`Reciever`) Radar Hedefi:** Salınızda bataryası açık ve anten sinyali tam bir `Reciever` çalışıyorsa kilitlenen hikâye noktasını (`Radyo Kulesi`, `Vasagatan`, `Balboa`, `Karavan Adası`, `Tangaroa`, `Varuna Noktası`, `Temperance`, `Utopia`) veya en yakın radar sinyalini gösterir.
    - **Kişisel Hızlı İşaret (`QuickPingKey`):** İsteğe bağlı tuş atamasıyla baktığınız noktaya `WorldShiftManager` kaydırma korumalı kişisel hedef işareti bırakabilirsiniz.
-   - **Çakışma Önleyici Etiket Çözücü:** Aynı kerterizde üst üste gelen hedeflerin isimlerini yatayda nazikçe ayırır ve gerekirse dikeyde kademelendirir.
+   - **Çakışma Önleyici Pusula & Etiket Çözücü:** Aynı kerterizde üst üste gelen hedeflerin isimlerini yatayda nazikçe ayırıp dikeyde kademelendirir; ayrıca `ResolveSafeCompassLayout` ile dar/ultra-geniş çözünürlüklerde `SeaChart_MinimapRoot`, `CompactHudBadge` ve `TopRightToastStack` sınırlarını ölçerek üst-orta pusula şeridinin yan HUD öğeleriyle çakışmasını önler (`v1.1.1`).
 
 4. **Aşırı Performans (`0 B/frame` GC Tahsisi):**
    - `"0"`..`"359"` derece ve `"0m"`..`"999m"` / `"1.0km"`..`"9.9km"` mesafe metinleri başlangıçta önbelleğe alınır.

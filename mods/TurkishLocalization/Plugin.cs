@@ -15,7 +15,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.turkish-localization";
     public const string PluginName = "TurkishLocalization";
-    public const string PluginVersion = "1.0.3";
+    public const string PluginVersion = "1.0.4";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static TurkishLocalizationConfig Settings { get; private set; } = null!;
@@ -46,7 +46,7 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void Update()
     {
-        if (Settings == null || !Settings.Enabled.Value)
+        if (Settings == null || !Settings.CachedEnabled)
         {
             return;
         }
@@ -56,13 +56,13 @@ public sealed class Plugin : BaseUnityPlugin
             return;
         }
 
-        KeyCode toggleKey = Settings.ToggleLanguageKey.Value;
+        KeyCode toggleKey = Settings.CachedToggleLanguageKey;
         if (toggleKey != KeyCode.None && Input.GetKeyDown(toggleKey))
         {
             I2IntegrationManager.ToggleTurkishLanguage();
         }
 
-        KeyCode reloadKey = Settings.ReloadOverridesKey.Value;
+        KeyCode reloadKey = Settings.CachedReloadOverridesKey;
         if (reloadKey != KeyCode.None && Input.GetKeyDown(reloadKey))
         {
             I2IntegrationManager.ReloadOverridesAndRefresh();
@@ -95,13 +95,19 @@ public sealed class Plugin : BaseUnityPlugin
     {
         try
         {
-            if (Settings.Enabled.Value && !_isPatched)
+            if (Settings == null)
+            {
+                return;
+            }
+
+            Settings.RefreshCache();
+            if (Settings.CachedEnabled && !_isPatched)
             {
                 ActivatePlugin();
                 return;
             }
 
-            if (Settings.Enabled.Value)
+            if (Settings.CachedEnabled)
             {
                 I2IntegrationManager.ReloadOverridesAndRefresh();
                 FontFallbackManager.RefreshAfterSourceUpdate();
@@ -115,7 +121,13 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnConfigReloaded(object sender, EventArgs e)
     {
-        if (Settings.Enabled.Value)
+        if (Settings == null)
+        {
+            return;
+        }
+
+        Settings.RefreshCache();
+        if (Settings.CachedEnabled)
         {
             if (!_isPatched)
             {

@@ -74,7 +74,7 @@ internal static class TargetHierarchyResolver
         Transform? stopParent = owningLandmark != null ? owningLandmark.transform : null;
 
         // 1. LODGroup kökü varsa ve tüm orman/bina konteyneri değilse en doğal prefab kökü odur
-        int maxAllowedRenderers = (Plugin.Settings != null && Plugin.Settings.AllowLargeStructures.Value) ? 80 : 36;
+        int maxAllowedRenderers = (Plugin.Settings != null && Plugin.Settings.CachedAllowLargeStructures) ? 80 : 36;
         LODGroup? lodGroup = start.GetComponentInParent<LODGroup>();
         if (lodGroup != null &&
             lodGroup.transform != stopParent &&

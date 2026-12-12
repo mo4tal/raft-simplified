@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BepInEx.Bootstrap;
 using RaftSimplified.PlayerCompass.Configuration;
 using RaftSimplified.PlayerCompass.Core;
 using TMPro;
@@ -77,13 +78,37 @@ internal sealed class CompassHudController : MonoBehaviour
     private readonly CompassExternalMarkerApi.ExternalPinEntry[] _externalPinBuffer =
         new CompassExternalMarkerApi.ExternalPinEntry[CompassExternalMarkerApi.MaxCustomPins];
 
+    private const string SeaChartPluginGuid = "com.mo4tal.raft.sea-chart";
+    private const string BarrelLootPluginGuid = "com.mo4tal.raft.barrel-loot-boost";
+
     private Canvas? _canvas;
+    private RectTransform? _canvasRect;
     private GameObject? _hudRoot;
     private RectTransform? _hudRootRect;
     private Image? _backdropImage;
     private RectTransform? _backdropRect;
+    private RectTransform? _tapeRect;
+    private RectTransform? _markersRect;
     private Image? _pointerImage;
     private TextMeshProUGUI? _headingText;
+
+    // Cozunurluk & yan HUD koridor olcum onbellegi (0 B/frame)
+    private readonly Vector3[] _cornerScratch = new Vector3[4];
+    private RectTransform? _cachedSeaChartMinimapRect;
+    private RectTransform? _cachedBarrelBadgeRect;
+    private RectTransform? _cachedBarrelToastRect;
+    private float _nextExternalProbeTime;
+    private float _cachedLeftReservePx = 24f;
+    private float _cachedRightReservePx = 24f;
+    private int _lastLayoutScreenW = -1;
+    private int _lastLayoutScreenH = -1;
+    private float _lastLayoutCanvasW = -1f;
+    private float _lastLayoutReqWidth = -1f;
+    private float _lastLayoutReqScale = -1f;
+    private CompassCorridorLayout _cachedCorridorLayout = new(740f, 1f, 1044f);
+    private bool _externalPluginCheckDone;
+    private bool _hasSeaChartMod;
+    private bool _hasBarrelLootMod;
 
     private bool _isUiBuilt;
     private bool _hudRootActive;
@@ -208,8 +233,8 @@ internal sealed class CompassHudController : MonoBehaviour
         }
 
         SetHudRootVisible(true);
-        float safeWidth = ResolveSafeCompassWidth(cached.CompassWidth, cached.CompassScale);
-        SyncLayoutAndStyleIfChanged(in cached, safeWidth);
+        CompassCorridorLayout corridor = ResolveSafeCompassLayoutCached(cached.CompassWidth, cached.CompassScale);
+        SyncLayoutAndStyleIfChanged(in cached, in corridor);
 
         Vector3 forward = camTransform!.forward;
         Vector3 up = camTransform.up;
@@ -217,7 +242,7 @@ internal sealed class CompassHudController : MonoBehaviour
 
         UpdateTopHeadingReadout(heading);
 
-        float halfWidth = MathF.Max(200f, safeWidth * 0.5f);
+        float halfWidth = MathF.Max(150f, corridor.SafeTapeWidth * 0.5f);
         float halfSpan = MathF.Max(45f, cached.VisibleAngleSpan * 0.5f);
         float globalOpacity = cached.CompassOpacity;
         bool showMinor = cached.ShowMinorFiveDegreeTicks;
@@ -226,17 +251,207 @@ internal sealed class CompassHudController : MonoBehaviour
         UpdateWaypoints(in cached, localPlayer!, camTransform, heading, halfSpan, halfWidth, globalOpacity);
     }
 
-    private float ResolveSafeCompassWidth(float requestedWidth, float scale)
+    private CompassCorridorLayout ResolveSafeCompassLayoutCached(float requestedWidth, float requestedScale)
     {
-        if (_canvas == null)
+        if (_canvas == null || _canvasRect == null)
         {
-            return requestedWidth;
+            return new CompassCorridorLayout(requestedWidth, requestedScale, 1920f);
         }
 
-        float canvasScale = Mathf.Max(0.01f, _canvas.scaleFactor);
-        float canvasW = Screen.width / canvasScale;
-        float safeBudget = MathF.Max(380f, (canvasW - 580f) / MathF.Max(0.70f, scale));
-        return MathF.Min(requestedWidth, safeBudget);
+        if (!_externalPluginCheckDone)
+        {
+            _externalPluginCheckDone = true;
+            _hasSeaChartMod = Chainloader.PluginInfos != null && Chainloader.PluginInfos.ContainsKey(SeaChartPluginGuid);
+            _hasBarrelLootMod = Chainloader.PluginInfos != null && Chainloader.PluginInfos.ContainsKey(BarrelLootPluginGuid);
+            _cachedLeftReservePx = _hasSeaChartMod ? CompassMath.DefaultLeftReservePx : 24f;
+            _cachedRightReservePx = _hasBarrelLootMod ? CompassMath.DefaultRightReservePx : 24f;
+        }
+
+        Rect canvasLocalRect = _canvasRect.rect;
+        float canvasW = canvasLocalRect.width > 10f
+            ? canvasLocalRect.width
+            : (Screen.width / Mathf.Max(0.01f, _canvas.scaleFactor));
+
+        float now = Time.unscaledTime;
+        bool screenOrConfigChanged =
+            Screen.width != _lastLayoutScreenW ||
+            Screen.height != _lastLayoutScreenH ||
+            MathF.Abs(canvasW - _lastLayoutCanvasW) > 0.5f ||
+            MathF.Abs(requestedWidth - _lastLayoutReqWidth) > 0.5f ||
+            MathF.Abs(requestedScale - _lastLayoutReqScale) > 0.002f;
+
+        if (!screenOrConfigChanged && now < _nextExternalProbeTime)
+        {
+            return _cachedCorridorLayout;
+        }
+
+        _nextExternalProbeTime = now + 1.0f;
+        RefreshExternalSideReserves(canvasLocalRect, canvasW);
+
+        _lastLayoutScreenW = Screen.width;
+        _lastLayoutScreenH = Screen.height;
+        _lastLayoutCanvasW = canvasW;
+        _lastLayoutReqWidth = requestedWidth;
+        _lastLayoutReqScale = requestedScale;
+
+        _cachedCorridorLayout = CompassMath.ResolveSafeCompassLayout(
+            requestedWidth: requestedWidth,
+            scale: requestedScale,
+            canvasWidth: canvasW,
+            leftReservedPx: _cachedLeftReservePx,
+            rightReservedPx: _cachedRightReservePx,
+            vignetteExtraPx: CompassMath.VignetteExtraWidthPx);
+
+        return _cachedCorridorLayout;
+    }
+
+    private void RefreshExternalSideReserves(Rect canvasLocalRect, float canvasW)
+    {
+        const float MinBaseReserve = 24f;
+        const float SafetyGap = 16f;
+
+        if (_hasSeaChartMod)
+        {
+            if (_cachedSeaChartMinimapRect == null)
+            {
+                GameObject? go = GameObject.Find("SeaChart_MinimapRoot");
+                if (go != null)
+                {
+                    _cachedSeaChartMinimapRect = go.GetComponent<RectTransform>();
+                }
+            }
+
+            if (_cachedSeaChartMinimapRect != null)
+            {
+                if (_cachedSeaChartMinimapRect.gameObject.activeInHierarchy &&
+                    TryMeasureRectInCanvas(_cachedSeaChartMinimapRect, canvasLocalRect, out float minX, out float maxX, out _, out float maxY))
+                {
+                    // Yalnizca sol ust bolgede duruyorsa orta-ust pusuladan yer ayir (BottomLeft/BottomRight ise cakisma olmaz)
+                    bool inTopHalf = maxY > (canvasLocalRect.height * 0.45f);
+                    bool inLeftHalf = minX < (canvasW * 0.45f);
+                    _cachedLeftReservePx = (inTopHalf && inLeftHalf) ? MathF.Max(MinBaseReserve, maxX + SafetyGap) : MinBaseReserve;
+                }
+                else
+                {
+                    // Kullanici F10 ile minimapi gizlediyse sol ust serbest kalir
+                    _cachedLeftReservePx = MinBaseReserve;
+                }
+            }
+            else
+            {
+                _cachedLeftReservePx = CompassMath.DefaultLeftReservePx;
+            }
+        }
+        else
+        {
+            _cachedLeftReservePx = MinBaseReserve;
+        }
+
+        if (_hasBarrelLootMod)
+        {
+            if (_cachedBarrelBadgeRect == null)
+            {
+                GameObject? go = GameObject.Find("CompactHudBadge");
+                if (go != null)
+                {
+                    _cachedBarrelBadgeRect = go.GetComponent<RectTransform>();
+                }
+            }
+
+            if (_cachedBarrelToastRect == null)
+            {
+                GameObject? go = GameObject.Find("TopRightToastStack");
+                if (go != null)
+                {
+                    _cachedBarrelToastRect = go.GetComponent<RectTransform>();
+                }
+            }
+
+            float rightReserve = MinBaseReserve;
+            if (_cachedBarrelBadgeRect != null &&
+                _cachedBarrelBadgeRect.gameObject.activeInHierarchy &&
+                TryMeasureRectInCanvas(_cachedBarrelBadgeRect, canvasLocalRect, out float bMinX, out _, out _, out _))
+            {
+                rightReserve = MathF.Max(rightReserve, (canvasW - bMinX) + SafetyGap);
+            }
+
+            if (_cachedBarrelToastRect != null &&
+                _cachedBarrelToastRect.gameObject.activeInHierarchy &&
+                TryMeasureRectInCanvas(_cachedBarrelToastRect, canvasLocalRect, out float tMinX, out _, out _, out _))
+            {
+                rightReserve = MathF.Max(rightReserve, (canvasW - tMinX) + SafetyGap);
+            }
+
+            // Toast gelip giderken pusula genisliginin titrememesi icin aktif degilken bile dar ekran dostu alt koruma koru
+            if (rightReserve <= MinBaseReserve + 1f && _cachedBarrelBadgeRect == null)
+            {
+                rightReserve = CompassMath.DefaultRightReservePx;
+            }
+            else if (rightReserve <= MinBaseReserve + 1f && _cachedBarrelBadgeRect != null && !_cachedBarrelBadgeRect.gameObject.activeInHierarchy)
+            {
+                // F8 gizli ama toast yigini sag ustte gorunebilir: toast alani olculuyorsa veya minimum yedek
+                if (_cachedBarrelToastRect != null &&
+                    TryMeasureRectInCanvas(_cachedBarrelToastRect, canvasLocalRect, out float tFallbackMinX, out _, out _, out _))
+                {
+                    rightReserve = MathF.Max(rightReserve, (canvasW - tFallbackMinX) + SafetyGap);
+                }
+            }
+
+            _cachedRightReservePx = rightReserve;
+        }
+        else
+        {
+            _cachedRightReservePx = MinBaseReserve;
+        }
+    }
+
+    private bool TryMeasureRectInCanvas(
+        RectTransform target,
+        Rect canvasLocalRect,
+        out float minXFromLeft,
+        out float maxXFromLeft,
+        out float minYFromBottom,
+        out float maxYFromBottom)
+    {
+        minXFromLeft = 0f;
+        maxXFromLeft = 0f;
+        minYFromBottom = 0f;
+        maxYFromBottom = 0f;
+
+        if (_canvasRect == null)
+        {
+            return false;
+        }
+
+        target.GetWorldCorners(_cornerScratch);
+        float minX = float.PositiveInfinity;
+        float maxX = float.NegativeInfinity;
+        float minY = float.PositiveInfinity;
+        float maxY = float.NegativeInfinity;
+
+        for (int i = 0; i < 4; i++)
+        {
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRect, _cornerScratch[i], null, out Vector2 pt))
+            {
+                continue;
+            }
+
+            if (pt.x < minX) minX = pt.x;
+            if (pt.x > maxX) maxX = pt.x;
+            if (pt.y < minY) minY = pt.y;
+            if (pt.y > maxY) maxY = pt.y;
+        }
+
+        if (maxX <= minX || maxY <= minY)
+        {
+            return false;
+        }
+
+        minXFromLeft = minX - canvasLocalRect.xMin;
+        maxXFromLeft = maxX - canvasLocalRect.xMin;
+        minYFromBottom = minY - canvasLocalRect.yMin;
+        maxYFromBottom = maxY - canvasLocalRect.yMin;
+        return true;
     }
 
     private void HandleHotkeys(in CachedCompassSettings cfg)
@@ -439,6 +654,7 @@ internal sealed class CompassHudController : MonoBehaviour
         _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         _canvas.pixelPerfect = false;
         _canvas.sortingOrder = 15;
+        _canvasRect = _canvas.GetComponent<RectTransform>();
 
         CanvasScaler? scaler = gameObject.GetComponent<CanvasScaler>();
         if (scaler == null)
@@ -531,6 +747,7 @@ internal sealed class CompassHudController : MonoBehaviour
         tapeRt.pivot = new Vector2(0.5f, 0.5f);
         tapeRt.anchoredPosition = new Vector2(0f, -49f);
         tapeRt.sizeDelta = new Vector2(cfg.CompassWidth.Value, 32f);
+        _tapeRect = tapeRt;
 
         bool useTurkish = cfg.UseTurkishDirections.Value;
         _lastLanguageWasTurkish = useTurkish;
@@ -554,6 +771,7 @@ internal sealed class CompassHudController : MonoBehaviour
         markersRt.pivot = new Vector2(0.5f, 1f);
         markersRt.anchoredPosition = new Vector2(0f, -49f);
         markersRt.sizeDelta = new Vector2(cfg.CompassWidth.Value, 90f);
+        _markersRect = markersRt;
 
         for (int i = 0; i < MarkerPoolSize; i++)
         {
@@ -793,11 +1011,11 @@ internal sealed class CompassHudController : MonoBehaviour
         return tmp;
     }
 
-    private void SyncLayoutAndStyleIfChanged(in CachedCompassSettings cfg, float safeWidth)
+    private void SyncLayoutAndStyleIfChanged(in CachedCompassSettings cfg, in CompassCorridorLayout corridor)
     {
-        float scale = cfg.CompassScale;
+        float scale = corridor.SafeScale;
         float topOffset = cfg.TopOffset;
-        float width = safeWidth;
+        float width = corridor.SafeTapeWidth;
         float opacity = cfg.CompassOpacity;
         bool showBackdrop = cfg.ShowBackdropStrip;
         bool useTurkish = cfg.UseTurkishDirections;
@@ -821,7 +1039,17 @@ internal sealed class CompassHudController : MonoBehaviour
                 _hudRootRect.sizeDelta = new Vector2(width, 96f);
                 if (_backdropRect != null)
                 {
-                    _backdropRect.sizeDelta = new Vector2(width + 90f, 38f);
+                    _backdropRect.sizeDelta = new Vector2(width + CompassMath.VignetteExtraWidthPx, 38f);
+                }
+
+                if (_tapeRect != null)
+                {
+                    _tapeRect.sizeDelta = new Vector2(width, 32f);
+                }
+
+                if (_markersRect != null)
+                {
+                    _markersRect.sizeDelta = new Vector2(width, 90f);
                 }
 
                 _lastAppliedWidth = width;

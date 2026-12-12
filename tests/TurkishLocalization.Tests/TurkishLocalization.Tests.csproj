@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\mods\TurkishLocalization\Core\LegacyTextFontPolicy.cs" Link="Core\LegacyTextFontPolicy.cs" />
     <Compile Include="..\..\mods\TurkishLocalization\Core\LocalizationLifecycleGuard.cs" Link="Core\LocalizationLifecycleGuard.cs" />
     <Compile Include="..\..\mods\TurkishLocalization\Core\TurkishTextCasing.cs" Link="Core\TurkishTextCasing.cs" />
     <Compile Include="..\..\mods\TurkishLocalization\Core\TranslationOverrideSerializer.cs" Link="Core\TranslationOverrideSerializer.cs" />

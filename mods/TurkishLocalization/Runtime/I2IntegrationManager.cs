@@ -102,6 +102,7 @@ internal static class I2IntegrationManager
         _isActivatingLanguage = false;
         _isRegisteringSources = false;
         _isInitializingManager = false;
+        _isLocalizingItems = false;
     }
 
     public static void HandleUpdateSourcesPostfix()

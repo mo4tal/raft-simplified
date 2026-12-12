@@ -2,7 +2,14 @@
   <PropertyGroup>
     <AssemblyName>RaftQoL</AssemblyName>
     <RootNamespace>RaftSimplified.RaftQoL</RootNamespace>
-    <Version>1.2.0</Version>
-    <Description>Sıfır tahsisli +N eşya bildirimi birleştirici, zırhlı/güçlendirilmiş sal temelleri için saldırıda 2x dayanıklılık + global uyarı ve vanilla uyumlu oyuncu envanteri Sırala (Sort) butonu.</Description>
+    <Version>1.3.0</Version>
+    <Description>Sıfır tahsisli +N eşya bildirimi birleştirici, zırhlı/güçlendirilmiş sal temelleri için saldırıda 2x dayanıklılık + global uyarı ve Envanter başlık köşesine milimetrik hizalı Sırala (Sort) butonu.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>$(RaftManagedDir)/Unity.TextMeshPro.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
 </Project>

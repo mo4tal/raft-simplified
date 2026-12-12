@@ -1,7 +1,7 @@
-# 🎯 `MobHealthBar` (`v1.1.0`) — Vanilla Raft Estetiğinde Yaratık Can Barı
+# 🎯 `MobHealthBar` (`v1.1.1`) — Vanilla Raft Estetiğinde Yaratık Can Barı
 
 Plugin GUID: `com.mo4tal.raft.mob-health-bar`  
-Sürüm: `1.1.0`
+Sürüm: `1.1.1`
 
 **MobHealthBar**, Redbeet Interactive tarafından Raft'ın kendi kullanıcı arayüzü için tasarlanmış hissi veren, her mesafede sıfır bulanıklıklı (`Screen-Space Overlay` projeksiyonlu), RPG gecikmeli hasar izli (`damage-chip`) ve kare başına **`0 B` GC tahsisatlı** baş üstü yaratık can barı eklentisidir.
 
@@ -31,6 +31,6 @@ Sürüm: `1.1.0`
 - `[03. Evcil Hayvanlar]`: `HideFullHpDomestic` (`true`), `ShowDomesticOnAim` (`true`), `DomesticAimMaxDistance` (`10`), `ShowCustomPetNames` (`true`)
 - `[04. Gorunum ve Tipografi]`: `LanguageMode` (`Turkish`), `HpFormat` (`CurrentAndMax`), `ShowCreatureName`, `HitDeltaMode` (`InlineMinimal`), `ChipHoldSeconds`, `ChipGlideSpeed`, `UiScaleMultiplier` (`1.0`), `NearScale` (`0.96`), `FarScale` (`0.68`), `BarOpacity` (`0.78`)
 
-### `v1.1.0` İyileştirmeleri
-- **Daha Kompakt ve Şeffaf Tasarım:** Bar genişliği/yüksekliği inceltildi (`128×10 px`, Boss `188×13 px`), ahşap çerçeve ve dolgu alfa kanalları okyanus/doğa manzarasını kapatmayacak düzeyde yarı şeffaflaştırıldı (`BarOpacity = 0.78`).
-- **Tek Geçişli SDF Underlay Optimizasyonu:** Slot başına 3 ekstra gölge `TextMeshProUGUI` bileşeni yerine paylaşımlı SDF `Underlay` shader materyaline geçilerek TMP mesh yükü yarıya indirildi; kare içi `ConfigEntry` ve renk/pozisyon dirty-check önbelleklemesi eklendi.
+### `v1.1.1` İyileştirmeleri
+- **Kanvas Sınırı Koruması & `OnDestroy` Temizliği:** Tüm bar ve hasar farkı (`HitDeltaGroup`) konumları `_canvasRect.rect` ölçekli ekran kenar boşlukları içinde kırpılarak `4:3`, `16:10` ve ultra geniş (`21:9` / `32:9`) çözünürlüklerde kenardan taşma önlendi; oyun kapanışı dışındaki devre dışı bırakmalarda (`DestroyIfQuitting`) prosedürel dokular güvenle serbest bırakılır.
+- **Tek Geçişli SDF Underlay Optimizasyonu (`v1.1.0+`):** Slot başına 3 ekstra gölge `TextMeshProUGUI` bileşeni yerine paylaşımlı SDF `Underlay` shader materyali, daraltılmış bar boyutları (`128×10 px`, Boss `188×13 px`) ve kare içi `ConfigEntry`/kirli-durum önbelleklemesi.

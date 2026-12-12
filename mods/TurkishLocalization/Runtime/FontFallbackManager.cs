@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using HarmonyLib;
 using I2.Loc;
+using RaftSimplified.TurkishLocalization.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -55,21 +57,37 @@ internal static class FontFallbackManager
 
     private const int MaxTrackedLegacyTexts = 4096;
 
+    private static readonly AccessTools.FieldRef<BuildingUI_CostBox, Text?> BuildingCostBoxLabelRef =
+        AccessTools.FieldRefAccess<BuildingUI_CostBox, Text?>("label");
+
+    private static readonly AccessTools.FieldRef<BuildingUI_CostBox, Text?> BuildingCostBoxDisplayNameRef =
+        AccessTools.FieldRefAccess<BuildingUI_CostBox, Text?>("displayName");
+
+    private static readonly AccessTools.FieldRef<DisplayText, Text?> DisplayTextComponentRef =
+        AccessTools.FieldRefAccess<DisplayText, Text?>("textComponent");
+
     private readonly struct OriginalTextFontEntry
     {
         public readonly Text TextComponent;
         public readonly Font OriginalFont;
+        public readonly VerticalWrapMode OriginalVerticalOverflow;
 
-        public OriginalTextFontEntry(Text textComponent, Font originalFont)
+        public OriginalTextFontEntry(
+            Text textComponent,
+            Font originalFont,
+            VerticalWrapMode originalVerticalOverflow)
         {
             TextComponent = textComponent;
             OriginalFont = originalFont;
+            OriginalVerticalOverflow = originalVerticalOverflow;
         }
     }
 
     private static readonly HashSet<int> ProcessedTmpFontAssetIds = new();
     private static readonly Dictionary<int, Font?> LegacyFontReplacementById = new();
     private static readonly Dictionary<int, OriginalTextFontEntry> SwappedLegacyTextsById = new();
+    private static readonly List<MonoBehaviour> ParentBehavioursBuffer = new(16);
+    private static readonly List<int> DeadLegacyTextIdsBuffer = new(64);
 
     private static Font? _regularTurkishFont;
     private static Font? _boldTurkishFont;
@@ -127,13 +145,20 @@ internal static class FontFallbackManager
         ProcessedTmpFontAssetIds.Clear();
         LegacyFontReplacementById.Clear();
         SwappedLegacyTextsById.Clear();
+        ParentBehavioursBuffer.Clear();
+        DeadLegacyTextIdsBuffer.Clear();
+        _regularTurkishFont = null;
+        _boldTurkishFont = null;
+        _dynamicTmpFallback = null;
+        _dynamicTmpFromBundledFont = false;
         _initialized = false;
         _isScanningFonts = false;
     }
 
     /// <summary>
     /// Aktif dil Türkçe'den baska bir dile cevrildiginde klasik UI.Text bilesenlerinin
-    /// orijinal vanilya fontlarini (orn. ChineseRocks, calibrib) eksiksiz geri yukler.
+    /// orijinal vanilya fontlarini (orn. ChineseRocks, calibrib) ve dikey sarma modlarini
+    /// eksiksiz geri yukler.
     /// </summary>
     public static void RestoreOriginalLegacyFonts()
     {
@@ -145,25 +170,33 @@ internal static class FontFallbackManager
         foreach (KeyValuePair<int, OriginalTextFontEntry> kv in SwappedLegacyTextsById)
         {
             Text txt = kv.Value.TextComponent;
-            Font orig = kv.Value.OriginalFont;
-            if (txt != null && orig != null && !ReferenceEquals(txt.font, orig))
+            if (txt == null)
             {
-                txt.font = orig;
-                txt.SetVerticesDirty();
+                continue;
             }
+
+            RestoreEntryToText(txt, kv.Value);
         }
 
         SwappedLegacyTextsById.Clear();
     }
 
     /// <summary>
-    /// Text.OnEnable kancasindan cagrilir. Yalnizca aktif dil Türkçe iken O(1) int InstanceID
-    /// sozluk aramasi yapar; Ingilizce veya diger dillerde vanilya fontlara hic dokunmaz.
+    /// Text.OnEnable ve LocalizeTarget_UnityUI_Text.DoLocalize kancalarindan cagrilir.
+    /// Slot/sayici bilesenlerini LegacyTextFontPolicy ile kesin olarak korur; yalnizca aktif dil
+    /// Türkçe iken yerellestirilmis klasik metinleri O(1) int InstanceID sozluk aramasiyla yukseltir.
     /// </summary>
     public static void UpgradeLegacyTextIfNeeded(Text? text)
     {
         if (!_initialized || text == null || !I2IntegrationManager.IsTurkishCurrentlyActive())
         {
+            return;
+        }
+
+        int textId = text.GetInstanceID();
+        if (ShouldPreserveLegacyCounterFont(text))
+        {
+            RestoreSingleLegacyTextIfTracked(text, textId);
             return;
         }
 
@@ -180,42 +213,292 @@ internal static class FontFallbackManager
             LegacyFontReplacementById[fontId] = replacement;
         }
 
-        if (replacement != null && !ReferenceEquals(currentFont, replacement))
-        {
-            int textId = text.GetInstanceID();
-            if (!SwappedLegacyTextsById.ContainsKey(textId))
-            {
-                if (SwappedLegacyTextsById.Count >= MaxTrackedLegacyTexts)
-                {
-                    PruneDeadLegacyTextEntries();
-                }
+        bool needsFontSwap = replacement != null && !ReferenceEquals(currentFont, replacement);
+        Font effectiveFont = needsFontSwap ? replacement! : currentFont;
 
-                if (SwappedLegacyTextsById.Count < MaxTrackedLegacyTexts)
-                {
-                    SwappedLegacyTextsById[textId] = new OriginalTextFontEntry(text, currentFont);
-                }
+        bool usesTurkishNoto = IsBundledRaftFontName(effectiveFont.name) ||
+                               ReferenceEquals(effectiveFont, _regularTurkishFont) ||
+                               ReferenceEquals(effectiveFont, _boldTurkishFont);
+
+        bool needsVerticalOverflow = usesTurkishNoto && ShouldApplyVerticalOverflow(text);
+
+        if (!needsFontSwap && !needsVerticalOverflow)
+        {
+            return;
+        }
+
+        if (!SwappedLegacyTextsById.ContainsKey(textId))
+        {
+            if (SwappedLegacyTextsById.Count >= MaxTrackedLegacyTexts)
+            {
+                PruneDeadLegacyTextEntries();
             }
 
-            text.font = replacement;
+            if (SwappedLegacyTextsById.Count < MaxTrackedLegacyTexts)
+            {
+                SwappedLegacyTextsById[textId] = new OriginalTextFontEntry(
+                    text,
+                    currentFont,
+                    text.verticalOverflow);
+            }
+        }
+
+        if (needsFontSwap)
+        {
+            text.font = replacement!;
+        }
+
+        if (needsVerticalOverflow)
+        {
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+        }
+
+        text.SetVerticesDirty();
+    }
+
+    private static void RestoreSingleLegacyTextIfTracked(Text text, int textId)
+    {
+        if (!SwappedLegacyTextsById.TryGetValue(textId, out OriginalTextFontEntry entry))
+        {
+            return;
+        }
+
+        RestoreEntryToText(text, entry);
+        SwappedLegacyTextsById.Remove(textId);
+    }
+
+    private static void RestoreEntryToText(Text text, in OriginalTextFontEntry entry)
+    {
+        bool changed = false;
+        if (entry.OriginalFont != null && !ReferenceEquals(text.font, entry.OriginalFont))
+        {
+            text.font = entry.OriginalFont;
+            changed = true;
+        }
+
+        if (text.verticalOverflow != entry.OriginalVerticalOverflow)
+        {
+            text.verticalOverflow = entry.OriginalVerticalOverflow;
+            changed = true;
+        }
+
+        if (changed)
+        {
             text.SetVerticesDirty();
         }
     }
 
+    private static bool ShouldPreserveLegacyCounterFont(Text text)
+    {
+        string? rawText = text.text;
+        string objectName = text.gameObject.name;
+        string? fieldName = null;
+        string? hierarchyName = null;
+        bool hasI2Localize = false;
+        bool isSlotOrCounterComponent = false;
+        bool isExplicitDisplayOrDescriptionField = false;
+
+        ParentBehavioursBuffer.Clear();
+        try
+        {
+            text.GetComponentsInParent(includeInactive: true, ParentBehavioursBuffer);
+            for (int i = 0; i < ParentBehavioursBuffer.Count; i++)
+            {
+                MonoBehaviour? mb = ParentBehavioursBuffer[i];
+                if (mb == null)
+                {
+                    continue;
+                }
+
+                switch (mb)
+                {
+                    case Localize loc:
+                        if (ReferenceEquals(loc.gameObject, text.gameObject))
+                        {
+                            hasI2Localize = true;
+                        }
+                        break;
+
+                    case Slot:
+                        isSlotOrCounterComponent = true;
+                        hierarchyName ??= "Slot";
+                        break;
+
+                    case Hotbar:
+                        hierarchyName ??= "Hotbar";
+                        break;
+
+                    case BingoMenuItem:
+                        hierarchyName ??= "BingoMenuItem";
+                        break;
+
+                    case ItemCostBox icb:
+                        hierarchyName ??= "ItemCostBox";
+                        if (ReferenceEquals(icb.costLabel, text))
+                        {
+                            isSlotOrCounterComponent = true;
+                            fieldName ??= "costLabel";
+                        }
+                        else if (ReferenceEquals(icb.displayName, text))
+                        {
+                            isExplicitDisplayOrDescriptionField = true;
+                            fieldName ??= "displayName";
+                        }
+                        break;
+
+                    case BuildingUI_CostBox bcb:
+                        hierarchyName ??= "BuildingUI_CostBox";
+                        if (ReferenceEquals(BuildingCostBoxLabelRef(bcb), text))
+                        {
+                            isSlotOrCounterComponent = true;
+                            fieldName ??= "label";
+                        }
+                        else if (ReferenceEquals(BuildingCostBoxDisplayNameRef(bcb), text))
+                        {
+                            isExplicitDisplayOrDescriptionField = true;
+                            fieldName ??= "displayName";
+                        }
+                        break;
+
+                    case UI_Cost uic:
+                        hierarchyName ??= "UI_Cost";
+                        if (ReferenceEquals(uic.amount, text))
+                        {
+                            isSlotOrCounterComponent = true;
+                            fieldName ??= "amount";
+                        }
+                        else if (ReferenceEquals(uic.name, text) || ReferenceEquals(uic.description, text))
+                        {
+                            isExplicitDisplayOrDescriptionField = true;
+                            fieldName ??= ReferenceEquals(uic.name, text) ? "displayName" : "description";
+                        }
+                        break;
+
+                    case Inventory inv:
+                        if (ReferenceEquals(inv.draggingText, text))
+                        {
+                            isSlotOrCounterComponent = true;
+                            fieldName ??= "draggingText";
+                        }
+                        break;
+
+                    case SelectedRecipeBox srb:
+                        if (ReferenceEquals(srb.craftAmountText, text))
+                        {
+                            isSlotOrCounterComponent = true;
+                            fieldName ??= "craftAmountText";
+                        }
+                        else if (ReferenceEquals(srb.recipeLabel, text) || ReferenceEquals(srb.recipeDescription, text))
+                        {
+                            isExplicitDisplayOrDescriptionField = true;
+                            fieldName ??= ReferenceEquals(srb.recipeLabel, text) ? "recipeLabel" : "recipeDescription";
+                        }
+                        break;
+
+                    case InventoryPickupMenuItem ipmi:
+                        if (ReferenceEquals(ipmi.amountTextComponent, text))
+                        {
+                            isSlotOrCounterComponent = true;
+                            fieldName ??= "amountTextComponent";
+                        }
+                        else if (ReferenceEquals(ipmi.nameTextComponent, text))
+                        {
+                            isExplicitDisplayOrDescriptionField = true;
+                            fieldName ??= "nameText";
+                        }
+                        break;
+
+                    case DisplayText dt:
+                        if (ReferenceEquals(DisplayTextComponentRef(dt), text))
+                        {
+                            isExplicitDisplayOrDescriptionField = true;
+                        }
+                        break;
+
+                    case CanvasHelper ch:
+                        if (ReferenceEquals(ch.dropText, text))
+                        {
+                            isExplicitDisplayOrDescriptionField = true;
+                        }
+                        break;
+                }
+            }
+        }
+        finally
+        {
+            ParentBehavioursBuffer.Clear();
+        }
+
+        if (hierarchyName == null &&
+            !isSlotOrCounterComponent &&
+            !isExplicitDisplayOrDescriptionField)
+        {
+            Transform? parent = text.transform.parent;
+            for (int depth = 0; parent != null && depth < 4; depth++, parent = parent.parent)
+            {
+                string parentName = parent.name;
+                if (LegacyTextFontPolicy.IsSlotOrCounterHierarchyName(parentName))
+                {
+                    hierarchyName = parentName;
+                    break;
+                }
+            }
+        }
+
+        return LegacyTextFontPolicy.ShouldPreserveOriginalSlotOrCounterFont(
+            rawText,
+            objectName,
+            fieldName,
+            hierarchyName,
+            hasI2Localize,
+            isSlotOrCounterComponent,
+            isExplicitDisplayOrDescriptionField);
+    }
+
+    private static bool ShouldApplyVerticalOverflow(Text text)
+    {
+        if (text.verticalOverflow != VerticalWrapMode.Truncate)
+        {
+            return false;
+        }
+
+        RectTransform? rectTransform = text.rectTransform;
+        float rectHeight = 0f;
+        if (rectTransform != null)
+        {
+            rectHeight = rectTransform.rect.height;
+            if (rectHeight <= 0f && Mathf.Approximately(rectTransform.anchorMin.y, rectTransform.anchorMax.y))
+            {
+                rectHeight = rectTransform.sizeDelta.y;
+            }
+        }
+
+        return LegacyTextFontPolicy.ShouldUseVerticalOverflow(
+            isCurrentlyTruncated: true,
+            resizeTextForBestFit: text.resizeTextForBestFit,
+            isHorizontalOverflow: text.horizontalOverflow == HorizontalWrapMode.Overflow,
+            rectHeight: rectHeight,
+            fontSize: text.fontSize,
+            text: text.text);
+    }
+
     private static void PruneDeadLegacyTextEntries()
     {
-        var deadKeys = new List<int>(64);
+        DeadLegacyTextIdsBuffer.Clear();
         foreach (KeyValuePair<int, OriginalTextFontEntry> kv in SwappedLegacyTextsById)
         {
             if (kv.Value.TextComponent == null)
             {
-                deadKeys.Add(kv.Key);
+                DeadLegacyTextIdsBuffer.Add(kv.Key);
             }
         }
 
-        for (int i = 0; i < deadKeys.Count; i++)
+        for (int i = 0; i < DeadLegacyTextIdsBuffer.Count; i++)
         {
-            SwappedLegacyTextsById.Remove(deadKeys[i]);
+            SwappedLegacyTextsById.Remove(DeadLegacyTextIdsBuffer[i]);
         }
+
+        DeadLegacyTextIdsBuffer.Clear();
     }
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -481,6 +764,11 @@ internal static class FontFallbackManager
         _isScanningFonts = true;
         try
         {
+            if (SwappedLegacyTextsById.Count > 0)
+            {
+                PruneDeadLegacyTextEntries();
+            }
+
             EnsureBaseFontsResolved();
             EnsureTmpFallbackCreatedAndAttached();
 

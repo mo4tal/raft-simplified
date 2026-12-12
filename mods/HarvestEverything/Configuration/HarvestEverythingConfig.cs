@@ -40,10 +40,16 @@ public sealed class HarvestEverythingConfig
     public HarvestSafetyOptions CachedSafetyOptions { get; private set; } = new();
     public HarvestBalanceOptions CachedBalanceOptions { get; private set; } = new();
     public bool CachedEnabled { get; private set; } = true;
+    public bool CachedDefaultHarvestModeActive { get; private set; } = true;
     public KeyCode CachedToggleSafetyModeKey { get; private set; } = KeyCode.F9;
+    public KeyCode CachedRequireModifierKey { get; private set; } = KeyCode.None;
     public float CachedHarvestRange { get; private set; } = 4.5f;
+    public bool CachedConsumeToolDurability { get; private set; } = true;
+    public bool CachedAllowLargeStructures { get; private set; }
     public bool CachedShowCrosshairIndicator { get; private set; } = true;
     public bool CachedShowVanillaAimIcon { get; private set; } = true;
+    public bool CachedEnableHitPulseAndShrink { get; private set; } = true;
+    public bool CachedSyncPropBreakInMultiplayer { get; private set; }
 
     public HarvestEverythingConfig(ConfigFile config)
     {
@@ -216,9 +222,15 @@ public sealed class HarvestEverythingConfig
         };
 
         CachedEnabled = Enabled.Value;
+        CachedDefaultHarvestModeActive = DefaultHarvestModeActive.Value;
         CachedToggleSafetyModeKey = ToggleSafetyModeKey.Value;
+        CachedRequireModifierKey = RequireModifierKey.Value;
         CachedHarvestRange = Mathf.Clamp(HarvestRange.Value, 2f, 8f);
+        CachedConsumeToolDurability = ConsumeToolDurability.Value;
+        CachedAllowLargeStructures = AllowLargeStructures.Value;
         CachedShowCrosshairIndicator = ShowCrosshairIndicator.Value;
         CachedShowVanillaAimIcon = ShowVanillaAimIcon.Value;
+        CachedEnableHitPulseAndShrink = EnableHitPulseAndShrink.Value;
+        CachedSyncPropBreakInMultiplayer = SyncPropBreakInMultiplayer.Value;
     }
 }

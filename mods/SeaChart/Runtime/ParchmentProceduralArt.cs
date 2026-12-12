@@ -5,15 +5,17 @@ using UnityEngine;
 namespace RaftSimplified.SeaChart.Runtime;
 
 /// <summary>
-/// Denizci Parşömen Haritası ve Yarı-3D HUD Minimap için 9-dilimli yıpranmış parşömen kağıdı,
-/// pirinç perçinli çerçeve, ahşap rulo başlıkları, pusula gülü filigranı, rüzgar oku,
-/// çapa/yelken ikonları ve 64x64 envanter/üretim ikonu üreten ve çıkışta serbest bırakan varlık deposu.
+/// Denizci Parşömen Haritası ve Yarı-3D HUD Minimap için tam opak kartografik deniz zemini,
+/// 9-dilimli yıpranmış parşömen kağıdı, pirinç perçinli çerçeve, ahşap paneller,
+/// pusula gülü filigranı, yön/ada/pin ikonları ve 64x64 envanter ikonu üreten varlık deposu.
 /// </summary>
 internal static class ParchmentProceduralArt
 {
-    private static readonly List<UnityEngine.Object> OwnedAssets = new(32);
+    private static readonly List<UnityEngine.Object> OwnedAssets = new(40);
 
     public static Sprite? ParchmentScrollSheet { get; private set; }
+    public static Sprite? CartographicSeaBackdropSprite { get; private set; }
+    public static Sprite? CartographicGridOverlaySprite { get; private set; }
     public static Sprite? BrassBezelFrame { get; private set; }
     public static Sprite? MinimapCircularMask { get; private set; }
     public static Sprite? WoodInsetPanel { get; private set; }
@@ -33,10 +35,12 @@ internal static class ParchmentProceduralArt
         }
 
         ParchmentScrollSheet = BuildParchmentSheetSprite();
+        CartographicSeaBackdropSprite = BuildCartographicSeaBackdropSprite();
+        CartographicGridOverlaySprite = BuildCartographicGridOverlaySprite();
         BrassBezelFrame = BuildBrassBezelSprite();
         MinimapCircularMask = BuildCircleMaskSprite(128);
-        WoodInsetPanel = BuildRoundedPanelSprite("SeaChart_WoodInset", 32, 6f, new Color32(34, 24, 17, 232), new Color32(23, 16, 11, 240), new Color32(158, 125, 76, 195));
-        WoodButtonSprite = BuildRoundedPanelSprite("SeaChart_WoodBtn", 28, 5f, new Color32(74, 54, 34, 245), new Color32(48, 35, 22, 245), new Color32(194, 156, 98, 210));
+        WoodInsetPanel = BuildRoundedPanelSprite("SeaChart_WoodInset", 32, 6f, new Color32(34, 24, 17, 250), new Color32(22, 15, 10, 252), new Color32(168, 134, 82, 225));
+        WoodButtonSprite = BuildRoundedPanelSprite("SeaChart_WoodBtn", 28, 5f, new Color32(82, 58, 35, 252), new Color32(52, 37, 23, 252), new Color32(204, 165, 102, 235));
         CompassRoseWatermark = BuildCompassRoseSprite(128);
         SolidPixelSprite = BuildSolidPixelSprite();
         CircleMarkerSprite = BuildCircleMaskSprite(32);
@@ -80,11 +84,10 @@ internal static class ParchmentProceduralArt
                 }
                 else
                 {
-                    // Harita üzerinde mavi deniz ve kırmızı X/pin işareti
                     float sea = SdRoundedBox(px, py, 14f, 12f, 2f);
                     if (sea < 0f)
                     {
-                        col = Color.Lerp(col, new Color(0.24f, 0.52f, 0.60f, 1f), 0.35f);
+                        col = Color.Lerp(col, new Color(0.20f, 0.48f, 0.58f, 1f), 0.45f);
                     }
 
                     float pin = MathF.Sqrt((px - 5f) * (px - 5f) + (py - 3f) * (py - 3f)) - 3.6f;
@@ -121,9 +124,8 @@ internal static class ParchmentProceduralArt
                 float px = (x + 0.5f) - halfW;
                 float nx = px / halfW;
 
-                // Hafif dalgalı yıpranmış parşömen kenarı
-                float edgeWave = Mathf.Sin(x * 0.42f) * 0.6f + Mathf.Cos(y * 0.37f) * 0.6f;
-                float d = SdRoundedBox(px, py, halfW - 3.0f, halfH - 3.0f, 9f) + edgeWave * 0.35f;
+                float edgeWave = Mathf.Sin(x * 0.42f) * 0.5f + Mathf.Cos(y * 0.37f) * 0.5f;
+                float d = SdRoundedBox(px, py, halfW - 3.0f, halfH - 3.0f, 9f) + edgeWave * 0.3f;
                 float cov = Mathf.Clamp01(0.6f - d);
                 if (cov <= 0.002f)
                 {
@@ -131,14 +133,13 @@ internal static class ParchmentProceduralArt
                     continue;
                 }
 
-                // Sıcak parşömen kağıdı + denizci haritası kartografik yaşlandırma gradyanı
+                // %100 opak sıcak yaşlandırılmış denizci parşömen kağıdı
                 float radial = Mathf.Clamp01(Mathf.Sqrt(nx * nx + ny * ny) * 0.72f);
                 float grain = (Mathf.Sin(x * 0.65f + y * 0.21f) * 0.015f) + (Mathf.Cos(y * 0.53f) * 0.010f);
-                Color center = new(0.89f + grain, 0.81f + grain, 0.64f + grain * 0.8f, 0.985f);
-                Color agedEdge = new(0.66f, 0.52f, 0.34f, 0.99f);
+                Color center = new(0.90f + grain, 0.82f + grain, 0.65f + grain * 0.8f, 1.0f);
+                Color agedEdge = new(0.68f, 0.54f, 0.35f, 1.0f);
                 Color col = Color.Lerp(center, agedEdge, radial * radial);
 
-                // İnce iç mürekkep çerçeve çizgisi
                 float innerLine = Mathf.Abs((-d) - 5.2f);
                 if (innerLine < 0.8f)
                 {
@@ -147,12 +148,127 @@ internal static class ParchmentProceduralArt
 
                 float outerRim = Mathf.Clamp01(1.6f + d);
                 col = Color.Lerp(col, new Color(0.14f, 0.09f, 0.05f, 1f), outerRim * 0.90f);
-                col.a *= cov;
+                col.a = cov;
                 pixels[y * w + x] = col;
             }
         }
 
         return CreateManagedSprite("SeaChart_ParchmentSheet", w, h, pixels, new Vector4(22f, 22f, 22f, 22f));
+    }
+
+    private static Sprite BuildCartographicSeaBackdropSprite()
+    {
+        const int size = 256;
+        var pixels = new Color32[size * size];
+        float half = size * 0.5f;
+
+        Color deepSeaCenter = new(0.12f, 0.30f, 0.37f, 1.0f);
+        Color midSea = new(0.09f, 0.23f, 0.29f, 1.0f);
+        Color parchmentRim = new(0.22f, 0.27f, 0.25f, 1.0f);
+        Color gridLine = new(0.42f, 0.66f, 0.70f, 1.0f);
+        Color borderBrass = new(0.68f, 0.54f, 0.32f, 1.0f);
+
+        for (int y = 0; y < size; y++)
+        {
+            float py = (y + 0.5f) - half;
+            float ny = py / half;
+            for (int x = 0; x < size; x++)
+            {
+                float px = (x + 0.5f) - half;
+                float nx = px / half;
+
+                float r = Mathf.Clamp01(Mathf.Sqrt((nx * nx) + (ny * ny)) * 0.76f);
+                float wave = Mathf.Sin((x * 0.09f) + Mathf.Cos(y * 0.06f) * 1.4f) * 0.012f
+                           + Mathf.Cos((y * 0.11f) - Mathf.Sin(x * 0.05f) * 1.2f) * 0.010f;
+                float contour = Mathf.Abs(Mathf.Sin((x * 0.045f) + (y * 0.035f) + Mathf.Sin(x * 0.02f) * 2.1f));
+
+                Color col = Color.Lerp(deepSeaCenter, midSea, r);
+                col = Color.Lerp(col, parchmentRim, Mathf.Pow(r, 3.0f) * 0.36f);
+                col.r = Mathf.Clamp01(col.r + wave);
+                col.g = Mathf.Clamp01(col.g + wave * 1.1f);
+                col.b = Mathf.Clamp01(col.b + wave * 1.2f);
+
+                // İnce batimetrik eşyükselti deniz akıntısı çizgileri
+                if (contour < 0.05f)
+                {
+                    col = Color.Lerp(col, gridLine, (1f - contour / 0.05f) * 0.12f);
+                }
+
+                // Enlem / Boylam kartografik ızgara (her 32 px ana çizgi, 16 px ince işaret)
+                int gx = x % 32;
+                int gy = y % 32;
+                if (gx == 0 || gy == 0)
+                {
+                    col = Color.Lerp(col, gridLine, 0.22f);
+                }
+                else if (x % 16 == 0 && y % 4 < 2)
+                {
+                    col = Color.Lerp(col, gridLine, 0.08f);
+                }
+                else if (y % 16 == 0 && x % 4 < 2)
+                {
+                    col = Color.Lerp(col, gridLine, 0.08f);
+                }
+
+                // Süslü çift çizgili kartografik kenar çerçevesi
+                float edgeDist = Mathf.Min(Mathf.Min(x, size - 1 - x), Mathf.Min(y, size - 1 - y));
+                if (edgeDist <= 2f)
+                {
+                    col = Color.Lerp(col, borderBrass, 0.72f);
+                }
+                else if (Mathf.Abs(edgeDist - 6f) <= 0.75f)
+                {
+                    col = Color.Lerp(col, borderBrass, 0.45f);
+                }
+
+                col.a = 1.0f; // %100 opak garantisi
+                pixels[y * size + x] = col;
+            }
+        }
+
+        return CreateManagedSprite("SeaChart_CartographicSeaBackdrop", size, size, pixels, new Vector4(12f, 12f, 12f, 12f));
+    }
+
+    private static Sprite BuildCartographicGridOverlaySprite()
+    {
+        const int size = 256;
+        var pixels = new Color32[size * size];
+        Color gridCol = new(0.86f, 0.78f, 0.58f, 1.0f);
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float alpha = 0f;
+                if (x % 64 == 0 || y % 64 == 0)
+                {
+                    alpha = 0.14f;
+                }
+
+                float edgeDist = Mathf.Min(Mathf.Min(x, size - 1 - x), Mathf.Min(y, size - 1 - y));
+                if (edgeDist <= 1.5f)
+                {
+                    alpha = Mathf.Max(alpha, 0.65f);
+                }
+                else if (Mathf.Abs(edgeDist - 5f) <= 0.6f)
+                {
+                    alpha = Mathf.Max(alpha, 0.35f);
+                }
+
+                if (alpha <= 0.001f)
+                {
+                    pixels[y * size + x] = new Color32(0, 0, 0, 0);
+                }
+                else
+                {
+                    Color c = gridCol;
+                    c.a = alpha;
+                    pixels[y * size + x] = c;
+                }
+            }
+        }
+
+        return CreateManagedSprite("SeaChart_CartographicGridOverlay", size, size, pixels, new Vector4(10f, 10f, 10f, 10f));
     }
 
     private static Sprite BuildBrassBezelSprite()
@@ -186,7 +302,6 @@ internal static class ParchmentProceduralArt
                 Color brassLight = new(0.84f, 0.66f, 0.34f, 1f);
                 Color col = Color.Lerp(brassDark, brassLight, midRing * (0.68f + 0.32f * v));
 
-                // 4 ana yön perçin vurgusu
                 if (MathF.Abs(px) < 2.2f || MathF.Abs(py) < 2.2f)
                 {
                     float distToMid = MathF.Abs(r - ((outerR + innerR) * 0.5f));
@@ -196,7 +311,7 @@ internal static class ParchmentProceduralArt
                     }
                 }
 
-                col.a = cov * 0.96f;
+                col.a = cov * 0.98f;
                 pixels[y * size + x] = col;
             }
         }
@@ -281,8 +396,8 @@ internal static class ParchmentProceduralArt
 
                 float d = MathF.Min(ring, MathF.Min(starMain, starDiag));
                 float cov = Mathf.Clamp01(0.6f - d);
-                byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(cov * 115f), 0, 255);
-                pixels[y * size + x] = new Color32(62, 42, 24, a);
+                byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(cov * 110f), 0, 255);
+                pixels[y * size + x] = new Color32(236, 212, 160, a);
             }
         }
 
@@ -345,10 +460,10 @@ internal static class ParchmentProceduralArt
                 }
 
                 float inner = Mathf.Clamp01((-d) / 14f);
-                Color col = Color.Lerp(new Color(0.78f, 0.68f, 0.45f, 1f), new Color(0.36f, 0.58f, 0.34f, 1f), inner);
+                Color col = Color.Lerp(new Color(0.84f, 0.74f, 0.50f, 1f), new Color(0.40f, 0.66f, 0.36f, 1f), inner);
                 float rim = Mathf.Clamp01(1.3f + d);
-                col = Color.Lerp(col, new Color(0.18f, 0.13f, 0.08f, 1f), rim * 0.85f);
-                col.a = cov * 0.92f;
+                col = Color.Lerp(col, new Color(0.14f, 0.10f, 0.06f, 1f), rim * 0.85f);
+                col.a = cov * 0.96f;
                 pixels[y * size + x] = col;
             }
         }
@@ -484,6 +599,8 @@ internal static class ParchmentProceduralArt
 
         OwnedAssets.Clear();
         ParchmentScrollSheet = null;
+        CartographicSeaBackdropSprite = null;
+        CartographicGridOverlaySprite = null;
         BrassBezelFrame = null;
         MinimapCircularMask = null;
         WoodInsetPanel = null;

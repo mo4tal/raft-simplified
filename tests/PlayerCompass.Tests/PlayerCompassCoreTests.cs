@@ -385,4 +385,62 @@ public class PlayerCompassCoreTests
         Assert.True(buffer[0].HasCustomTint);
         Assert.NotEqual(buffer[0].RowIndex, buffer[1].RowIndex);
     }
+
+    [Theory]
+    [InlineData(1920f, 740f, 1.0f, 230f, 438f, 740f)]   // 16:9 1080p -> tam genislik sigar
+    [InlineData(1821f, 740f, 1.0f, 230f, 438f, 740f)]   // 16:10 Steam Deck (1280x800) -> tam genislik sigar
+    [InlineData(1662f, 740f, 1.0f, 230f, 438f, 696f)]   // 4:3 (1024x768) -> sag ust toast/rozete carpmamak icin 696px'e sikisir
+    [InlineData(2217f, 740f, 1.0f, 230f, 438f, 740f)]   // 21:9 (2560x1080) -> tam genislik
+    [InlineData(2715f, 740f, 1.0f, 230f, 438f, 740f)]   // 32:9 (3840x1080) -> tam genislik
+    [InlineData(1920f, 1200f, 1.35f, 230f, 438f, 683.33f)] // Asiri kullanici genisligi+olcek -> sag ust koridoru korur
+    public void ResolveSafeCompassWidth_RespectsSeaChartAndBarrelLootCorridorsAcrossAspectRatios(
+        float canvasW,
+        float requestedWidth,
+        float scale,
+        float leftReserve,
+        float rightReserve,
+        float expectedApproxWidth)
+    {
+        CompassCorridorLayout layout = CompassMath.ResolveSafeCompassLayout(
+            requestedWidth,
+            scale,
+            canvasW,
+            leftReserve,
+            rightReserve);
+
+        Assert.InRange(layout.SafeTapeWidth, expectedApproxWidth - 1.5f, expectedApproxWidth + 1.5f);
+
+        float halfTotalVisual = ((layout.SafeTapeWidth + CompassMath.VignetteExtraWidthPx) * 0.5f) * layout.SafeScale;
+        float center = canvasW * 0.5f;
+        float leftEdge = center - halfTotalVisual;
+        float rightEdge = center + halfTotalVisual;
+
+        Assert.True(leftEdge >= leftReserve - 0.5f, $"Pusula sol kenari ({leftEdge:0.#}) SeaChart ({leftReserve}) icine girdi!");
+        Assert.True(canvasW - rightEdge >= rightReserve - 0.5f, $"Pusula sag kenari ({rightEdge:0.#}) BarrelLoot ({canvasW - rightReserve:0.#}) icine girdi!");
+    }
+
+    [Fact]
+    public void ResolveSafeCompassLayout_ScalesDownGracefullyWhenBothScaleHighAndScreenNarrow_AndGuardsNaN()
+    {
+        CompassCorridorLayout cramped = CompassMath.ResolveSafeCompassLayout(
+            requestedWidth: 740f,
+            scale: 1.6f,
+            canvasWidth: 1280f,
+            leftReservedPx: 230f,
+            rightReservedPx: 410f);
+
+        Assert.True(cramped.SafeScale < 1.6f);
+        Assert.True(cramped.SafeTapeWidth >= CompassMath.MinSafeTapeWidthPx);
+
+        CompassCorridorLayout nanSafe = CompassMath.ResolveSafeCompassLayout(
+            float.NaN,
+            float.PositiveInfinity,
+            -50f,
+            float.NaN,
+            float.NegativeInfinity);
+
+        Assert.True(float.IsFinite(nanSafe.SafeTapeWidth));
+        Assert.True(float.IsFinite(nanSafe.SafeScale));
+        Assert.InRange(nanSafe.SafeScale, 0.70f, 1.60f);
+    }
 }

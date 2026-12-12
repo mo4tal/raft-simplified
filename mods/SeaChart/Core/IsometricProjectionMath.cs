@@ -41,7 +41,9 @@ public static class IsometricProjectionMath
         float localForward = (deltaX * sinYaw) + (deltaZ * cosYaw);
 
         // Yarı-3D perspektif sıkıştırması: 90° tam üstten (1.0x), 52° eğimde sin(52°) ≈ 0.788x
-        float sinPitch = MathF.Sin(Math.Clamp(pitchDegrees, MinPitchDegrees, MaxPitchDegrees) * Deg2Rad);
+        float sinPitch = pitchDegrees >= 89.5f
+            ? 1f
+            : MathF.Sin(Math.Clamp(pitchDegrees, MinPitchDegrees, MaxPitchDegrees) * Deg2Rad);
         float scale = halfExtentPx / metersPerHalfExtent;
 
         screenX = localRight * scale;
@@ -65,7 +67,9 @@ public static class IsometricProjectionMath
             return;
         }
 
-        float sinPitch = Math.Max(0.25f, MathF.Sin(Math.Clamp(pitchDegrees, MinPitchDegrees, MaxPitchDegrees) * Deg2Rad));
+        float sinPitch = pitchDegrees >= 89.5f
+            ? 1f
+            : Math.Max(0.25f, MathF.Sin(Math.Clamp(pitchDegrees, MinPitchDegrees, MaxPitchDegrees) * Deg2Rad));
         float invScale = metersPerHalfExtent / halfExtentPx;
 
         float localRight = screenX * invScale;

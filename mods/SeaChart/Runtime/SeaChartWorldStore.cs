@@ -42,6 +42,7 @@ internal static class SeaChartWorldStore
     private static bool _loadedForCurrentWorld;
 
     public static SeaChartWorldState ActiveState { get; } = new();
+    public static bool IsLoadedForCurrentWorld => _loadedForCurrentWorld;
 
     public static void ResetSession()
     {

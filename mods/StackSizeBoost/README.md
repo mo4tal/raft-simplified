@@ -1,7 +1,7 @@
-# StackSizeBoost (`v1.3.2`)
+# StackSizeBoost (`v1.3.3`)
 
 **GUID:** `com.mo4tal.raft.stack-size-boost`  
-**Sürüm:** `1.3.2`  
+**Sürüm:** `1.3.3`  
 **Hedef:** Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
 ## Özellikler
@@ -21,7 +21,7 @@ Envanter, hotbar, sırt çantası ve tüm sandıklardaki istiflenebilir (`StackS
   - `/stackstats`: Aktif çarpan, güncellenen/taranan eşya sayısı, örnek dönüşümler ve elinizdeki aktif hotbar eşyasının stack limitini yerel sohbette gösterir.
   - `/stackstats reload`: Yapılandırma dosyasını (`.cfg`) oyundan çıkmadan yeniden yükler ve açık sahne slotlarını anında senkronize eder.
   - `/stackstats help`: Komut özeti gösterir.
-- **Hızlı Slot Senkronizasyonu & Yaşam Döngüsü Koruması:** Klonlanmış `Slot.itemInstance` kopyaları sıfır gereksiz C++ nesne sorgusuyla katalog limitiyle senkronize edilir; ana menüde veya değişmeyen ayarlarda gereksiz sahne taraması yapılmaz. `RaftQoL` oyuncu envanteri sıralama (`Sort`) motoruyla %100 uyumludur.
+- **Hızlı Slot Senkronizasyonu & Yaşam Döngüsü Koruması (`v1.3.3`):** Klonlanmış `Slot.itemInstance` kopyaları sıfır gereksiz C++ nesne sorgusuyla katalog limitiyle senkronize edilir; `CachedEnabled` / `CachedLogModifiedSummary` önbelleği ve `ClearCacheOnQuit` ile eklenti kapatıldığında bellek temizliği sağlanır. `RaftQoL` oyuncu envanteri sıralama (`Sort`) motoruyla %100 uyumludur.
 - **Kayıt & Multiplayer Güvenliği:** `RGD_Slot.itemAmount` `short` (`32767`) sınırı içindedir ve varsayılan tavan `250` ile taşma riski sıfırdır.
 
 ## Yapılandırma (`BepInEx/config/com.mo4tal.raft.stack-size-boost.cfg`)

@@ -1,4 +1,4 @@
-# TurkishLocalization (`v1.0.3` — `com.mo4tal.raft.turkish-localization`)
+# TurkishLocalization (`v1.0.4` — `com.mo4tal.raft.turkish-localization`)
 
 Raft için hem **Windows** hem de **Linux (Proton / Steam Deck)** üzerinde birebir aynı netlikte çalışan kapsamlı **Türkçe dil desteği ve keskin Unicode tipografi motoru**.
 

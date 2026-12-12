@@ -60,6 +60,8 @@ internal static class HarvestRuntimeController
 
     private static bool _harvestModeInitialized;
     private static bool _harvestModeActive = true;
+    private static int _cachedHarvestMask;
+    private static bool _cachedHarvestMaskInitialized;
 
     public static HarvestSessionTracker SessionTracker { get; } = new(
         maxClassificationCacheEntries: 2048,
@@ -72,7 +74,7 @@ internal static class HarvestRuntimeController
         {
             if (!_harvestModeInitialized && Plugin.Settings != null)
             {
-                _harvestModeActive = Plugin.Settings.DefaultHarvestModeActive.Value;
+                _harvestModeActive = Plugin.Settings.CachedDefaultHarvestModeActive;
                 _harvestModeInitialized = true;
             }
 
@@ -89,7 +91,7 @@ internal static class HarvestRuntimeController
 
     public static bool CanHarvestRightNow()
     {
-        if (Plugin.Settings == null || !Plugin.Settings.Enabled.Value)
+        if (Plugin.Settings == null || !Plugin.Settings.CachedEnabled)
         {
             return false;
         }
@@ -104,7 +106,7 @@ internal static class HarvestRuntimeController
             return false;
         }
 
-        KeyCode modifier = Plugin.Settings.RequireModifierKey.Value;
+        KeyCode modifier = Plugin.Settings.CachedRequireModifierKey;
         if (modifier != KeyCode.None && !Input.GetKey(modifier))
         {
             return false;
@@ -222,7 +224,7 @@ internal static class HarvestRuntimeController
             DeactivateOrShrinkBrokenProp(propRoot, owningLandmark);
             TryBroadcastPropBreakSync(localPlayer, propRoot, owningLandmark);
         }
-        else if (Plugin.Settings.EnableHitPulseAndShrink.Value)
+        else if (Plugin.Settings.CachedEnableHitPulseAndShrink)
         {
             StartHitPulse(propRoot);
         }
@@ -348,6 +350,8 @@ internal static class HarvestRuntimeController
         TargetHierarchyResolver.ClearCache();
         HarvestHudController.ResetHudState();
         _harvestModeInitialized = false;
+        _cachedHarvestMask = 0;
+        _cachedHarvestMaskInitialized = false;
     }
 
     public static void OnConfigUpdated()
@@ -358,6 +362,11 @@ internal static class HarvestRuntimeController
 
     public static LayerMask GetHarvestRaycastMask()
     {
+        if (_cachedHarvestMaskInitialized && _cachedHarvestMask != 0)
+        {
+            return _cachedHarvestMask;
+        }
+
         int baseMask = LayerMasks.MASK_IgnorePlayer.value;
         if (baseMask == 0)
         {
@@ -370,7 +379,9 @@ internal static class HarvestRuntimeController
             LayerMasks.MASK_Players.value |
             LayerMasks.MASK_RemotePlayer.value;
 
-        return baseMask & ~excludeMask;
+        _cachedHarvestMask = baseMask & ~excludeMask;
+        _cachedHarvestMaskInitialized = _cachedHarvestMask != 0;
+        return _cachedHarvestMask;
     }
 
     public static void ApplyRemotePropBreak(PropBreakSyncMessage msg)
@@ -470,7 +481,7 @@ internal static class HarvestRuntimeController
 
     private static void HandleToolDurability(PlayerInventory inventory, bool vanillaAlreadyConsumedDurability)
     {
-        bool shouldConsume = Plugin.Settings.ConsumeToolDurability.Value;
+        bool shouldConsume = Plugin.Settings.CachedConsumeToolDurability;
         if (shouldConsume)
         {
             if (!vanillaAlreadyConsumedDurability)
@@ -588,7 +599,7 @@ internal static class HarvestRuntimeController
             }
         }
 
-        if (!Plugin.Settings.EnableHitPulseAndShrink.Value ||
+        if (!Plugin.Settings.CachedEnableHitPulseAndShrink ||
             TargetHierarchyResolver.HasStaticBatchedRenderer(propRoot) ||
             _activeTweenCount >= MaxActiveTweens)
         {
@@ -640,7 +651,7 @@ internal static class HarvestRuntimeController
 
     private static void TryBroadcastPropBreakSync(Network_Player localPlayer, Transform propRoot, Landmark? owningLandmark)
     {
-        if (!Plugin.Settings.SyncPropBreakInMultiplayer.Value ||
+        if (!Plugin.Settings.CachedSyncPropBreakInMultiplayer ||
             Raft_Network.InSinglePlayerMode ||
             owningLandmark == null)
         {

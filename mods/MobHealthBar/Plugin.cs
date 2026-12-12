@@ -14,7 +14,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.mob-health-bar";
     public const string PluginName = "MobHealthBar";
-    public const string PluginVersion = "1.1.0";
+    public const string PluginVersion = "1.1.1";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static MobHealthBarConfig Settings { get; private set; } = null!;
@@ -102,6 +102,8 @@ public sealed class Plugin : BaseUnityPlugin
 
         Config.SettingChanged -= OnSettingChanged;
         Config.ConfigReloaded -= OnConfigReloaded;
+
+        MobHealthBarHudController.DestroyIfQuitting();
 
         if (_isPatched)
         {

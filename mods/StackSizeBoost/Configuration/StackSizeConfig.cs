@@ -10,6 +10,8 @@ internal sealed class StackSizeConfig
 {
     private readonly object _cacheSync = new();
     private StackBoostSettings? _cachedSettings;
+    private bool _cachedEnabled;
+    private bool _cachedLogModifiedSummary;
 
     public ConfigEntry<bool> Enabled { get; }
     public ConfigEntry<string> StackMultiplier { get; }
@@ -110,14 +112,26 @@ internal sealed class StackSizeConfig
             "ItemOverrides",
             string.Empty,
             "Eşyaya özel doğrudan stack limitleri (EsyaAdi:Limit biçiminde virgülle ayrılmış, örn. Plank:100,Plastic:100).");
+
+        RefreshScalarCaches();
     }
+
+    public bool CachedEnabled => _cachedEnabled;
+    public bool CachedLogModifiedSummary => _cachedLogModifiedSummary;
 
     public void InvalidateCache()
     {
         lock (_cacheSync)
         {
             _cachedSettings = null;
+            RefreshScalarCaches();
         }
+    }
+
+    private void RefreshScalarCaches()
+    {
+        _cachedEnabled = Enabled.Value;
+        _cachedLogModifiedSummary = LogModifiedSummary.Value;
     }
 
     public StackBoostSettings BuildSettings()

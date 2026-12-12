@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>TurkishLocalization</AssemblyName>
     <RootNamespace>RaftSimplified.TurkishLocalization</RootNamespace>
-    <Version>1.0.3</Version>
+    <Version>1.0.4</Version>
     <Description>Raft icin kapsamli Turkce dil paketi, capraz platform (Windows ve Linux/Proton) keskin SDF/TTF Unicode font yedegi ve tr-TR guvenli metin motoru.</Description>
   </PropertyGroup>
 

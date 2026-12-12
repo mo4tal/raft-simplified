@@ -328,4 +328,100 @@ public class RaftQoLEngineTests
         Assert.True(second.Succeeded);
         Assert.False(second.ChangedAnySlot);
     }
+
+    [Fact]
+    public void InventoryHeaderLayoutMath_PlacesButtonInTopRightHeaderCornerAcrossPivotsWithoutOverlap()
+    {
+        // Pivot = (0.5, 0.5) merkezli Envanter paneli (340 x 380)
+        HeaderRectBounds centeredPanel = HeaderRectBounds.FromCenteredSize(340f, 380f);
+        var centeredInput = new InventoryHeaderLayoutInput(
+            panelBounds: centeredPanel,
+            buttonWidth: 28f,
+            buttonHeight: 28f,
+            hasTitleBounds: true,
+            titleRightX: -52f,      // "Envanter" yazisi sol tarafta bitiyor
+            titleMinY: 152f,
+            titleMaxY: 180f,
+            hasSlotGridTopY: true,
+            slotGridTopY: 142f,     // Slot izgarasi Y=142 altinda
+            desiredRightMargin: 10f,
+            desiredTopMargin: 8f,
+            hasMeasuredChestMargins: true);
+
+        InventoryHeaderLayoutResult centeredResult = InventoryHeaderLayoutMath.ComputeTopRightAnchoredPosition(in centeredInput);
+
+        Assert.Equal(-10f, centeredResult.AnchoredPositionX);
+        Assert.Equal(-8f, centeredResult.AnchoredPositionY);
+        Assert.False(centeredResult.ClampedByTitle);
+        Assert.False(centeredResult.ClampedBySlotGrid);
+        Assert.False(centeredResult.ClampedByPanelEdge);
+
+        // Pivot = (0, 1) sol-ust orijinli ayni olculerdeki panel birebir ayni ic kenar boslugunu uretmeli
+        HeaderRectBounds topLeftPanel = HeaderRectBounds.FromSizeTopLeftOrigin(340f, 380f);
+        var topLeftInput = new InventoryHeaderLayoutInput(
+            panelBounds: topLeftPanel,
+            buttonWidth: 28f,
+            buttonHeight: 28f,
+            hasTitleBounds: true,
+            titleRightX: 118f,
+            titleMinY: -38f,
+            titleMaxY: -10f,
+            hasSlotGridTopY: true,
+            slotGridTopY: -48f,
+            desiredRightMargin: 10f,
+            desiredTopMargin: 8f,
+            hasMeasuredChestMargins: true);
+
+        InventoryHeaderLayoutResult topLeftResult = InventoryHeaderLayoutMath.ComputeTopRightAnchoredPosition(in topLeftInput);
+        Assert.Equal(centeredResult.AnchoredPositionX, topLeftResult.AnchoredPositionX);
+        Assert.Equal(centeredResult.AnchoredPositionY, topLeftResult.AnchoredPositionY);
+    }
+
+    [Fact]
+    public void InventoryHeaderLayoutMath_PreventsTitleAndSlotOverlapAndClampsInsidePanel()
+    {
+        // Dar panelde uzun baslik sag kenara yaklastiginda buton basliga carpmadan saga itilir,
+        // ve dar baslik seridinde buton asla slot izgarasinin icine tasmaz!
+        HeaderRectBounds panel = HeaderRectBounds.FromCenteredSize(220f, 300f); // MaxX = 110, MaxY = 150
+        var input = new InventoryHeaderLayoutInput(
+            panelBounds: panel,
+            buttonWidth: 28f,
+            buttonHeight: 28f,
+            hasTitleBounds: true,
+            titleRightX: 70f,       // 70 + 8 gap = 78 -> btnLeft>=78 -> btnRight>=106 (istenen 100 yerine 104'e itilir)
+            titleMinY: 118f,
+            titleMaxY: 142f,
+            hasSlotGridTopY: true,
+            slotGridTopY: 116f,     // 150 - 116 = 34px baslik yuksekligi
+            desiredRightMargin: 14f,
+            desiredTopMargin: 14f,  // Asagi inmeye calisirsa 150-14-28=108 < 116 -> slot ustunde kalacak sekilde yukari cekilir!
+            hasMeasuredChestMargins: true);
+
+        InventoryHeaderLayoutResult result = InventoryHeaderLayoutMath.ComputeTopRightAnchoredPosition(in input);
+
+        float btnRightX = panel.MaxX + result.AnchoredPositionX;
+        float btnTopY = panel.MaxY + result.AnchoredPositionY;
+        float btnBottomY = btnTopY - result.ResolvedButtonHeight;
+
+        Assert.True(result.ClampedByTitle);
+        Assert.True(btnRightX <= panel.MaxX - 6f + 0.01f);
+        Assert.True(btnTopY <= panel.MaxY - 2f + 0.01f);
+        Assert.True(btnBottomY >= 116f + 1.99f, $"Buton alt kenari ({btnBottomY}) slot izgarasi (116) icine tasti!");
+    }
+
+    [Fact]
+    public void InventoryHeaderLayoutMath_HandlesInvalidAndNaNInputsSafely()
+    {
+        var invalidInput = new InventoryHeaderLayoutInput(
+            panelBounds: new HeaderRectBounds(0f, 0f, 0f, 0f),
+            buttonWidth: float.NaN,
+            buttonHeight: -10f);
+
+        InventoryHeaderLayoutResult res = InventoryHeaderLayoutMath.ComputeTopRightAnchoredPosition(in invalidInput);
+        Assert.True(float.IsFinite(res.AnchoredPositionX));
+        Assert.True(float.IsFinite(res.AnchoredPositionY));
+        Assert.Equal(InventoryHeaderLayoutMath.DefaultButtonSize, res.ResolvedButtonWidth);
+        Assert.Equal(InventoryHeaderLayoutMath.DefaultButtonSize, res.ResolvedButtonHeight);
+        Assert.True(res.ClampedByPanelEdge);
+    }
 }

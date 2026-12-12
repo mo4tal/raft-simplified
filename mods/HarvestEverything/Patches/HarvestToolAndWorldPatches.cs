@@ -107,7 +107,7 @@ internal static class HarvestToolAndWorldPatches
                 return;
             }
 
-            float range = Mathf.Clamp(Plugin.Settings.HarvestRange.Value, 2f, 8f);
+            float range = Plugin.Settings.CachedHarvestRange;
             bool foundHit = Helper.HitAtCursor(out RaycastHit hit, range, __instance.hitmask, QueryTriggerInteraction.Ignore);
             bool usedAxeMask = foundHit && __state == AxeStateInsideMask;
 
@@ -186,7 +186,7 @@ internal static class HarvestToolAndWorldPatches
                 return;
             }
 
-            float range = Mathf.Clamp(Plugin.Settings.HarvestRange.Value, 2f, 8f);
+            float range = Plugin.Settings.CachedHarvestRange;
             if (Helper.HitAtCursor(out RaycastHit hit, range, HarvestRuntimeController.GetHarvestRaycastMask(), QueryTriggerInteraction.Ignore) &&
                 hit.collider != null)
             {
@@ -265,7 +265,7 @@ internal static class HarvestToolAndWorldPatches
                 return;
             }
 
-            float range = Mathf.Clamp(Plugin.Settings.HarvestRange.Value, 2f, 8f);
+            float range = Plugin.Settings.CachedHarvestRange;
             if (Helper.HitAtCursor(out RaycastHit hit, range, HarvestRuntimeController.GetHarvestRaycastMask(), QueryTriggerInteraction.Ignore) &&
                 hit.collider != null)
             {
@@ -321,7 +321,7 @@ internal static class HarvestToolAndWorldPatches
                 return;
             }
 
-            float range = Mathf.Clamp(Plugin.Settings.HarvestRange.Value, 2f, 8f);
+            float range = Plugin.Settings.CachedHarvestRange;
             if (!Helper.HitAtCursor(out RaycastHit hit, range, HarvestRuntimeController.GetHarvestRaycastMask(), QueryTriggerInteraction.Ignore) ||
                 hit.collider == null ||
                 !HarvestRuntimeController.TryInspectCollider(
@@ -427,7 +427,7 @@ internal static class HarvestToolAndWorldPatches
 
         try
         {
-            if (Plugin.Settings.Enabled.Value && Plugin.Settings.SyncPropBreakInMultiplayer.Value)
+            if (Plugin.Settings.CachedEnabled && Plugin.Settings.CachedSyncPropBreakInMultiplayer)
             {
                 Network_Player? localPlayer = ComponentManager<Network_Player>.Value;
                 bool isFromRemote = localPlayer == null || textWriterSteamID != localPlayer.steamID;
