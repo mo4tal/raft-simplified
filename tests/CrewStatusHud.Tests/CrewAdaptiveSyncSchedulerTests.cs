@@ -32,7 +32,7 @@ public sealed class CrewAdaptiveSyncSchedulerTests
     }
 
     [Fact]
-    public void UrgentDamageOrFlagChange_Respects015SecondDebounce()
+    public void UrgentDamage_Respects015Debounce_WhileFlagTransitionsSyncIn004Seconds()
     {
         var scheduler = new CrewAdaptiveSyncScheduler();
         CrewSyncSnapshot initial = MakeSnap(hp: 1.0f);
@@ -46,11 +46,16 @@ public sealed class CrewAdaptiveSyncSchedulerTests
         Assert.True(scheduler.ShouldBroadcast(10.16f, false, 1, in damaged, out ushort seq2));
         Assert.Equal((ushort)2, seq2);
 
-        // Bayrak değişimi de 0.15s acil yolunu kullanmalı
-        CrewSyncSnapshot submerged = MakeSnap(hp: 0.90f, flags: CrewStatusFlags.Underwater);
-        Assert.False(scheduler.ShouldBroadcast(10.25f, false, 1, in submerged, out _));
-        Assert.True(scheduler.ShouldBroadcast(10.32f, false, 1, in submerged, out ushort seq3));
+        // Bayrak değişimi (Dead/Revive/Carry/Sleep/Underwater) 0.04s hızlı debounce yolunu kullanmalı
+        CrewSyncSnapshot downed = MakeSnap(hp: 0.0f, flags: CrewStatusFlags.Dead);
+        Assert.False(scheduler.ShouldBroadcast(10.18f, false, 1, in downed, out _));
+        Assert.True(scheduler.ShouldBroadcast(10.205f, false, 1, in downed, out ushort seq3));
         Assert.Equal((ushort)3, seq3);
+
+        CrewSyncSnapshot revived = MakeSnap(hp: 0.50f, flags: CrewStatusFlags.None);
+        Assert.False(scheduler.ShouldBroadcast(10.22f, false, 1, in revived, out _));
+        Assert.True(scheduler.ShouldBroadcast(10.25f, false, 1, in revived, out ushort seq4));
+        Assert.Equal((ushort)4, seq4);
     }
 
     [Fact]

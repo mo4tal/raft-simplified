@@ -23,6 +23,7 @@ internal readonly struct CachedCrewHudSettings
         float chipHoldSeconds,
         float chipGlideSpeed,
         float barOpacity,
+        float idleOpacityMultiplier,
         bool enableNetworkSync)
     {
         Enabled = enabled;
@@ -38,6 +39,7 @@ internal readonly struct CachedCrewHudSettings
         ChipHoldSeconds = chipHoldSeconds;
         ChipGlideSpeed = chipGlideSpeed;
         BarOpacity = barOpacity;
+        IdleOpacityMultiplier = idleOpacityMultiplier;
         EnableNetworkSync = enableNetworkSync;
     }
 
@@ -54,6 +56,7 @@ internal readonly struct CachedCrewHudSettings
     public float ChipHoldSeconds { get; }
     public float ChipGlideSpeed { get; }
     public float BarOpacity { get; }
+    public float IdleOpacityMultiplier { get; }
     public bool EnableNetworkSync { get; }
 }
 
@@ -110,15 +113,23 @@ internal sealed class CrewStatusHudConfig
         MaxDistance = config.Bind(
             "02. Gorunurluk ve Mesafe",
             "MaxDistance",
-            56f,
+            CrewStatusVisibilityEvaluator.DefaultMaxDistance,
             new ConfigDescription(
                 "Hayattaki co-op oyuncuları için maksimum görünürlük mesafesi (metre).",
-                new AcceptableValueRange<float>(12f, 120f)));
+                new AcceptableValueRange<float>(10f, 120f)));
+
+        BarMaxDistance = config.Bind(
+            "02. Gorunurluk ve Mesafe",
+            "BarMaxDistance",
+            CrewStatusVisibilityEvaluator.DefaultBarMaxDistance,
+            new ConfigDescription(
+                "Hayattaki oyuncuların can/açlık/susuzluk barlarının tamamen kaybolduğu mesafe (metre; isim etiketi MaxDistance'a kadar kalır).",
+                new AcceptableValueRange<float>(8f, 100f)));
 
         DownedMaxDistance = config.Bind(
             "02. Gorunurluk ve Mesafe",
             "DownedMaxDistance",
-            120f,
+            CrewStatusVisibilityEvaluator.DefaultDownedMaxDistance,
             new ConfigDescription(
                 "Baygın (IsDead) ekip arkadaşları için kurtarma modu görünürlük menzili (metre).",
                 new AcceptableValueRange<float>(30f, 250f)));
@@ -202,7 +213,7 @@ internal sealed class CrewStatusHudConfig
         NearScale = config.Bind(
             "03. Gorunum ve Tipografi",
             "NearScale",
-            0.98f,
+            CrewStatusVisibilityEvaluator.DefaultNearScale,
             new ConfigDescription(
                 "Yakın mesafedeki bar ölçeği.",
                 new AcceptableValueRange<float>(0.70f, 1.50f)));
@@ -210,18 +221,26 @@ internal sealed class CrewStatusHudConfig
         FarScale = config.Bind(
             "03. Gorunum ve Tipografi",
             "FarScale",
-            0.72f,
+            CrewStatusVisibilityEvaluator.DefaultFarScale,
             new ConfigDescription(
-                "Uzak mesafedeki bar ölçeği.",
-                new AcceptableValueRange<float>(0.45f, 1.20f)));
+                "Uzak mesafedeki perspektif bar ölçeği.",
+                new AcceptableValueRange<float>(0.30f, 1.20f)));
 
         BarOpacity = config.Bind(
             "03. Gorunum ve Tipografi",
             "BarOpacity",
-            0.90f,
+            CrewStatusVisibilityEvaluator.DefaultBarOpacity,
             new ConfigDescription(
-                "Genel bar saydamlık katsayısı (0.35 = şeffaf, 1.00 = opak).",
-                new AcceptableValueRange<float>(0.35f, 1.00f)));
+                "Odaklanmış veya hasarlı durumdaki bar saydamlık tavanı (0.20 = çok şeffaf, 1.00 = opak).",
+                new AcceptableValueRange<float>(0.20f, 1.00f)));
+
+        IdleOpacityMultiplier = config.Bind(
+            "03. Gorunum ve Tipografi",
+            "IdleOpacityMultiplier",
+            CrewStatusVisibilityEvaluator.DefaultIdleOpacityMultiplier,
+            new ConfigDescription(
+                "Sağlıklı ve nişangâh dışındaki arkadaşlarda BarOpacity üzerine uygulanan sakin yumuşaklık çarpanı.",
+                new AcceptableValueRange<float>(0.25f, 1.00f)));
 
         EnableNetworkSync = config.Bind(
             "04. Ag Senkronizasyonu",
@@ -239,6 +258,7 @@ internal sealed class CrewStatusHudConfig
     public ConfigEntry<bool> ShowLocalPlayerInThirdPerson { get; }
     public ConfigEntry<int> MaxVisibleBars { get; }
     public ConfigEntry<float> MaxDistance { get; }
+    public ConfigEntry<float> BarMaxDistance { get; }
     public ConfigEntry<float> DownedMaxDistance { get; }
     public ConfigEntry<bool> ShowDownedThroughWalls { get; }
     public ConfigEntry<bool> CheckLineOfSight { get; }
@@ -254,6 +274,7 @@ internal sealed class CrewStatusHudConfig
     public ConfigEntry<float> NearScale { get; }
     public ConfigEntry<float> FarScale { get; }
     public ConfigEntry<float> BarOpacity { get; }
+    public ConfigEntry<float> IdleOpacityMultiplier { get; }
     public ConfigEntry<bool> EnableNetworkSync { get; }
 
     public CrewVisibilityOptions VisibilityOptions => _cachedVisibilityOptions;
@@ -263,15 +284,19 @@ internal sealed class CrewStatusHudConfig
     {
         float uiScale = Mathf.Clamp(UiScaleMultiplier.Value, 0.65f, 1.75f);
         float near = Mathf.Clamp(NearScale.Value, 0.70f, 1.50f) * uiScale;
-        float far = Mathf.Clamp(FarScale.Value, 0.45f, near) * uiScale;
+        float far = Mathf.Clamp(FarScale.Value, 0.30f, 1.20f) * uiScale;
         if (far > near)
         {
             far = near;
         }
 
+        float maxDist = Mathf.Clamp(MaxDistance.Value, 10f, 120f);
+        float barMaxDist = Mathf.Clamp(BarMaxDistance.Value, 8f, maxDist);
+        float downedMaxDist = Mathf.Max(maxDist, Mathf.Clamp(DownedMaxDistance.Value, 30f, 250f));
+
         _cachedVisibilityOptions = new CrewVisibilityOptions(
-            maxDistance: MaxDistance.Value,
-            downedMaxDistance: Mathf.Max(MaxDistance.Value, DownedMaxDistance.Value),
+            maxDistance: maxDist,
+            downedMaxDistance: downedMaxDist,
             showDownedThroughWalls: ShowDownedThroughWalls.Value,
             reticleConeDot: ReticleConeDot.Value,
             autoCompactWhenHealthy: AutoCompactWhenHealthy.Value,
@@ -279,8 +304,9 @@ internal sealed class CrewStatusHudConfig
             showLocalPlayerInThirdPerson: ShowLocalPlayerInThirdPerson.Value,
             nearScale: near,
             farScale: far,
-            nearScaleDistance: 5.0f,
-            fadeStartRatio: 0.72f);
+            nearScaleDistance: CrewStatusVisibilityEvaluator.DefaultNearScaleDistance,
+            fadeStartRatio: CrewStatusVisibilityEvaluator.DefaultFadeStartRatio,
+            barMaxDistance: barMaxDist);
 
         _cachedHudSettings = new CachedCrewHudSettings(
             enabled: Enabled.Value,
@@ -295,7 +321,8 @@ internal sealed class CrewStatusHudConfig
             showBreathBar: ShowBreathBar.Value,
             chipHoldSeconds: ChipHoldSeconds.Value,
             chipGlideSpeed: ChipGlideSpeed.Value,
-            barOpacity: Mathf.Clamp(BarOpacity.Value, 0.35f, 1.00f),
+            barOpacity: Mathf.Clamp(BarOpacity.Value, 0.20f, 1.00f),
+            idleOpacityMultiplier: Mathf.Clamp(IdleOpacityMultiplier.Value, 0.25f, 1.00f),
             enableNetworkSync: EnableNetworkSync.Value);
     }
 }

@@ -13,13 +13,13 @@ namespace RaftSimplified.CrewStatusHud.Runtime;
 /// </summary>
 internal sealed class CrewStatusWidget
 {
-    public const float WidgetWidth = 156f;
-    public const float MainBarHeight = 13f;
-    public const float SubBarWidth = 75f;
-    public const float SubBarHeight = 10f;
-    public const float BreathBarHeight = 6f;
-    public const float EnvelopeHeightFull = 52f;
-    public const float EnvelopeHeightCompact = 32f;
+    public const float WidgetWidth = CrewWidgetMetrics.WidgetWidth;
+    public const float MainBarHeight = CrewWidgetMetrics.MainBarHeight;
+    public const float SubBarWidth = CrewWidgetMetrics.SubBarWidth;
+    public const float SubBarHeight = CrewWidgetMetrics.SubBarHeight;
+    public const float BreathBarHeight = CrewWidgetMetrics.BreathBarHeight;
+    public const float EnvelopeHeightFull = CrewWidgetMetrics.EnvelopeHeightFull;
+    public const float EnvelopeHeightCompact = CrewWidgetMetrics.EnvelopeHeightCompact;
 
     // Renk paleti (Vanilla Raft Ekran Görüntüsü 1 sıcak driftwood & terakota)
     private static readonly Color NameTextColor = new(0.980f, 0.961f, 0.910f, 0.98f);         // #FAF5E8
@@ -57,6 +57,10 @@ internal sealed class CrewStatusWidget
     private readonly Image _badgeBgImage;
     private readonly TextMeshProUGUI _badgeText;
 
+    // Tüm barları uzak mesafede tek geçişte sönümleyen konteyner
+    private readonly GameObject _barsContainerGo;
+    private readonly CanvasGroup _barsCanvasGroup;
+
     // Ana can barı
     private readonly Image _mainFrameImage;
     private readonly RectTransform _chipFillRect;
@@ -92,6 +96,7 @@ internal sealed class CrewStatusWidget
     private bool _lastRescueMode;
     private bool _lastSubBarsActive = true;
     private bool _lastBreathActive;
+    private bool _lastBarsContainerActive = true;
     private bool _lastBonusHpActive;
     private bool _lastBonusThirstActive;
     private bool _lastBonusHungerActive;
@@ -100,6 +105,7 @@ internal sealed class CrewStatusWidget
     private float _lastPosY = float.NaN;
     private float _lastScale = -1f;
     private float _lastAlpha = -1f;
+    private float _lastBarsAlpha = -1f;
     private float _lastSubBarsAlpha = -1f;
     private float _lastSubBarsScaleY = -1f;
 
@@ -133,38 +139,39 @@ internal sealed class CrewStatusWidget
         _rootCanvasGroup.interactable = false;
         _rootCanvasGroup.blocksRaycasts = false;
 
-        // 1. Üst satır: Oyuncu adı (#F4EFE4) + sağda küçük bağlamsal rozet
+        // 1. Üst satır: Ortalanmış +%10 büyütülmüş oyuncu adı + ad üstünde ortalanmış bağlamsal rozet
         var topRowGo = CreateUiObject("TopRow", _rootRect);
         RectTransform topRowRect = topRowGo.GetComponent<RectTransform>();
         topRowRect.anchorMin = new Vector2(0f, 1f);
         topRowRect.anchorMax = new Vector2(1f, 1f);
         topRowRect.pivot = new Vector2(0.5f, 1f);
         topRowRect.anchoredPosition = Vector2.zero;
-        topRowRect.sizeDelta = new Vector2(0f, 17f);
+        topRowRect.sizeDelta = new Vector2(0f, CrewWidgetMetrics.TopRowHeight);
 
         _nameGroupGo = CreateUiObject("NameGroup", topRowRect);
         _nameRect = _nameGroupGo.GetComponent<RectTransform>();
-        _nameRect.anchorMin = Vector2.zero;
-        _nameRect.anchorMax = Vector2.one;
-        _nameRect.offsetMin = new Vector2(2f, 0f);
-        _nameRect.offsetMax = new Vector2(-2f, 0f);
+        _nameRect.anchorMin = new Vector2(0.5f, 0f);
+        _nameRect.anchorMax = new Vector2(0.5f, 1f);
+        _nameRect.pivot = new Vector2(0.5f, 0.5f);
+        _nameRect.anchoredPosition = Vector2.zero;
+        _nameRect.sizeDelta = new Vector2(CrewWidgetMetrics.NameRectWidth, 0f);
         _nameText = CreateCrispTmpLabel(
             "NameText",
             _nameRect,
             fontAsset,
             underlayShadowMaterial,
-            fontSize: 11.6f,
+            fontSize: CrewWidgetMetrics.NameFontSize,
             FontStyles.Bold,
-            TextAlignmentOptions.BottomLeft,
+            TextAlignmentOptions.Bottom,
             NameTextColor);
 
         _badgeGo = CreateUiObject("StatusBadge", topRowRect);
         _badgeRect = _badgeGo.GetComponent<RectTransform>();
-        _badgeRect.anchorMin = new Vector2(1f, 0.5f);
-        _badgeRect.anchorMax = new Vector2(1f, 0.5f);
-        _badgeRect.pivot = new Vector2(1f, 0.5f);
-        _badgeRect.anchoredPosition = new Vector2(0f, -1f);
-        _badgeRect.sizeDelta = new Vector2(52f, 14f);
+        _badgeRect.anchorMin = new Vector2(0.5f, 1f);
+        _badgeRect.anchorMax = new Vector2(0.5f, 1f);
+        _badgeRect.pivot = new Vector2(0.5f, 0f);
+        _badgeRect.anchoredPosition = new Vector2(0f, CrewWidgetMetrics.BadgeOffsetY);
+        _badgeRect.sizeDelta = new Vector2(46f, CrewWidgetMetrics.BadgeHeight);
 
         _badgeBgImage = _badgeGo.AddComponent<Image>();
         _badgeBgImage.sprite = CrewProceduralSprites.BadgePillSprite;
@@ -180,14 +187,22 @@ internal sealed class CrewStatusWidget
             badgeTextRect,
             fontAsset,
             underlayShadowMaterial,
-            fontSize: 10.2f,
+            fontSize: CrewWidgetMetrics.BadgeFontSize,
             FontStyles.Bold,
             TextAlignmentOptions.Center,
             BadgeArmorText);
         _badgeGo.SetActive(false);
 
-        // 2. Ana Can Barı (156 x 13 px) + sol dışta kalp kulakçığı (#B59B67 / #3F2613)
-        var mainBarGo = CreateUiObject("MainHealthBar", _rootRect);
+        // Barlar için bağımsız CanvasGroup konteyneri (uzak mesafede yalnızca barları 0'a sönümler)
+        _barsContainerGo = CreateUiObject("BarsContainer", _rootRect);
+        RectTransform barsContainerRect = _barsContainerGo.GetComponent<RectTransform>();
+        SetStretch(barsContainerRect, 0f, 0f, 0f, 0f);
+        _barsCanvasGroup = _barsContainerGo.AddComponent<CanvasGroup>();
+        _barsCanvasGroup.interactable = false;
+        _barsCanvasGroup.blocksRaycasts = false;
+
+        // 2. Ana Can Barı (110 x 9 px) + sol dışta kalp kulakçığı (#B59B67 / #3F2613)
+        var mainBarGo = CreateUiObject("MainHealthBar", barsContainerRect);
         RectTransform mainBarRect = mainBarGo.GetComponent<RectTransform>();
         mainBarRect.anchorMin = new Vector2(0.5f, 1f);
         mainBarRect.anchorMax = new Vector2(0.5f, 1f);
@@ -196,7 +211,12 @@ internal sealed class CrewStatusWidget
         mainBarRect.sizeDelta = new Vector2(WidgetWidth, MainBarHeight);
 
         var mainShadowGo = CreateUiObject("MainShadow", mainBarRect);
-        SetStretch(mainShadowGo.GetComponent<RectTransform>(), -5f, -4f, -5f, -4f);
+        SetStretch(
+            mainShadowGo.GetComponent<RectTransform>(),
+            CrewWidgetMetrics.DropShadowMarginX,
+            CrewWidgetMetrics.DropShadowMarginY,
+            CrewWidgetMetrics.DropShadowMarginX,
+            CrewWidgetMetrics.DropShadowMarginY);
         var mainShadowImg = mainShadowGo.AddComponent<Image>();
         mainShadowImg.sprite = CrewProceduralSprites.DropShadowSprite;
         mainShadowImg.type = Image.Type.Sliced;
@@ -209,7 +229,7 @@ internal sealed class CrewStatusWidget
 
         var mainWellGo = CreateUiObject("MainWell", mainBarRect);
         RectTransform mainWellRect = mainWellGo.GetComponent<RectTransform>();
-        SetStretch(mainWellRect, 2f, 2f, 2f, 2f);
+        SetStretch(mainWellRect, 1.5f, 1.5f, 1.5f, 1.5f);
         var mainWellImg = mainWellGo.AddComponent<Image>();
         mainWellImg.sprite = CrewProceduralSprites.RecessedWellSprite;
         mainWellImg.type = Image.Type.Sliced;
@@ -248,21 +268,27 @@ internal sealed class CrewStatusWidget
         CreateCriticalTickMark(mainWellRect, "HpTick15");
 
         // Sol dışta yuvarlatılmış parşömen kalp kulakçığı
-        CreateEdgeTab(mainBarRect, "HeartTab", CrewProceduralSprites.HeartTabSprite, isLeftSide: true, offsetX: -3.5f, size: 19f);
+        CreateEdgeTab(
+            mainBarRect,
+            "HeartTab",
+            CrewProceduralSprites.HeartTabSprite,
+            isLeftSide: true,
+            offsetX: CrewWidgetMetrics.HeartTabOffsetX,
+            size: CrewWidgetMetrics.HeartTabSize);
 
         // 3. Alt İkili Simetrik Barlar (Sol: Susuzluk + Su Damlası, Sağ: Açlık + But)
-        _subBarsGo = CreateUiObject("SubBarsRow", _rootRect);
+        _subBarsGo = CreateUiObject("SubBarsRow", barsContainerRect);
         _subBarsRect = _subBarsGo.GetComponent<RectTransform>();
         _subBarsRect.anchorMin = new Vector2(0.5f, 1f);
         _subBarsRect.anchorMax = new Vector2(0.5f, 1f);
         _subBarsRect.pivot = new Vector2(0.5f, 1f);
-        _subBarsRect.anchoredPosition = new Vector2(0f, -33f);
+        _subBarsRect.anchoredPosition = new Vector2(0f, -29.5f);
         _subBarsRect.sizeDelta = new Vector2(WidgetWidth, SubBarHeight);
         _subBarsCanvasGroup = _subBarsGo.AddComponent<CanvasGroup>();
         _subBarsCanvasGroup.interactable = false;
         _subBarsCanvasGroup.blocksRaycasts = false;
 
-        // Sol Yarı: Susuzluk Barı (75 x 10)
+        // Sol Yarı: Susuzluk Barı (53 x 7)
         BuildSubStatBar(
             _subBarsRect,
             "ThirstBar",
@@ -273,7 +299,7 @@ internal sealed class CrewStatusWidget
             out _bonusThirstGo,
             out _bonusThirstRect);
 
-        // Sağ Yarı: Açlık Barı (75 x 10)
+        // Sağ Yarı: Açlık Barı (53 x 7)
         BuildSubStatBar(
             _subBarsRect,
             "HungerBar",
@@ -285,12 +311,12 @@ internal sealed class CrewStatusWidget
             out _bonusHungerRect);
 
         // 4. Bağlamsal Nefes Barı (Su altı / oxygen < 0.98f iken altta ince #6CC4D8)
-        _breathGo = CreateUiObject("BreathRow", _rootRect);
+        _breathGo = CreateUiObject("BreathRow", barsContainerRect);
         RectTransform breathRect = _breathGo.GetComponent<RectTransform>();
         breathRect.anchorMin = new Vector2(0.5f, 1f);
         breathRect.anchorMax = new Vector2(0.5f, 1f);
         breathRect.pivot = new Vector2(0.5f, 1f);
-        breathRect.anchoredPosition = new Vector2(0f, -45.5f);
+        breathRect.anchoredPosition = new Vector2(0f, -38.5f);
         breathRect.sizeDelta = new Vector2(WidgetWidth, BreathBarHeight);
 
         var breathFrameImg = _breathGo.AddComponent<Image>();
@@ -300,7 +326,7 @@ internal sealed class CrewStatusWidget
 
         var breathWellGo = CreateUiObject("BreathWell", breathRect);
         RectTransform breathWellRect = breathWellGo.GetComponent<RectTransform>();
-        SetStretch(breathWellRect, 1.5f, 1.5f, 1.5f, 1.5f);
+        SetStretch(breathWellRect, 1f, 1f, 1f, 1f);
         var breathWellImg = breathWellGo.AddComponent<Image>();
         breathWellImg.sprite = CrewProceduralSprites.RecessedWellSprite;
         breathWellImg.type = Image.Type.Sliced;
@@ -325,8 +351,26 @@ internal sealed class CrewStatusWidget
         if (!visible)
         {
             _lastAlpha = -1f;
+            _lastBarsAlpha = -1f;
             _lastPosX = float.NaN;
             _lastPosY = float.NaN;
+        }
+    }
+
+    public void SetBarsAlpha(float barsAlpha)
+    {
+        float clamped = Mathf.Clamp01(barsAlpha);
+        bool shouldBeActive = clamped > 0.005f;
+        if (_lastBarsContainerActive != shouldBeActive)
+        {
+            _lastBarsContainerActive = shouldBeActive;
+            _barsContainerGo.SetActive(shouldBeActive);
+        }
+
+        if (shouldBeActive && Mathf.Abs(clamped - _lastBarsAlpha) > 0.003f)
+        {
+            _lastBarsAlpha = clamped;
+            _barsCanvasGroup.alpha = clamped;
         }
     }
 
@@ -355,23 +399,22 @@ internal sealed class CrewStatusWidget
             _badgeGo.SetActive(show);
         }
 
-        float badgeWidth = 0f;
         if (show)
         {
-            badgeWidth = kind switch
+            float badgeWidth = kind switch
             {
-                CrewBadgeKind.BeingCarried => 58f,
-                CrewBadgeKind.Armor => 54f,
-                CrewBadgeKind.Downed => 50f,
-                CrewBadgeKind.Sleeping => 46f,
-                CrewBadgeKind.Underwater => 42f,
-                _ => 48f,
+                CrewBadgeKind.BeingCarried => 54f,
+                CrewBadgeKind.Armor => 50f,
+                CrewBadgeKind.Downed => 46f,
+                CrewBadgeKind.Sleeping => 44f,
+                CrewBadgeKind.Underwater => 40f,
+                _ => 46f,
             };
 
             if (_lastBadgeKind != kind)
             {
                 _lastBadgeKind = kind;
-                _badgeRect.sizeDelta = new Vector2(badgeWidth, 14f);
+                _badgeRect.sizeDelta = new Vector2(badgeWidth, CrewWidgetMetrics.BadgeHeight);
                 ApplyBadgeColors(kind);
             }
 
@@ -383,12 +426,6 @@ internal sealed class CrewStatusWidget
         else
         {
             _lastBadgeKind = CrewBadgeKind.None;
-        }
-
-        float targetRightMargin = show ? -(badgeWidth + 4f) : -2f;
-        if (Mathf.Abs(_nameRect.offsetMax.x - targetRightMargin) > 0.1f)
-        {
-            _nameRect.offsetMax = new Vector2(targetRightMargin, 0f);
         }
     }
 
@@ -691,7 +728,12 @@ internal sealed class CrewStatusWidget
         barRect.sizeDelta = new Vector2(SubBarWidth, SubBarHeight);
 
         var shadowGo = CreateUiObject("Shadow", barRect);
-        SetStretch(shadowGo.GetComponent<RectTransform>(), -4f, -3f, -4f, -3f);
+        SetStretch(
+            shadowGo.GetComponent<RectTransform>(),
+            CrewWidgetMetrics.DropShadowMarginX,
+            CrewWidgetMetrics.DropShadowMarginY,
+            CrewWidgetMetrics.DropShadowMarginX,
+            CrewWidgetMetrics.DropShadowMarginY);
         var shadowImg = shadowGo.AddComponent<Image>();
         shadowImg.sprite = CrewProceduralSprites.DropShadowSprite;
         shadowImg.type = Image.Type.Sliced;
@@ -704,7 +746,7 @@ internal sealed class CrewStatusWidget
 
         var wellGo = CreateUiObject("Well", barRect);
         RectTransform wellRect = wellGo.GetComponent<RectTransform>();
-        SetStretch(wellRect, 1.5f, 1.5f, 1.5f, 1.5f);
+        SetStretch(wellRect, 1.2f, 1.2f, 1.2f, 1.2f);
         var wellImg = wellGo.AddComponent<Image>();
         wellImg.sprite = CrewProceduralSprites.RecessedWellSprite;
         wellImg.type = Image.Type.Sliced;
@@ -731,8 +773,8 @@ internal sealed class CrewStatusWidget
             isLeftBar ? "DropletTab" : "DrumstickTab",
             tabSprite,
             isLeftSide: isLeftBar,
-            offsetX: isLeftBar ? -3.0f : 3.0f,
-            size: 15f);
+            offsetX: isLeftBar ? -CrewWidgetMetrics.SubTabOffsetX : CrewWidgetMetrics.SubTabOffsetX,
+            size: CrewWidgetMetrics.SubTabSize);
     }
 
     private static RectTransform CreateFillLayer(
@@ -766,7 +808,7 @@ internal sealed class CrewStatusWidget
         tickRect.anchorMax = new Vector2(limit, 1f);
         tickRect.pivot = new Vector2(0.5f, 0.5f);
         tickRect.anchoredPosition = Vector2.zero;
-        tickRect.sizeDelta = new Vector2(2f, 0f);
+        tickRect.sizeDelta = new Vector2(1.5f, 0f);
 
         var img = tickGo.AddComponent<Image>();
         img.sprite = CrewProceduralSprites.CriticalTickSprite;

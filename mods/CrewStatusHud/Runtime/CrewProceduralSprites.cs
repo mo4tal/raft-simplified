@@ -1,3 +1,4 @@
+using RaftSimplified.CrewStatusHud.Core;
 using UnityEngine;
 
 namespace RaftSimplified.CrewStatusHud.Runtime;
@@ -125,7 +126,7 @@ internal static class CrewProceduralSprites
                 float px = (x + 0.5f) - halfW;
                 float sdf = SignedDistanceRoundedBox(px, py, boxHalfW, boxHalfH, cornerRadius);
                 float alpha = Mathf.Clamp01(1f - Mathf.InverseLerp(-2f, 4.8f, sdf));
-                alpha = alpha * alpha * 0.28f;
+                alpha = alpha * alpha * CrewWidgetMetrics.DropShadowMaxAlpha;
                 pixels[y * width + x] = new Color(0.03f, 0.02f, 0.01f, alpha);
             }
         }

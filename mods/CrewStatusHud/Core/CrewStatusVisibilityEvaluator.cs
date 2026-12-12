@@ -8,24 +8,26 @@ namespace RaftSimplified.CrewStatusHud.Core;
 public readonly struct CrewVisibilityOptions
 {
     public CrewVisibilityOptions()
-        : this(maxDistance: 56f)
+        : this(maxDistance: CrewStatusVisibilityEvaluator.DefaultMaxDistance)
     {
     }
 
     public CrewVisibilityOptions(
         float maxDistance,
-        float downedMaxDistance = 120f,
+        float downedMaxDistance = CrewStatusVisibilityEvaluator.DefaultDownedMaxDistance,
         bool showDownedThroughWalls = true,
         float reticleConeDot = 0.985f,
         bool autoCompactWhenHealthy = true,
         float healthyThreshold = 0.92f,
         bool showLocalPlayerInThirdPerson = true,
-        float nearScale = 0.98f,
-        float farScale = 0.72f,
-        float nearScaleDistance = 5.0f,
-        float fadeStartRatio = 0.72f)
+        float nearScale = CrewStatusVisibilityEvaluator.DefaultNearScale,
+        float farScale = CrewStatusVisibilityEvaluator.DefaultFarScale,
+        float nearScaleDistance = CrewStatusVisibilityEvaluator.DefaultNearScaleDistance,
+        float fadeStartRatio = CrewStatusVisibilityEvaluator.DefaultFadeStartRatio,
+        float barMaxDistance = CrewStatusVisibilityEvaluator.DefaultBarMaxDistance)
     {
         MaxDistance = Math.Max(8f, maxDistance);
+        BarMaxDistance = Math.Clamp(barMaxDistance, Math.Min(4f, MaxDistance), MaxDistance);
         DownedMaxDistance = Math.Max(MaxDistance, downedMaxDistance);
         ShowDownedThroughWalls = showDownedThroughWalls;
         ReticleConeDot = Math.Clamp(reticleConeDot, 0.70f, 0.9995f);
@@ -33,12 +35,13 @@ public readonly struct CrewVisibilityOptions
         HealthyThreshold = Math.Clamp(healthyThreshold, 0.50f, 0.995f);
         ShowLocalPlayerInThirdPerson = showLocalPlayerInThirdPerson;
         NearScale = Math.Clamp(nearScale, 0.50f, 2.00f);
-        FarScale = Math.Clamp(farScale, 0.35f, NearScale);
+        FarScale = Math.Clamp(farScale, 0.20f, NearScale);
         NearScaleDistance = Math.Clamp(nearScaleDistance, 0.5f, MaxDistance * 0.5f);
-        FadeStartRatio = Math.Clamp(fadeStartRatio, 0.25f, 0.95f);
+        FadeStartRatio = Math.Clamp(fadeStartRatio, 0.20f, 0.95f);
     }
 
     public float MaxDistance { get; }
+    public float BarMaxDistance { get; }
     public float DownedMaxDistance { get; }
     public bool ShowDownedThroughWalls { get; }
     public float ReticleConeDot { get; }
@@ -104,37 +107,43 @@ public readonly struct CrewEvaluationResult
         float priorityScore,
         float distanceScale,
         float distanceAlpha,
+        float barsDistanceAlpha,
         bool isReticleTarget,
         bool bypassLineOfSight,
         bool isDownedRescueMode,
         bool shouldCompactSubBars,
         bool showBreathBar,
-        bool hasCriticalBar)
+        bool hasCriticalBar,
+        bool isHealthyIdle)
     {
         IsVisible = isVisible;
         PriorityScore = priorityScore;
         DistanceScale = distanceScale;
         DistanceAlpha = distanceAlpha;
+        BarsDistanceAlpha = barsDistanceAlpha;
         IsReticleTarget = isReticleTarget;
         BypassLineOfSight = bypassLineOfSight;
         IsDownedRescueMode = isDownedRescueMode;
         ShouldCompactSubBars = shouldCompactSubBars;
         ShowBreathBar = showBreathBar;
         HasCriticalBar = hasCriticalBar;
+        IsHealthyIdle = isHealthyIdle;
     }
 
-    public static CrewEvaluationResult Hidden => new(false, 0f, 1f, 0f, false, false, false, false, false, false);
+    public static CrewEvaluationResult Hidden => new(false, 0f, 1f, 0f, 0f, false, false, false, false, false, false, false);
 
     public bool IsVisible { get; }
     public float PriorityScore { get; }
     public float DistanceScale { get; }
     public float DistanceAlpha { get; }
+    public float BarsDistanceAlpha { get; }
     public bool IsReticleTarget { get; }
     public bool BypassLineOfSight { get; }
     public bool IsDownedRescueMode { get; }
     public bool ShouldCompactSubBars { get; }
     public bool ShowBreathBar { get; }
     public bool HasCriticalBar { get; }
+    public bool IsHealthyIdle { get; }
 }
 
 /// <summary>
@@ -146,6 +155,21 @@ public static class CrewStatusVisibilityEvaluator
     public const float WellBeingLimit = 0.15f;
     public const float BreathRevealThreshold = 0.98f;
     public const float MinForwardDot = 0.05f;
+
+    public const float DefaultMaxDistance = 30f;
+    public const float DefaultBarMaxDistance = 22f;
+    public const float DefaultDownedMaxDistance = 95f;
+    public const float DefaultNearScale = 1.00f;
+    public const float DefaultFarScale = 0.46f;
+    public const float DefaultNearScaleDistance = 3.5f;
+    public const float DefaultFadeStartRatio = 0.35f;
+    public const float BarFadeStartRatio = 0.68f;
+    public const float FarSubBarCompactDistance = 13f;
+    public const float PerspectiveScaleExponent = 1.40f;
+
+    public const float DefaultBarOpacity = 0.72f;
+    public const float DefaultIdleOpacityMultiplier = 0.58f;
+    public const float DownedRescueOpacityFloor = 0.86f;
 
     public static CrewEvaluationResult Evaluate(in CrewCandidateInput input, in CrewVisibilityOptions options)
     {
@@ -188,25 +212,13 @@ public static class CrewStatusVisibilityEvaluator
             options.NearScale,
             options.FarScale);
 
+        float barsDistanceAlpha = isDowned
+            ? 1f
+            : ComputeDistanceAlpha(distance, options.BarMaxDistance, BarFadeStartRatio);
+
         bool inReticleCone = input.CameraForwardDot >= options.ReticleConeDot;
         bool isUnderwater = (input.Flags & CrewStatusFlags.Underwater) != 0;
         bool showBreathBar = input.HasSyncedTelemetry && !isDowned && (isUnderwater || input.OxygenNormalized < BreathRevealThreshold);
-
-        bool isSleeping = (input.Flags & CrewStatusFlags.Sleeping) != 0;
-        bool allAboveHealthy =
-            input.HpNormalized > options.HealthyThreshold &&
-            input.ThirstNormalized > options.HealthyThreshold &&
-            input.HungerNormalized > options.HealthyThreshold &&
-            input.OxygenNormalized > options.HealthyThreshold;
-
-        bool shouldCompactSubBars =
-            options.AutoCompactWhenHealthy &&
-            input.HasSyncedTelemetry &&
-            !isDowned &&
-            !isSleeping &&
-            !showBreathBar &&
-            !inReticleCone &&
-            allAboveHealthy;
 
         bool hasCriticalBar = !isDowned && (
             input.HpNormalized < WellBeingLimit ||
@@ -214,6 +226,33 @@ public static class CrewStatusVisibilityEvaluator
                 input.ThirstNormalized < WellBeingLimit ||
                 input.HungerNormalized < WellBeingLimit ||
                 input.OxygenNormalized < WellBeingLimit)));
+
+        bool isSleeping = (input.Flags & CrewStatusFlags.Sleeping) != 0;
+        bool allAboveHealthy =
+            input.HpNormalized > options.HealthyThreshold &&
+            (!input.HasSyncedTelemetry ||
+             (input.ThirstNormalized > options.HealthyThreshold &&
+              input.HungerNormalized > options.HealthyThreshold &&
+              input.OxygenNormalized > options.HealthyThreshold));
+
+        bool farCompactSubBars = distance > FarSubBarCompactDistance && !inReticleCone && !hasCriticalBar;
+
+        bool shouldCompactSubBars =
+            input.HasSyncedTelemetry &&
+            !isDowned &&
+            (farCompactSubBars ||
+             (options.AutoCompactWhenHealthy &&
+              !isSleeping &&
+              !showBreathBar &&
+              !inReticleCone &&
+              allAboveHealthy));
+
+        bool isHealthyIdle =
+            !isDowned &&
+            !inReticleCone &&
+            !hasCriticalBar &&
+            !showBreathBar &&
+            allAboveHealthy;
 
         float priority = ComputePriorityScore(
             isDowned,
@@ -229,12 +268,35 @@ public static class CrewStatusVisibilityEvaluator
             priorityScore: priority,
             distanceScale: scale,
             distanceAlpha: alpha,
+            barsDistanceAlpha: barsDistanceAlpha,
             isReticleTarget: inReticleCone,
             bypassLineOfSight: isDowned && options.ShowDownedThroughWalls,
             isDownedRescueMode: isDowned,
             shouldCompactSubBars: shouldCompactSubBars,
             showBreathBar: showBreathBar,
-            hasCriticalBar: hasCriticalBar);
+            hasCriticalBar: hasCriticalBar,
+            isHealthyIdle: isHealthyIdle);
+    }
+
+    public static float ComputeTargetOpacity(
+        in CrewEvaluationResult eval,
+        float barOpacity,
+        float idleOpacityMultiplier)
+    {
+        float clampedBar = Math.Clamp(barOpacity, 0.20f, 1.00f);
+        float clampedIdle = Math.Clamp(idleOpacityMultiplier, 0.25f, 1.00f);
+
+        if (eval.IsDownedRescueMode)
+        {
+            return MathF.Max(clampedBar, DownedRescueOpacityFloor);
+        }
+
+        if (eval.IsHealthyIdle)
+        {
+            return clampedBar * clampedIdle;
+        }
+
+        return clampedBar;
     }
 
     /// <summary>
@@ -252,7 +314,7 @@ public static class CrewStatusVisibilityEvaluator
         return 0.34f + mapped01 * 0.66f;
     }
 
-    public static float ComputeDistanceAlpha(float distance, float maxDistance, float fadeStartRatio = 0.72f)
+    public static float ComputeDistanceAlpha(float distance, float maxDistance, float fadeStartRatio = DefaultFadeStartRatio)
     {
         if (float.IsNaN(distance) || float.IsNaN(maxDistance) || maxDistance <= 0.01f || distance >= maxDistance)
         {
@@ -295,7 +357,7 @@ public static class CrewStatusVisibilityEvaluator
         }
 
         float t = Math.Clamp((distance - nearDistance) / (maxDistance - nearDistance), 0f, 1f);
-        return nearScale + (farScale - nearScale) * t;
+        return farScale + (nearScale - farScale) * MathF.Pow(1f - t, PerspectiveScaleExponent);
     }
 
     public static float StepOcclusionVisibility(float currentVisibility, bool isOccluded, float deltaTime, float fadeSpeed = 9f)

@@ -3,6 +3,7 @@ using System.Reflection;
 using HarmonyLib;
 using RaftSimplified.CrewStatusHud.Configuration;
 using RaftSimplified.CrewStatusHud.Core;
+using Steamworks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -20,9 +21,11 @@ internal sealed class CrewStatusHudController : MonoBehaviour
     {
         public TrackedCrewMember Member;
         public CrewEvaluationResult Eval;
-        public float FinalAlpha;
+        public float SpatialAlpha;
         public float EnvelopeHeight;
     }
+
+    private static readonly float[] HandshakeRetryDelays = { 0.6f, 2.2f, 5.5f };
 
     private static CrewStatusHudController? _instance;
 
@@ -126,6 +129,28 @@ internal sealed class CrewStatusHudController : MonoBehaviour
         {
             _instance._nextJoinReqAllowedTime = now + 1.0f;
             TrySendWireMessage(CrewSyncProtocol.EncodeRequest());
+        }
+    }
+
+    public static void NotifyLocalRespawnCompleted()
+    {
+        if (_instance == null)
+        {
+            return;
+        }
+
+        _instance._syncScheduler.MarkRequestedFullSync();
+        CrewStatusHudConfig? settings = Plugin.Settings;
+        if (settings != null &&
+            settings.HudSettings.Enabled &&
+            settings.HudSettings.EnableNetworkSync &&
+            !Raft_Network.InSinglePlayerMode)
+        {
+            Raft_Network? net = ComponentManager<Raft_Network>.Value;
+            if (net != null && net.remoteUsers != null && net.remoteUsers.Count > 0)
+            {
+                TrySendWireMessage(CrewSyncProtocol.EncodeRequest());
+            }
         }
     }
 
@@ -391,8 +416,9 @@ internal sealed class CrewStatusHudController : MonoBehaviour
             SyncAllVanillaNameTags();
         }
 
-        // Yerel oyuncu adaptif senkron yayını (tek oyunculuda 0 paket)
+        // Yerel oyuncu adaptif senkron yayını ve eksik uzak oyuncular için sınırlı el sıkışma denemesi (tek oyunculuda 0 paket)
         BroadcastLocalStateIfDue(in hud, registry, now);
+        ProcessPendingHandshakeRetries(in hud, registry, now);
 
         if (_userToggledHidden || ShouldSuppressForGameUiState(hud.HideWhenMenuOpen))
         {
@@ -434,6 +460,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
         int maxVisible = hud.MaxVisibleBars;
         bool checkLos = hud.CheckLineOfSight;
         float barOpacity = hud.BarOpacity;
+        float idleOpacityMultiplier = hud.IdleOpacityMultiplier;
         bool showBreathOption = hud.ShowBreathBar;
         int occlusionMask = checkLos ? ResolveOcclusionLayerMask() : 0;
         bool suppressVanillaTags = hud.HideVanillaNameTags;
@@ -459,7 +486,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
             }
 
             CrewTrackerRegistry.RefreshDisplayName(member);
-            CrewTrackerRegistry.RefreshMemberTelemetry(member, dt);
+            registry.RefreshMemberTelemetry(member, dt);
             if (!member.IsLocalPlayer)
             {
                 CrewTrackerRegistry.SyncVanillaNameTagRenderer(member, suppressVanillaTags);
@@ -543,8 +570,10 @@ internal sealed class CrewStatusHudController : MonoBehaviour
             }
 
             bool showBreath = showBreathOption && eval.ShowBreathBar;
-            float envHeight = (member.State.HasSyncedTelemetry ? CrewStatusWidget.EnvelopeHeightFull : CrewStatusWidget.EnvelopeHeightCompact)
-                              + (showBreath ? 7f : 0f);
+            float envHeight = eval.BarsDistanceAlpha <= 0.005f
+                ? (CrewWidgetMetrics.TopRowHeight + 2f)
+                : ((member.State.HasSyncedTelemetry ? CrewStatusWidget.EnvelopeHeightFull : CrewStatusWidget.EnvelopeHeightCompact)
+                   + (showBreath ? 6.5f : 0f));
             float scaledW = CrewStatusWidget.WidgetWidth * eval.DistanceScale;
             float scaledH = envHeight * eval.DistanceScale;
 
@@ -583,7 +612,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
             {
                 Member = member,
                 Eval = eval,
-                FinalAlpha = finalAlpha * barOpacity,
+                SpatialAlpha = finalAlpha,
                 EnvelopeHeight = envHeight,
             };
 
@@ -664,6 +693,14 @@ internal sealed class CrewStatusHudController : MonoBehaviour
                 ? targetExpand
                 : Mathf.MoveTowards(slotState.SubBarsExpandFactor, targetExpand, dt * 6.5f);
 
+            float targetOpacity = CrewStatusVisibilityEvaluator.ComputeTargetOpacity(
+                in cand.Eval,
+                barOpacity,
+                idleOpacityMultiplier);
+            slotState.FocusAlphaFactor = isNewlyBound
+                ? targetOpacity
+                : Mathf.MoveTowards(slotState.FocusAlphaFactor, targetOpacity, dt * 3.2f);
+
             CrewStatusWidget widget = _widgets[slotIdx];
             widget.SetNameVisible(showName);
             if (showName && slotState.TryRefreshNameText(member.CachedDisplayName, out string cachedName))
@@ -705,11 +742,12 @@ internal sealed class CrewStatusHudController : MonoBehaviour
                 state.Oxygen,
                 pulseAlpha);
 
+            widget.SetBarsAlpha(cand.Eval.BarsDistanceAlpha);
             widget.SetPlacementAndOpacity(
                 placement.X,
                 placement.Y,
                 cand.Eval.DistanceScale,
-                cand.FinalAlpha);
+                cand.SpatialAlpha * slotState.FocusAlphaFactor);
             widget.SetVisible(true);
         }
 
@@ -759,6 +797,53 @@ internal sealed class CrewStatusHudController : MonoBehaviour
         }
     }
 
+    private void ProcessPendingHandshakeRetries(in CachedCrewHudSettings hud, CrewTrackerRegistry registry, float now)
+    {
+        if (!hud.EnableNetworkSync || Raft_Network.InSinglePlayerMode)
+        {
+            return;
+        }
+
+        bool shouldSendReq = false;
+        for (int i = 0; i < registry.Count; i++)
+        {
+            TrackedCrewMember member = registry[i];
+            if (member.IsLocalPlayer || member.Player == null || !member.Player.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+
+            if (member.State.HasSyncedTelemetry)
+            {
+                member.HandshakeRetryCount = HandshakeRetryDelays.Length;
+                continue;
+            }
+
+            if (member.HandshakeRetryCount >= HandshakeRetryDelays.Length)
+            {
+                continue;
+            }
+
+            if (member.JoinTimeUnscaled < 0f)
+            {
+                member.JoinTimeUnscaled = now;
+                continue;
+            }
+
+            float requiredElapsed = HandshakeRetryDelays[member.HandshakeRetryCount];
+            if (now - member.JoinTimeUnscaled >= requiredElapsed)
+            {
+                member.HandshakeRetryCount++;
+                shouldSendReq = true;
+            }
+        }
+
+        if (shouldSendReq)
+        {
+            TrySendWireMessage(CrewSyncProtocol.EncodeRequest());
+        }
+    }
+
     private static void RefreshAllRemoteTelemetryOnly(CrewTrackerRegistry registry, float dt)
     {
         for (int i = registry.Count - 1; i >= 0; i--)
@@ -772,7 +857,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
 
             if (!m.IsLocalPlayer && m.Player.gameObject.activeInHierarchy)
             {
-                CrewTrackerRegistry.RefreshMemberTelemetry(m, dt);
+                registry.RefreshMemberTelemetry(m, dt);
             }
         }
     }
@@ -781,6 +866,11 @@ internal sealed class CrewStatusHudController : MonoBehaviour
     {
         try
         {
+            if (Raft_Network.InSinglePlayerMode)
+            {
+                return;
+            }
+
             ChatManager? chat = ComponentManager<ChatManager>.Value;
             Network_Player? local = ResolveLocalPlayer();
             if (chat == null || chat.network == null || local == null || !local.steamID.IsValid())
@@ -788,7 +878,15 @@ internal sealed class CrewStatusHudController : MonoBehaviour
                 return;
             }
 
-            chat.SendChatMessage(wire, local.steamID);
+            var msg = new Message_IngameChat(Messages.Ingame_Chat_Message, chat, local.steamID, wire);
+            if (Raft_Network.IsHost)
+            {
+                chat.network.RPC(msg, Target.Other, EP2PSend.k_EP2PSendReliable, NetworkChannel.Channel_Game);
+            }
+            else
+            {
+                chat.network.SendP2P(chat.network.HostID, msg, EP2PSend.k_EP2PSendReliable, NetworkChannel.Channel_Game);
+            }
         }
         catch
         {

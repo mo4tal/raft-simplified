@@ -35,6 +35,9 @@ internal sealed class TrackedCrewMember
     public bool IsOccluded;
     public float OcclusionVisibility = 1f;
     public int StaggerSeed;
+
+    public float JoinTimeUnscaled = -1f;
+    public int HandshakeRetryCount;
 }
 
 /// <summary>
@@ -70,10 +73,17 @@ internal sealed class CrewTrackerRegistry
 
         if (_byEntityId.TryGetValue(entityId, out TrackedCrewMember existing))
         {
+            bool steamIdChanged = existing.SteamId != steamId;
             existing.Player = player;
             existing.SteamId = steamId;
             existing.IsLocalPlayer = player.IsLocalPlayer;
             existing.State = syncState;
+            if (steamIdChanged && !syncState.HasSyncedTelemetry)
+            {
+                existing.JoinTimeUnscaled = -1f;
+                existing.HandshakeRetryCount = 0;
+            }
+
             CacheComponents(existing, player);
             RefreshDisplayName(existing);
             return;
@@ -261,7 +271,7 @@ internal sealed class CrewTrackerRegistry
         return new CrewSyncSnapshot(hp, bonusHp, thirst, bonusThirst, hunger, bonusHunger, oxygen, armor, flags);
     }
 
-    public static void RefreshMemberTelemetry(TrackedCrewMember member, float deltaTime)
+    public void RefreshMemberTelemetry(TrackedCrewMember member, float deltaTime)
     {
         if (member.IsLocalPlayer)
         {
@@ -270,22 +280,42 @@ internal sealed class CrewTrackerRegistry
             return;
         }
 
-        bool isDead = (member.PlayerScript != null && member.PlayerScript.IsDead) ||
-                      (member.Stats != null && member.Stats.IsDead);
+        if (member.Player != null)
+        {
+            ulong liveSteamId = member.Player.steamID.Id;
+            if (liveSteamId != 0uL && liveSteamId != member.SteamId)
+            {
+                member.SteamId = liveSteamId;
+                member.State = GetOrCreateSyncState(member.SteamId);
+                if (!member.State.HasSyncedTelemetry)
+                {
+                    member.JoinTimeUnscaled = -1f;
+                    member.HandshakeRetryCount = 0;
+                }
+            }
+        }
+
+        // Uzak oyuncularda ASLA member.Stats.IsDead (stat_health <= 0) kontrol edilmez;
+        // Raft pasif remote HP yenilenmesini senkronlamadığı için hayattaki oyuncuda sahte BAYGIN üretir.
+        bool isDead = member.PlayerScript != null && member.PlayerScript.IsDead;
         bool beingCarried = member.Ressurect != null && member.Ressurect.BeingCarried;
         bool sleeping = member.Bed != null && member.Bed.Sleeping;
 
         if (member.State.HasSyncedTelemetry)
         {
             member.State.Step(deltaTime);
-            // Vanilla kritik bayrakları (Dead / BeingCarried / Sleeping) anında birleştir
-            member.State.ApplyVanillaFallback(0f, isDead, beingCarried, sleeping);
+            member.State.ObserveVanillaImmediateSignals(isDead, beingCarried, sleeping);
         }
         else
         {
             float hp = (member.Stats != null && member.Stats.stat_health != null)
                 ? member.Stats.stat_health.NormalValue
                 : 1f;
+            if (!isDead && hp <= 0.001f)
+            {
+                hp = 1.0f;
+            }
+
             bool carrying = (member.Ressurect != null && member.Ressurect.IsCarrying) ||
                             (member.Carrying != null && member.Carrying.IsCarrying);
             bool ziplining = member.Zipline != null && member.Zipline.IsAttachedToZipline;
@@ -418,7 +448,7 @@ internal sealed class CrewTrackerRegistry
         CrewStatusFlags flags = CrewStatusFlags.None;
 
         bool isDead = (member.PlayerScript != null && member.PlayerScript.IsDead) ||
-                      (member.Stats != null && member.Stats.IsDead);
+                      (member.IsLocalPlayer && member.Stats != null && member.Stats.IsDead);
         if (isDead) flags |= CrewStatusFlags.Dead;
 
         if (member.Ressurect != null)

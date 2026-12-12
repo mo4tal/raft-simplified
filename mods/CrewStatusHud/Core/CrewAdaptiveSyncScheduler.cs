@@ -4,10 +4,11 @@ namespace RaftSimplified.CrewStatusHud.Core;
 
 /// <summary>
 /// Tek oyunculuda <c>0</c> paket gönderen, çok oyunculuda ise değişim şiddetine göre uyarlanan
-/// (<c>0.15s</c> acil debounce / <c>0.85s</c> normal delta / <c>4.5s</c> kalp atışı) sıfır tahsisatlı gönderim zamanlayıcısı.
+/// (<c>0.04s</c> bayrak geçişi / <c>0.15s</c> acil debounce / <c>0.85s</c> normal delta / <c>4.5s</c> kalp atışı) sıfır tahsisatlı gönderim zamanlayıcısı.
 /// </summary>
 public sealed class CrewAdaptiveSyncScheduler
 {
+    public const float FlagTransitionDebounceSeconds = 0.04f;
     public const float UrgentDebounceSeconds = 0.15f;
     public const float NormalDebounceSeconds = 0.85f;
     public const float HeartbeatIntervalSeconds = 4.5f;
@@ -69,6 +70,11 @@ public sealed class CrewAdaptiveSyncScheduler
             return CommitSend(nowSeconds, in current, out sequenceToSend);
         }
 
+        if (_lastSentSnapshot.Flags != current.Flags)
+        {
+            return elapsed >= FlagTransitionDebounceSeconds && CommitSend(nowSeconds, in current, out sequenceToSend);
+        }
+
         bool isUrgent = IsUrgentDelta(in _lastSentSnapshot, in current);
         if (isUrgent)
         {
@@ -99,11 +105,6 @@ public sealed class CrewAdaptiveSyncScheduler
 
     private static bool IsUrgentDelta(in CrewSyncSnapshot prev, in CrewSyncSnapshot cur)
     {
-        if (prev.Flags != cur.Flags)
-        {
-            return true;
-        }
-
         return MathF.Abs(cur.Hp - prev.Hp) >= UrgentDamageDeltaThreshold ||
                MathF.Abs(cur.BonusHp - prev.BonusHp) >= UrgentDamageDeltaThreshold;
     }

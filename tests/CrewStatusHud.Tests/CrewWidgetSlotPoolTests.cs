@@ -81,6 +81,7 @@ public sealed class CrewWidgetSlotPoolTests
 
         pool.ReleaseEntity(10);
         Assert.False(pool[0].IsBound);
+        Assert.Equal(CrewStatusVisibilityEvaluator.DefaultBarOpacity, pool[0].FocusAlphaFactor, 3);
         pool.ResetAll();
         Assert.False(pool[1].IsBound);
     }

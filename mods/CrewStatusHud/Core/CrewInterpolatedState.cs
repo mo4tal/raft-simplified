@@ -15,6 +15,10 @@ public sealed class CrewInterpolatedState
     private float _lastPacketTime = -1f;
     private bool _hasTarget;
     private CrewSyncSnapshot _target;
+    private bool _hasObservedVanillaSignals;
+    private bool _lastVanillaPlayerDead;
+    private bool _lastVanillaBeingCarried;
+    private bool _lastVanillaSleeping;
 
     public CrewTelemetrySource TelemetrySource { get; private set; } = CrewTelemetrySource.None;
     public bool HasSyncedTelemetry => TelemetrySource == CrewTelemetrySource.Synced;
@@ -98,12 +102,6 @@ public sealed class CrewInterpolatedState
     {
         if (TelemetrySource == CrewTelemetrySource.Synced)
         {
-            // Canlı senkron mevcut olsa bile vanilla baygınlık/taşınma/uyku bayraklarını anında birleştir
-            CrewStatusFlags liveFlags = Flags;
-            if (isDead) liveFlags |= CrewStatusFlags.Dead;
-            if (beingCarried) liveFlags |= CrewStatusFlags.BeingCarried;
-            if (sleeping) liveFlags |= CrewStatusFlags.Sleeping;
-            Flags = liveFlags;
             return;
         }
 
@@ -127,6 +125,78 @@ public sealed class CrewInterpolatedState
         Armor = 0f;
         Flags = flags;
         _hasTarget = false;
+        _hasObservedVanillaSignals = true;
+        _lastVanillaPlayerDead = isDead;
+        _lastVanillaBeingCarried = beingCarried;
+        _lastVanillaSleeping = sleeping;
+    }
+
+    /// <summary>
+    /// Senkronlu telemetri aktifken vanilla anlık geçiş sinyallerini kilitlemeden (non-latching) gözlemler.
+    /// Senkron paketler (<c>[RSC|1|S]</c>) her zaman otoriter kalır; ancak yerel <c>Player.IsDead</c>
+    /// <c>true -&gt; false</c> geçişi yaptığında (yatakta dirilme / yeniden doğma) bir sonraki paket beklenmeden
+    /// baygınlık ve taşınma bayrakları anında temizlenir ve <c>BeingCarried</c> geçişleri canlı yansıtılır.
+    /// </summary>
+    public void ObserveVanillaImmediateSignals(bool vanillaPlayerDead, bool vanillaBeingCarried, bool vanillaSleeping)
+    {
+        bool prevDead = _hasObservedVanillaSignals && _lastVanillaPlayerDead;
+        bool prevCarried = _hasObservedVanillaSignals && _lastVanillaBeingCarried;
+        bool prevSleeping = _hasObservedVanillaSignals && _lastVanillaSleeping;
+
+        _hasObservedVanillaSignals = true;
+        _lastVanillaPlayerDead = vanillaPlayerDead;
+        _lastVanillaBeingCarried = vanillaBeingCarried;
+        _lastVanillaSleeping = vanillaSleeping;
+
+        if (TelemetrySource != CrewTelemetrySource.Synced)
+        {
+            return;
+        }
+
+        CrewStatusFlags liveFlags = Flags;
+
+        // Canlanma geçişi (true -> false): paket gecikmesini beklemeden BAYGIN / Taşınıyor bayrağını temizle
+        if (prevDead && !vanillaPlayerDead)
+        {
+            liveFlags &= ~(CrewStatusFlags.Dead | CrewStatusFlags.BeingCarried);
+            if (Hp <= 0.001f)
+            {
+                Hp = 0.25f;
+            }
+
+            if (_hasTarget)
+            {
+                float targetHp = _target.Hp <= 0.001f ? 0.25f : _target.Hp;
+                _target = new CrewSyncSnapshot(
+                    targetHp,
+                    _target.BonusHp,
+                    _target.Thirst,
+                    _target.BonusThirst,
+                    _target.Hunger,
+                    _target.BonusHunger,
+                    _target.Oxygen,
+                    _target.Armor,
+                    liveFlags);
+            }
+        }
+
+        // Taşınma geçişlerini kilitlenmeden (non-latching) canlı yansıt
+        if (!prevCarried && vanillaBeingCarried)
+        {
+            liveFlags |= CrewStatusFlags.BeingCarried;
+        }
+        else if (prevCarried && !vanillaBeingCarried)
+        {
+            liveFlags &= ~CrewStatusFlags.BeingCarried;
+        }
+
+        // Uyku sonlanması (true -> false) anında temizlensin; asla kilitlenmesin
+        if (prevSleeping && !vanillaSleeping)
+        {
+            liveFlags &= ~CrewStatusFlags.Sleeping;
+        }
+
+        Flags = liveFlags;
     }
 
     public void Step(float deltaTime, float lerpSpeed = DefaultLerpSpeed)
@@ -154,7 +224,7 @@ public sealed class CrewInterpolatedState
 
     public void EvaluateSummary(out float hpNormalized, out bool isDowned, out bool isCritical)
     {
-        isDowned = (Flags & CrewStatusFlags.Dead) != 0 || Hp <= 0.0005f;
+        isDowned = (Flags & CrewStatusFlags.Dead) != 0;
         hpNormalized = isDowned ? 0f : Math.Clamp(Hp, 0f, 1f);
         isCritical = !isDowned && (hpNormalized < CrewStatusVisibilityEvaluator.WellBeingLimit ||
                                    (HasSyncedTelemetry && Oxygen < CrewStatusVisibilityEvaluator.WellBeingLimit));
@@ -167,6 +237,10 @@ public sealed class CrewInterpolatedState
         _lastPacketTime = -1f;
         _hasTarget = false;
         _target = default;
+        _hasObservedVanillaSignals = false;
+        _lastVanillaPlayerDead = false;
+        _lastVanillaBeingCarried = false;
+        _lastVanillaSleeping = false;
         TelemetrySource = CrewTelemetrySource.None;
         Hp = 1f;
         BonusHp = 0f;

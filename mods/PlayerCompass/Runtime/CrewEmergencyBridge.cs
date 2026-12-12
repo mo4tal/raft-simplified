@@ -63,9 +63,13 @@ internal static class CrewEmergencyBridge
             ? Mathf.Clamp01(remote.Stats.stat_health.NormalValue)
             : (vanillaDead ? 0f : 1f);
 
-        hpNormalized = vanillaHp;
-        isDowned = vanillaDead || vanillaHp <= 0f;
-        isCritical = !isDowned && vanillaHp <= VanillaCriticalHealthThreshold;
+        CompassMath.EvaluateVanillaRemotePlayerEmergency(
+            vanillaDead,
+            vanillaHp,
+            VanillaCriticalHealthThreshold,
+            out hpNormalized,
+            out isDowned,
+            out isCritical);
         return true;
     }
 
