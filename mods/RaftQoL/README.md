@@ -1,7 +1,7 @@
-# 🛡️ `RaftQoL` (`v1.3.3`) — Bildirim Birleştirici, 2x Zırh Savunması & Oyuncu Envanteri Sıralama
+# 🛡️ `RaftQoL` (`v1.3.4`) — Bildirim Birleştirici, 2x Zırh Savunması & Oyuncu Envanteri Sıralama
 
 Plugin GUID: `com.mo4tal.raft.raft-qol`  
-Sürüm: `1.3.3`  
+Sürüm: `1.3.4`  
 Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
 **RaftQoL**, Raft'ın vanilla görsel dilini ve kayıt dosyası (`.rgd`) uyumluluğunu hiç bozmadan üç temel oynanış iyileştirmesi sunar:
@@ -27,6 +27,10 @@ Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 - `[PickupNotifications]`: `MergePickupNotifications`, `MinMergeableNotificationAlpha`
 - `[ArmoredDefense]`: `EnableArmoredBlockDefense`, `ArmoredEffectiveHealthMultiplier` (`2.0`), `IncludeReinforcedFoundations`, `IncludeSolidTier3Foundations`, `BroadcastGlobalAttackAlerts`, `MirrorAttackAlertsToChat` (`false`), `GlobalAttackAlertCooldownSeconds`
 - `[InventorySort]`: `EnablePlayerInventorySortButton`, `TopUpHotbarStacksOnSort`, `IncludeHotbarInFullSort`, `InventorySortHotkey`, `SortButtonOffsetX`, `SortButtonOffsetY`
+
+### `v1.3.4` İyileştirmeleri
+- **Envanter Sırala Butonu Tıklama Düzeltmesi (`SortButtonHierarchyPolicy`):** Vanilla sandık prefab'ından klonlanan `Sort button` içindeki `highlight` alt nesnesi (`Button.targetGraphic`) artık `raycastTarget = false` tutulur ve alt nesnelerdeki `ButtonSound` / `EventTrigger` / `UiMagnet` / işaretçi yakalayıcı bileşenler temizlenir; böylece tıklama olayı alt `ButtonSound` tarafından kesilmeden doğrudan üst `Button.onClick` üzerinden güvenilir biçimde çalışır.
+- **Sıralama Sonrası İpucu Temizliği & Odak Güvenliği:** Sırala butonunda UI klavye odak çakışması kapatıldı (`Navigation.Mode.None`) ve sıralama sırasında eski eşya açıklama ipucu güvenli biçimde temizlenir.
 
 ### `v1.3.3` İyileştirmeleri
 - **Birleşik Sal Savunması Uyarıları & Tam ASCII Yedekleme:** `[RSG|1|ATTACK|...]` köpekbalığı saldırı bildirimleri (sağ üst Toast kartı ve sohbet satırı) `BarrelLootBoost` ile %100 aynı Türkçe metin ve renkleri kullanır (`SAL SAVUNMASI`, `[Sal Savunması]`). `AsciiText` dönüştürücüsü tüm Türkçe harf ve tipografi sembollerini (`→`, `•`, `✓`, `—`, `–`, `…`, `“`, `”`, `’`, `â`, `î`, `û`) eksiksiz destekler.

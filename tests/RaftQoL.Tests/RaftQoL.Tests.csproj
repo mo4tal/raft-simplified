@@ -22,5 +22,6 @@
     <Compile Include="..\..\mods\RaftQoL\Core\ArmoredDefenseEngine.cs" Link="Core\ArmoredDefenseEngine.cs" />
     <Compile Include="..\..\mods\RaftQoL\Core\InventorySortEngine.cs" Link="Core\InventorySortEngine.cs" />
     <Compile Include="..\..\mods\RaftQoL\Core\InventoryHeaderLayoutMath.cs" Link="Core\InventoryHeaderLayoutMath.cs" />
+    <Compile Include="..\..\mods\RaftQoL\Core\SortButtonHierarchyPolicy.cs" Link="Core\SortButtonHierarchyPolicy.cs" />
   </ItemGroup>
 </Project>
