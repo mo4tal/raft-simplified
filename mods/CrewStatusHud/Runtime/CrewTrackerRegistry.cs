@@ -26,6 +26,11 @@ internal sealed class TrackedCrewMember
     public MeshRenderer? VanillaNameTagRenderer;
 
     public CrewInterpolatedState State = null!;
+    public CrewDamageChipState PersistentChipState;
+    public CrewVanillaHealthEstimator VanillaEstimator;
+    public float SubBarsExpandFactor = 1f;
+    public float FocusAlphaFactor = CrewStatusVisibilityEvaluator.DefaultBarOpacity;
+    public bool HasInitializedRuntimeMotion;
 
     public string LastRawVisualName = string.Empty;
     public string LastRawCharName = string.Empty;
@@ -308,13 +313,15 @@ internal sealed class CrewTrackerRegistry
         }
         else
         {
-            float hp = (member.Stats != null && member.Stats.stat_health != null)
+            float rawHp = (member.Stats != null && member.Stats.stat_health != null)
                 ? member.Stats.stat_health.NormalValue
                 : 1f;
-            if (!isDead && hp <= 0.001f)
-            {
-                hp = 1.0f;
-            }
+            float hp = member.VanillaEstimator.ObserveRawVanillaSample(
+                rawHp,
+                isDead,
+                sleeping,
+                Time.unscaledTime,
+                deltaTime);
 
             bool carrying = (member.Ressurect != null && member.Ressurect.IsCarrying) ||
                             (member.Carrying != null && member.Carrying.IsCarrying);
@@ -328,6 +335,31 @@ internal sealed class CrewTrackerRegistry
         {
             member.State.EvaluateSummary(out float hpNorm, out bool downed, out bool critical);
             CrewStatusExternalApi.UpsertPlayerSummary(member.SteamId, hpNorm, downed, critical);
+        }
+    }
+
+    public void NotifyPlayerEntityDamaged(Network_Entity entity, float damage, float unscaledNow)
+    {
+        if (entity == null || damage <= 0f)
+        {
+            return;
+        }
+
+        for (int i = 0; i < _members.Count; i++)
+        {
+            TrackedCrewMember member = _members[i];
+            if (ReferenceEquals(member.Stats, entity))
+            {
+                if (!member.IsLocalPlayer && !member.State.HasSyncedTelemetry)
+                {
+                    float maxHp = (member.Stats != null && member.Stats.stat_health != null && member.Stats.stat_health.Max > 0.01f)
+                        ? member.Stats.stat_health.Max
+                        : 100f;
+                    member.VanillaEstimator.NotifyExplicitDamage(damage / maxHp, unscaledNow);
+                }
+
+                break;
+            }
         }
     }
 
@@ -489,6 +521,24 @@ internal sealed class CrewTrackerRegistry
             if (stats.IsInvurnerable || (member.IsLocalPlayer && GameModeValueManager.IsPlayerInvurnerable))
             {
                 flags |= CrewStatusFlags.Invulnerable;
+            }
+
+            if (stats.hasDeathPrevention)
+            {
+                flags |= CrewStatusFlags.DeathPrevention;
+            }
+
+            if (stats.buffManager != null && stats.buffManager.BuffResult != null)
+            {
+                float estDmg = stats.buffManager.BuffResult.estimatedDamage;
+                if (estDmg < -0.01f)
+                {
+                    flags |= CrewStatusFlags.Healing;
+                }
+                else if (estDmg > 0.01f)
+                {
+                    flags |= CrewStatusFlags.DamageOverTime;
+                }
             }
         }
 

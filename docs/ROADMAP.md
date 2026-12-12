@@ -4,7 +4,7 @@ Bu belge, **Raft Simplified** platformu üzerinde uygulanan mod koleksiyonunu ve
 
 ---
 
-## Uygulanan Modlar (`v3.7.0` Koleksiyonu — 9 Mod)
+## Uygulanan Modlar (`v3.8.0` Koleksiyonu — 9 Mod)
 
 ### 1. Tam Türkçe Dil Desteği & 0-Alloc SDF Font Motoru — `TurkishLocalization` (`v1.2.0`) _(Uygulandı)_
 - **Durum:** Uygulandı; `217` C# xUnit testi + Python/I2Languages sözleşme testleriyle doğrulandı ([mods/TurkishLocalization](../mods/TurkishLocalization/README.md)).
@@ -12,20 +12,21 @@ Bu belge, **Raft Simplified** platformu üzerinde uygulanan mod koleksiyonunu ve
   - **Özlü Çeviri & Tek "Sen" Üslubu:** %100 `I2Languages` kapsamı (`1.838/1.838` aktif terim + `660/660` sesli not altyazısı) korunarak **602 girdide `-6.243` karakter / `-748` kelime** kısaltma yapıldı; `Item/Paddle` (`Sal küreği`) ≠ `Item/Shovel` (`Kürek`) çakışması giderildi; 38 taslak ve 23 tarif %100 birebir kilitlendi; `Crafting/Navigation` → `Seyir` ve `Item/SeaChart_Parchment` → `Deniz Haritası` olarak hizalandı.
   - **Windows/Linux Sıcak Yol Optimizasyonları:** `I2IntegrationManager` `mCurrentLanguage` okumasına `ReferenceEquals` önbelleği, `TurkishTextCasing` içine 0 B hızlı dönüş korumaları (`NeedsUpper/Lower/UpperFirst/TitleTransform`) ve `FontFallbackManager` içine `O(1)` `SwappedLegacyTextsById` atlama + sınırlı `PreservedCounterTextIds` önbelleği eklendi.
 
-### 2. Co-op Ekip Baş Üstü Durum Barları — `CrewStatusHud` (`v1.1.1`) _(Uygulandı)_
-- **Durum:** Uygulandı; `73` C# xUnit testi + Python ikili/protokol testleriyle doğrulandı ([mods/CrewStatusHud](../mods/CrewStatusHud/README.md)).
-- **Gerçekleştirilen Davranış (`v1.1.1`):**
-  - `IsSeaChartModalOpen` reflection boxing çağrısı `Delegate.CreateDelegate` (`0 B/kare`) ile değiştirildi; boş oyuncu yedek etiketi `Oyuncu` ile birleştirildi. Sıfır sahte `BAYGIN` onarımı, `%30` kompakt barlar (`110×9` / `53×7`), `%10` ortalı isim (`12.8pt`), mesafe ölçeği (`22m` bar kaybolması) ve sakin odak opaklığı (`~0.42` / `0.72`) korunur.
+### 2. Co-op Ekip Baş Üstü Dinamik Sağlık & Durum Barları — `CrewStatusHud` (`v1.2.0`) _(Uygulandı)_
+- **Durum:** Uygulandı; `77` C# xUnit testi + Python ikili/protokol testleriyle doğrulandı ([mods/CrewStatusHud](../mods/CrewStatusHud/README.md)).
+- **Gerçekleştirilen Davranış (`v1.2.0`):**
+  - `Unity.TextMeshPro.dll` `Ellipsis` 0-glif kırpma kök nedeni giderildi (`NameSafeRectHeight = 28f`, `extraPadding = false`, `TextAlignmentOptions.Bottom`, `ShaderUtilities.UpdateShaderRatios`, `EnsureFontReady`); oyuncu adı ana can barının tam üstünde ~1.5 px boşlukla ortalanır.
+  - Kompozit `Can + Bonus Kalkan` hasar izi, zümrüt iyileşme vurgusu, çift yönlü `-25 / +18` delta, `İyileşiyor`/`Koruma` rozetleri + DoT tonu, modsuz co-op oyuncuları için `CrewVanillaHealthEstimator` ve `CrewStatusExternalApi.TryGetActiveScreenBox` (`[DefaultExecutionOrder(-20)]`) eklendi.
 
 ### 3. Saf ADD Varil Ganimeti, Sağ Üst Toast UI & Vanilla Arayüz — `BarrelLootBoost` (`v3.1.4`) _(Uygulandı)_
 - **Durum:** Uygulandı; `94` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/BarrelLootBoost](../mods/BarrelLootBoost/README.md)).
 - **Gerçekleştirilen Davranış (`v3.1.4`):**
   - İngilizce `(Smelter)`/`(Receiver)`/`(Recycler)` kalıntıları temizlenerek `TurkishLocalization v1.2.0` istasyon adlarıyla ve `Evre 2: Seyir ve Bakır` başlığıyla hizalandı; `[RSG|1|ATTACK|...]` saldırı bildirimleri `RaftQoL` ile birebir (`SAL SAVUNMASI` / `[Sal Savunması]`) eşitlendi; kısaltılmış XP çubuğu, birleşik `Sal`/`Ustalık`/`Konvoy` etiketleri ve paylaşılan SDF ön ısıtması eklendi.
 
-### 4. Kompakt Vanilla Ahşap × Terakota Yaratık Can Barı — `MobHealthBar` (`v1.1.4`) _(Uygulandı)_
-- **Durum:** Uygulandı; `62` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/MobHealthBar](../mods/MobHealthBar/README.md)).
-- **Gerçekleştirilen Davranış (`v1.1.4`):**
-  - `CreatureCatalog` yaratık adları `TurkishLocalization v1.2.0` ile birebir eşitlendi (`Çığlıkçı`, `Beyaz Çığlıkçı`, `Balon Balığı`, `Deney Sıçanı`); paylaşılan `RaftTurkishFallback_DynamicSDF` + vanilla ahşap/terakota stil ve `0 B/frame` takip (`F6`) korunur.
+### 4. 21-Tür Dinamik Yaratık Can Barı & Bar Üstü Ortalı İsim — `MobHealthBar` (`v1.2.0`) _(Uygulandı)_
+- **Durum:** Uygulandı; `90` C# xUnit testi (`SpeciesProfileCatalog`, ilk-darbe chip, kombo/iyileşme, ölüm kalıcılığı ve çapraz-mod çakışma önleme dâhil) + Python sözleşme testleriyle doğrulandı ([mods/MobHealthBar](../mods/MobHealthBar/README.md)).
+- **Gerçekleştirilen Davranış (`v1.2.0`):**
+  - Bar üstünde ~1.5 px boşlukla ortalanmış `28 px` güvenli TMP yaratık adı (`extraPadding = false`), bar ortasında/altında sayısal can okuması (`InsideBarCenter` / `BelowBarCenter`), 21 yaratık türü için `SpeciesProfileCatalog` (`Salı Isırıyor` + `MASK_Block` LoS bypass, `Ekin Gagalıyor`, `Kalkanlı`, `İyileşiyor`, `Zehirli`, `Aç`, `★ Nadir`), Boss `%25/%50/%75` faz çentikleri, ilk-darbe tohumlamalı chip + kombo (`×2..×16`) + iyileşme (`+N`) + `0.38 sn` ölüm kalıcılığı ve `CrewStatusHud` çakışma önleme (`ResolveWithObstacles`, `0 B/frame`).
 
 ### 5. Hikâye ve Sal Güvenli Çevre Hasadı — `HarvestEverything` (`v1.1.1`) _(Uygulandı)_
 - **Durum:** Uygulandı; `95` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/HarvestEverything](../mods/HarvestEverything/README.md)).

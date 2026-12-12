@@ -1,3 +1,5 @@
+using System;
+
 namespace RaftSimplified.MobHealthBar.Core;
 
 /// <summary>
@@ -30,6 +32,17 @@ public enum HpTextFormat : byte
     CurrentOnly = 1,
     Percentage = 2,
     Hidden = 3,
+    CurrentMaxAndPercent = 4,
+}
+
+/// <summary>
+/// Sayısal HP metninin can barına göre yerleşimi.
+/// Varsayılan <see cref="InsideBarCenter"/> sayesinde barın tam üstündeki ortalı isimle asla çakışmaz.
+/// </summary>
+public enum HpTextPlacement : byte
+{
+    InsideBarCenter = 0,
+    BelowBarCenter = 1,
 }
 
 /// <summary>
@@ -40,4 +53,23 @@ public enum HitDeltaDisplayMode : byte
     Off = 0,
     InlineMinimal = 1,
     FloatingSubtle = 2,
+}
+
+/// <summary>
+/// Her yaratık türü için canlı durum makinesi ve etkileşim bağlamından okunan dinamik nitelik bitleri.
+/// </summary>
+[Flags]
+public enum MobDynamicTrait : ushort
+{
+    None = 0,
+    BitingRaft = 1 << 0,
+    AggressiveTarget = 1 << 1,
+    CropRaider = 1 << 2,
+    PeacefulNesting = 1 << 3,
+    ArmoredShell = 1 << 4,
+    HealingPhase = 1 << 5,
+    ExplosiveHazard = 1 << 6,
+    WildCatchable = 1 << 7,
+    RareVariant = 1 << 8,
+    StarvingPet = 1 << 9,
 }

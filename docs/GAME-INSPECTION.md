@@ -268,6 +268,25 @@ Bu rapor, yerel Steam Raft kurulumu (`~/.local/share/Steam/steamapps/common/Raft
     - `SubmersionState` (özellik / `get_SubmersionState()`, destek alanı `submersionState`, `UltimateWater.SubmersionState.Full`): Oyuncunun tamamen su altına daldığı anı bildirir (`UnderwaterDive` su yüzeyi opaklık sönümü + dinamik yakın kırpma kesiti + batimetrik ortam ışığı tabanı).
     - `sprinting`, `moving` (`public` alanlar): İleri odak kaydırması (`FocusOffsetWorldX/Z`) ve kamera yatış/menzil geçişlerini besler.
 
+### 2.19. `v3.8.0` `Unity.TextMeshPro` `Ellipsis` `0`-Glif İsim Kök Nedeni, 21 Yaratık Durum Makinesi ve `BuffManager` Sağlık Bulguları
+
+- **`Unity.TextMeshPro.dll` `TextMeshProUGUI.GenerateTextMesh` (`Ellipsis` 0-Glif Kırpma Kanıtı):**
+  - `TextMeshProUGUI.GenerateTextMesh` içinde tek satırlı metinde (`m_overflowMode == TextOverflowModes.Ellipsis`) karakter yüksekliği `m_maxTextAscender - m_maxLineDescender > rect.height + 0.0001f` koşulunu ilk karakterde (`m_EllipsisInsertionCandidateStack.Count == 0`) tetiklediğinde TMP `characterSubstitution.index = 0; characterSubstitution.unicode = 3u;` (End-of-Text) uygular ve **sıfır glif** çizer — isim tamamen görünmez olur.
+  - Gömülü `NotoSemiCondensedRussianRegular` (`RaftTurkishFallback_DynamicSDF`) satır yüksekliği `~1.362 × fontSize` olduğundan (`12.8pt × 1.362 = 17.43 px > 16 px`), `16 px` yükseklikteki ad kutusu oyuncuların tamamında isimlerin %100 görünmez kalmasına neden oluyordu.
+  - Ayrıca `ShaderUtilities.GetPadding` decompile doğrulaması TMP'nin `_Underlay*` dolgusunu `extraPadding = false` iken de zaten hesapladığını; `extraPadding = true` ayarınsa tek satırlı kutuda erken dikey kırpmayı artırdığını göstermiştir.
+  - Çözüm: her iki sağlık HUD'unda isim kutusu `NameSafeRectHeight = 28f`, `extraPadding = false`, `TextAlignmentOptions.Bottom` ve doğrudan ana barın üst kenarına ortalanmış (`anchoredPosition = (0, -1.0)`) olarak sabitlendi; kısa rozet/can/delta etiketleri `TextOverflowModes.Overflow` kullanır; her iki `FontProvider` `UNDERLAY_ON` sonrası `ShaderUtilities.UpdateShaderRatios(mat)` çağırır ve `EnsureFontReady()` ile geç yüklenen SDF atlas/materyalleri tüm slotlara yeniden bağlar.
+- **21 Aktif Yaratık Türü İçin Doğrulanmış Durum Makinesi Alanları (`MobHealthBar v1.2.0`):**
+  - `AI_StateMachine_Shark`: `biteRaftState` (`AI_State_Attack_Block_Shark.isBitingRaft`, `.startedBitingBlock`), `targetToAttack`, `diveState` → `BitingRaft` ("Salı Isırıyor" + `MASK_Block` LoS bypass) ve `AggressiveTarget`.
+  - `AI_StateMachine_HyenaBoss`: `eatState` → `HealingPhase` ("İyileşiyor"); `AI_StateMachine_Boss_Varuna`: `enemyTarget` + `Network_Entity.IsInvurnerable` → `ArmoredShell` ("Kalkanlı").
+  - `AI_NetworkBehaviour_Roach`: `protectionState` → `ArmoredShell`; `AI_StateMachine_PufferFish`: `state_explode` → `ExplosiveHazard` ("Zehirli").
+  - `AI_StateMachine_StoneBird`: `dropStoneState`, `target`; `AI_StateMachine_Bear`: `closestTargetPlayer`; `AI_StateMachine_Boar`: `enemyTarget`, `IsCurrentlyFearless`.
+  - `Seagull`: `currentState` (`SeagullState.Ruva` → `PeacefulNesting`, `Peck` / `Dive + targetCropplot` → `CropRaider`).
+  - `AI_NetworkBehaviour_Domestic`: `IsTamed`, `IsStarving`, `carryScript.carryingPlayer`, `rareMaterialScript.randomizer.lastRandomizedIndex > 0` (`RareVariant`).
+- **`BuffManager` Negatif Hasar İyileşmesi & `PlayerStats.hasDeathPrevention` (`CrewStatusHud v1.2.0`):**
+  - `BuffManager.HandleBuffs`, sağlık iksirleri/buff etkilerini `Network_Entity.Damage(negativeAmount)` üzerinden uygular; `BuffManager.BuffResult.estimatedDamage` anlık iyileşme/zehir yönünü bildirir.
+  - `Network_Entity.Damage` postfix'i hem `MobHealthBar` (ilk darbede `PreSeedAndObserveDamage` + negatif hasar iyileşme izi) hem `CrewStatusHud` (modsuz co-op oyuncuları için `CrewVanillaHealthEstimator`) tarafında gerçek zamanlı beslenir.
+  - `CrewStatusExternalApi.TryGetActiveScreenBox` (`[DefaultExecutionOrder(-20)]` → `MobHealthBar [-10]`) ile yaratık barları co-op oyuncu barlarıyla `0 B/frame` çakışmasız ayrıştırılır.
+
 ---
 
 ## 3. Hızlı İnceleme Komutları

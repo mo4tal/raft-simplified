@@ -1,3 +1,5 @@
+using System;
+
 namespace RaftSimplified.CrewStatusHud.Core;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace RaftSimplified.CrewStatusHud.Core;
 /// </summary>
 public static class CrewWidgetMetrics
 {
-    // ~%30 küçültülmüş zarif bar ölçüleri (v1.0.1: 156/13/75/10/6 -> v1.1.0: 110/9/53/7/4.5)
+    // ~%30 küçültülmüş zarif bar ölçüleri (v1.0.1: 156/13/75/10/6 -> v1.1.0+: 110/9/53/7/4.5)
     public const float WidgetWidth = 110f;
     public const float MainBarHeight = 9f;
     public const float SubBarWidth = 53f;
@@ -27,8 +29,32 @@ public static class CrewWidgetMetrics
     // +%10 büyütülmüş ve ortalanmış oyuncu adı + ad üstünde ortalanmış bağlamsal rozet
     public const float NameFontSize = 12.8f;
     public const float NameRectWidth = 154f;
+    public const float NameDisplayRectWidth = 168f;
     public const float TopRowHeight = 16f;
     public const float BadgeFontSize = 9.4f;
     public const float BadgeHeight = 13f;
     public const float BadgeOffsetY = 2f;
+
+    // v1.2.0 TMP dikey Ellipsis (unicode=3u) sıfır-kırpma ve sıkı bar-üstü hizalama sabitleri
+    public const float MainBarTopOffsetY = -18f;
+    public const float NameSafeRectHeight = 28f;
+    public const float NameAboveBarAnchorY = -1.0f;
+    public const float NameStandaloneAnchorY = -14f;
+    public const float BadgeSafeLabelHeight = 20f;
+    public const float BadgeAboveNameOffsetY = 15.5f;
+    public const float BadgeWithoutNameOffsetY = 2.0f;
+
+    /// <summary>
+    /// Tek satırlı <c>TextMeshProUGUI</c> kutularında dikey taşma (<c>characterSubstitution.unicode = 3u</c>)
+    /// oluşmasını matematiksel olarak imkânsız kılan güvenli kutu yüksekliğini hesaplar.
+    /// </summary>
+    public static float ComputeSafeSingleLineBoxHeight(float fontSize)
+    {
+        if (float.IsNaN(fontSize) || float.IsInfinity(fontSize) || fontSize <= 0f)
+        {
+            return 20f;
+        }
+
+        return MathF.Max(20f, MathF.Ceiling(fontSize * 2.15f));
+    }
 }

@@ -18,7 +18,12 @@ internal readonly struct CachedMobHudSettings
         bool showCustomPetNames,
         MobLanguageMode languageMode,
         HpTextFormat hpFormat,
+        HpTextPlacement hpPlacement,
         bool showCreatureName,
+        bool showDynamicStateTags,
+        bool showComboMultiplier,
+        bool showKillBlowLinger,
+        bool showStarvingDomesticAlert,
         HitDeltaDisplayMode hitDeltaMode,
         float chipHoldSeconds,
         float chipGlideSpeed,
@@ -32,7 +37,12 @@ internal readonly struct CachedMobHudSettings
         ShowCustomPetNames = showCustomPetNames;
         LanguageMode = languageMode;
         HpFormat = hpFormat;
+        HpPlacement = hpPlacement;
         ShowCreatureName = showCreatureName;
+        ShowDynamicStateTags = showDynamicStateTags;
+        ShowComboMultiplier = showComboMultiplier;
+        ShowKillBlowLinger = showKillBlowLinger;
+        ShowStarvingDomesticAlert = showStarvingDomesticAlert;
         HitDeltaMode = hitDeltaMode;
         ChipHoldSeconds = chipHoldSeconds;
         ChipGlideSpeed = chipGlideSpeed;
@@ -55,7 +65,17 @@ internal readonly struct CachedMobHudSettings
 
     public HpTextFormat HpFormat { get; }
 
+    public HpTextPlacement HpPlacement { get; }
+
     public bool ShowCreatureName { get; }
+
+    public bool ShowDynamicStateTags { get; }
+
+    public bool ShowComboMultiplier { get; }
+
+    public bool ShowKillBlowLinger { get; }
+
+    public bool ShowStarvingDomesticAlert { get; }
 
     public HitDeltaDisplayMode HitDeltaMode { get; }
 
@@ -117,7 +137,7 @@ internal sealed class MobHealthBarConfig
         BossMaxDistance = config.Bind(
             "02. Gorunurluk ve Mesafe",
             "BossMaxDistance",
-            48f,
+            52f,
             new ConfigDescription(
                 "Boss / Alfa yaratıklar (Anne Ayı, Gergedan Köpekbalığı, Alfa Sırtlan) için maksimum görünürlük mesafesi (metre).",
                 new AcceptableValueRange<float>(15f, 100f)));
@@ -184,6 +204,12 @@ internal sealed class MobHealthBarConfig
             true,
             "İsim etiketiyle (Name Tag) adlandırılmış evcil hayvanlarda özel ismini gösterir.");
 
+        ShowStarvingDomesticAlert = config.Bind(
+            "03. Evcil Hayvanlar",
+            "ShowStarvingDomesticAlert",
+            true,
+            "Saldaki evcil hayvanlar açlık (IsStarving) durumuna geçtiğinde can barı ve 'Aç' etiketiyle nazik bakım uyarısı gösterir.");
+
         LanguageMode = config.Bind(
             "04. Gorunum ve Tipografi",
             "LanguageMode",
@@ -194,13 +220,37 @@ internal sealed class MobHealthBarConfig
             "04. Gorunum ve Tipografi",
             "HpFormat",
             HpTextFormat.CurrentAndMax,
-            "Sayısal can gösterimi: CurrentAndMax (85 / 100), CurrentOnly (85), Percentage (%85), Hidden (Gizli).");
+            "Sayısal can gösterimi: CurrentAndMax (85 / 100), CurrentOnly (85), Percentage (%85), CurrentMaxAndPercent (85 / 100 (%85)), Hidden (Gizli).");
+
+        HpPlacement = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "HpPlacement",
+            HpTextPlacement.InsideBarCenter,
+            "Sayısal can değerinin konumu: InsideBarCenter (barın tam ortasında — isim bar üstünde ortalanır) veya BelowBarCenter (barın hemen altında ortalanmış).");
 
         ShowCreatureName = config.Bind(
             "04. Gorunum ve Tipografi",
             "ShowCreatureName",
             true,
-            "Can barının üst kısmında yaratık adını gösterir.");
+            "Can barının tam üstünde çok az bir boşlukla ortalanmış yaratık adını gösterir.");
+
+        ShowDynamicStateTags = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "ShowDynamicStateTags",
+            true,
+            "Salı Isırıyor, Kalkanlı, İyileşiyor, Zehirli, Ekin Gagalıyor, Aç ve ★ Nadir gibi dinamik yaratık durum etiketlerini gösterir.");
+
+        ShowComboMultiplier = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "ShowComboMultiplier",
+            true,
+            "Ardışık vuruşlarda toplam hasar farkının yanında kombo çarpanını (-45 ×3) gösterir.");
+
+        ShowKillBlowLinger = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "ShowKillBlowLinger",
+            true,
+            "Öldürücü darbede can barının aniden kaybolması yerine ~0.38 sn boyunca zarifçe boşalarak sönümlenmesini sağlar.");
 
         HitDeltaMode = config.Bind(
             "04. Gorunum ve Tipografi",
@@ -289,11 +339,21 @@ internal sealed class MobHealthBarConfig
 
     public ConfigEntry<bool> ShowCustomPetNames { get; }
 
+    public ConfigEntry<bool> ShowStarvingDomesticAlert { get; }
+
     public ConfigEntry<MobLanguageMode> LanguageMode { get; }
 
     public ConfigEntry<HpTextFormat> HpFormat { get; }
 
+    public ConfigEntry<HpTextPlacement> HpPlacement { get; }
+
     public ConfigEntry<bool> ShowCreatureName { get; }
+
+    public ConfigEntry<bool> ShowDynamicStateTags { get; }
+
+    public ConfigEntry<bool> ShowComboMultiplier { get; }
+
+    public ConfigEntry<bool> ShowKillBlowLinger { get; }
 
     public ConfigEntry<HitDeltaDisplayMode> HitDeltaMode { get; }
 
@@ -337,7 +397,8 @@ internal sealed class MobHealthBarConfig
             nearScale: near,
             farScale: far,
             nearScaleDistance: 4.5f,
-            fadeStartRatio: 0.68f);
+            fadeStartRatio: 0.68f,
+            showStarvingDomesticAlert: ShowStarvingDomesticAlert.Value);
 
         _cachedHudSettings = new CachedMobHudSettings(
             enabled: Enabled.Value,
@@ -348,7 +409,12 @@ internal sealed class MobHealthBarConfig
             showCustomPetNames: ShowCustomPetNames.Value,
             languageMode: LanguageMode.Value,
             hpFormat: HpFormat.Value,
+            hpPlacement: HpPlacement.Value,
             showCreatureName: ShowCreatureName.Value,
+            showDynamicStateTags: ShowDynamicStateTags.Value,
+            showComboMultiplier: ShowComboMultiplier.Value,
+            showKillBlowLinger: ShowKillBlowLinger.Value,
+            showStarvingDomesticAlert: ShowStarvingDomesticAlert.Value,
             hitDeltaMode: HitDeltaMode.Value,
             chipHoldSeconds: ChipHoldSeconds.Value,
             chipGlideSpeed: ChipGlideSpeed.Value,

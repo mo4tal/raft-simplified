@@ -24,9 +24,13 @@ internal static class ProceduralBarSprites
 
     public static Sprite? BossCrownEmblemSprite { get; private set; }
 
+    public static Sprite? PhaseTickSprite { get; private set; }
+
+    public static Sprite? StateTagPillSprite { get; private set; }
+
     public static void EnsureCreated()
     {
-        if (_initialized && WoodFrameSprite != null && ShadedFillSprite != null)
+        if (_initialized && WoodFrameSprite != null && ShadedFillSprite != null && PhaseTickSprite != null)
         {
             return;
         }
@@ -55,6 +59,8 @@ internal static class ProceduralBarSprites
         ShadedFillSprite = CreateOrganicFillSprite(48, 16, cornerRadius: 2.2f, withHighlightGradient: true);
         FlatSoftFillSprite = CreateOrganicFillSprite(48, 16, cornerRadius: 2.2f, withHighlightGradient: false);
         BossCrownEmblemSprite = CreateBossDiamondEmblemSprite(28, 28);
+        PhaseTickSprite = CreatePhaseTickSprite(6, 20);
+        StateTagPillSprite = CreateStateTagPillSprite(48, 18, cornerRadius: 7f);
 
         _initialized = true;
     }
@@ -68,6 +74,8 @@ internal static class ProceduralBarSprites
         DestroySpriteAndTexture(ShadedFillSprite);
         DestroySpriteAndTexture(FlatSoftFillSprite);
         DestroySpriteAndTexture(BossCrownEmblemSprite);
+        DestroySpriteAndTexture(PhaseTickSprite);
+        DestroySpriteAndTexture(StateTagPillSprite);
 
         DropShadowSprite = null;
         WoodFrameSprite = null;
@@ -76,6 +84,8 @@ internal static class ProceduralBarSprites
         ShadedFillSprite = null;
         FlatSoftFillSprite = null;
         BossCrownEmblemSprite = null;
+        PhaseTickSprite = null;
+        StateTagPillSprite = null;
         _initialized = false;
     }
 
@@ -324,6 +334,75 @@ internal static class ProceduralBarSprites
         tex.SetPixels(pixels);
         tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
         return CreateProtectedSprite(tex, Vector4.zero, "MobBar_BossEmblemSprite");
+    }
+
+    /// <summary>
+    /// Boss can barındaki %25 / %50 / %75 faz ayrım çentikleri için keskin dikey ayraç üretir.
+    /// </summary>
+    private static Sprite CreatePhaseTickSprite(int width, int height)
+    {
+        var tex = CreateProtectedTexture(width, height, "MobBar_PhaseTick");
+        var pixels = new Color[width * height];
+        float cx = width * 0.5f;
+
+        for (int y = 0; y < height; y++)
+        {
+            float v = height > 1 ? (float)y / (height - 1) : 0.5f;
+            float verticalFade = Mathf.Sin(v * Mathf.PI);
+            for (int x = 0; x < width; x++)
+            {
+                float dx = Mathf.Abs((x + 0.5f) - cx);
+                float core = Mathf.Clamp01(1f - dx / 1.15f);
+                float rim = Mathf.Clamp01(1f - Mathf.Abs(dx - 1.35f) / 0.85f);
+                Color c = Color.Lerp(
+                    new Color(0.96f, 0.84f, 0.56f, 0.45f * rim * verticalFade),
+                    new Color(0.16f, 0.10f, 0.05f, 0.72f * core * verticalFade),
+                    core);
+                pixels[y * width + x] = c;
+            }
+        }
+
+        tex.SetPixels(pixels);
+        tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+        return CreateProtectedSprite(tex, Vector4.zero, "MobBar_PhaseTickSprite");
+    }
+
+    /// <summary>
+    /// Dinamik durum etiketleri ("Salı Isırıyor", "Kalkanlı", "İyileşiyor", "★ Nadir") için yumuşak yarı saydam hap zemin.
+    /// </summary>
+    private static Sprite CreateStateTagPillSprite(int width, int height, float cornerRadius)
+    {
+        var tex = CreateProtectedTexture(width, height, "MobBar_StateTagPill");
+        var pixels = new Color[width * height];
+        float halfW = width * 0.5f;
+        float halfH = height * 0.5f;
+        float boxHalfW = halfW - 1.0f;
+        float boxHalfH = halfH - 1.0f;
+
+        for (int y = 0; y < height; y++)
+        {
+            float py = (y + 0.5f) - halfH;
+            for (int x = 0; x < width; x++)
+            {
+                float px = (x + 0.5f) - halfW;
+                float sdf = SignedDistanceRoundedBox(px, py, boxHalfW, boxHalfH, cornerRadius);
+                float coverage = Mathf.Clamp01(0.5f - sdf);
+                if (coverage <= 0.001f)
+                {
+                    pixels[y * width + x] = Color.clear;
+                    continue;
+                }
+
+                float border = 1f - Mathf.Clamp01((-sdf - 0.1f) / 1.1f);
+                float luminance = Mathf.Lerp(0.92f, 1.0f, border);
+                float alpha = Mathf.Lerp(0.76f, 0.94f, border) * coverage;
+                pixels[y * width + x] = new Color(luminance, luminance, luminance, alpha);
+            }
+        }
+
+        tex.SetPixels(pixels);
+        tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+        return CreateProtectedSprite(tex, border: new Vector4(8f, 6f, 8f, 6f), "MobBar_StateTagPillSprite");
     }
 
     private static float SignedDistanceRoundedBox(float px, float py, float halfW, float halfH, float radius)

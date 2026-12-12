@@ -17,6 +17,9 @@ public enum CrewStatusFlags : ushort
     Consuming = 1 << 5,
     Ziplining = 1 << 6,
     Invulnerable = 1 << 7,
+    Healing = 1 << 8,
+    DeathPrevention = 1 << 9,
+    DamageOverTime = 1 << 10,
 }
 
 /// <summary>
@@ -40,4 +43,6 @@ public enum CrewBadgeKind : byte
     Sleeping = 3,
     Underwater = 4,
     Armor = 5,
+    Healing = 6,
+    Protected = 7,
 }

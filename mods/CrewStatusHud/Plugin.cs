@@ -15,7 +15,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.crew-status-hud";
     public const string PluginName = "CrewStatusHud";
-    public const string PluginVersion = "1.1.1";
+    public const string PluginVersion = "1.2.0";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static CrewStatusHudConfig Settings { get; private set; } = null!;

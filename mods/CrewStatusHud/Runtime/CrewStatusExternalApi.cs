@@ -3,13 +3,14 @@ using System;
 namespace RaftSimplified.CrewStatusHud.Runtime;
 
 /// <summary>
-/// Harici modların (<c>SeaChart</c>, <c>PlayerCompass</c>) sert derleme bağımlılığı olmadan
-/// co-op ekip arkadaşlarının anlık can, baygınlık ve kritik sağlık özetine
+/// Harici modların (<c>SeaChart</c>, <c>PlayerCompass</c>, <c>MobHealthBar</c>) sert derleme bağımlılığı olmadan
+/// co-op ekip arkadaşlarının anlık can, baygınlık, kritik sağlık özetine ve aktif ekran uzayı kutularına
 /// <c>Delegate.CreateDelegate</c> üzerinden <c>0 B/frame</c> erişebilmesi için köprü API.
 /// </summary>
 public static class CrewStatusExternalApi
 {
     public const int MaxTrackedPlayers = 16;
+    public const int MaxPublishedScreenBoxes = 8;
 
     private struct SummaryEntry
     {
@@ -19,9 +20,21 @@ public static class CrewStatusExternalApi
         public bool IsCritical;
     }
 
+    private struct ScreenBoxEntry
+    {
+        public float CenterX;
+        public float CenterY;
+        public float Width;
+        public float Height;
+    }
+
     private static readonly SummaryEntry[] Entries = new SummaryEntry[MaxTrackedPlayers];
+    private static readonly ScreenBoxEntry[] ScreenBoxes = new ScreenBoxEntry[MaxPublishedScreenBoxes];
     private static int _count;
+    private static int _screenBoxCount;
     private static readonly object Sync = new();
+
+    public static int ActiveScreenBoxCount => _screenBoxCount;
 
     public static bool TryGetPlayerSummary(ulong steamId, out float hpNormalized, out bool isDowned, out bool isCritical)
     {
@@ -51,6 +64,63 @@ public static class CrewStatusExternalApi
         isDowned = false;
         isCritical = false;
         return false;
+    }
+
+    /// <summary>
+    /// <c>MobHealthBar</c> gibi ekran uzayı HUD modlarının co-op oyuncu barlarıyla üst üste binmesini önlemek için
+    /// <c>1920x1080</c> referanslı kanvas koordinatlarında aktif ekip kutularını <c>0 B/frame</c> döndürür.
+    /// </summary>
+    public static bool TryGetActiveScreenBox(
+        int index,
+        out float centerX,
+        out float centerY,
+        out float width,
+        out float height)
+    {
+        int count = _screenBoxCount;
+        if ((uint)index >= (uint)count || (uint)index >= (uint)ScreenBoxes.Length)
+        {
+            centerX = 0f;
+            centerY = 0f;
+            width = 0f;
+            height = 0f;
+            return false;
+        }
+
+        ScreenBoxEntry box = ScreenBoxes[index];
+        centerX = box.CenterX;
+        centerY = box.CenterY;
+        width = box.Width;
+        height = box.Height;
+        return true;
+    }
+
+    internal static void BeginPublishScreenBoxes()
+    {
+        _screenBoxCount = 0;
+    }
+
+    internal static void PublishScreenBox(float centerX, float centerY, float width, float height)
+    {
+        int idx = _screenBoxCount;
+        if (idx >= MaxPublishedScreenBoxes)
+        {
+            return;
+        }
+
+        ScreenBoxes[idx] = new ScreenBoxEntry
+        {
+            CenterX = centerX,
+            CenterY = centerY,
+            Width = width,
+            Height = height,
+        };
+        _screenBoxCount = idx + 1;
+    }
+
+    internal static void ClearScreenBoxes()
+    {
+        _screenBoxCount = 0;
     }
 
     internal static void UpsertPlayerSummary(ulong steamId, float hpNormalized, bool isDowned, bool isCritical)
@@ -118,6 +188,7 @@ public static class CrewStatusExternalApi
 
     internal static void ClearAll()
     {
+        _screenBoxCount = 0;
         lock (Sync)
         {
             Array.Clear(Entries, 0, Entries.Length);

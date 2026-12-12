@@ -20,6 +20,7 @@
   <ItemGroup>
     <Compile Include="..\..\mods\MobHealthBar\Core\MobEnums.cs" Link="Core\MobEnums.cs" />
     <Compile Include="..\..\mods\MobHealthBar\Core\CreatureCatalog.cs" Link="Core\CreatureCatalog.cs" />
+    <Compile Include="..\..\mods\MobHealthBar\Core\SpeciesProfileCatalog.cs" Link="Core\SpeciesProfileCatalog.cs" />
     <Compile Include="..\..\mods\MobHealthBar\Core\DamageChipState.cs" Link="Core\DamageChipState.cs" />
     <Compile Include="..\..\mods\MobHealthBar\Core\MobVisibilityEvaluator.cs" Link="Core\MobVisibilityEvaluator.cs" />
     <Compile Include="..\..\mods\MobHealthBar\Core\ScreenOverlapSolver.cs" Link="Core\ScreenOverlapSolver.cs" />

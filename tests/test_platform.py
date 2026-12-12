@@ -27,12 +27,12 @@ import config  # noqa: E402
 
 HAS_RAFT_INSTALL = config.RAFT_ASSEMBLY_CSHARP.is_file()
 
-# v3.7.0 koleksiyonundaki 9 mod: ad -> (GUID, sürüm)
+# v3.8.0 koleksiyonundaki 9 mod: ad -> (GUID, sürüm)
 EXPECTED_MODS: dict[str, tuple[str, str]] = {
     "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.4"),
-    "CrewStatusHud": ("com.mo4tal.raft.crew-status-hud", "1.1.1"),
+    "CrewStatusHud": ("com.mo4tal.raft.crew-status-hud", "1.2.0"),
     "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.1.1"),
-    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.1.4"),
+    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.2.0"),
     "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.5"),
     "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.3.4"),
     "SeaChart": ("com.mo4tal.raft.sea-chart", "1.4.0"),
@@ -1838,11 +1838,11 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
 
 
 class TestV3SevenModSuiteContract(unittest.TestCase):
-    """v3.7.0: 9 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
+    """v3.8.0: 9 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
 
     def test_all_seven_mods_have_expected_identity_versions_and_tests(self) -> None:
         projects = {p.stem: p for p in config.list_mod_projects()}
-        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.7.0 listesiyle uyuşmuyor")
+        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.8.0 listesiyle uyuşmuyor")
 
         seen_guids: set[str] = set()
         for name, (guid, version) in EXPECTED_MODS.items():
@@ -1918,9 +1918,9 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
             for kind, extra in (("Full", ["--bepinex-zip", str(bep_zip)]), ("ModOnly", [])):
                 with self.subTest(kind=kind):
-                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.7.0-{kind}.zip"
+                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.8.0-{kind}.zip"
                     proc = run_script(
-                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.7.0", *extra, "--out", str(out_zip)
+                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.8.0", *extra, "--out", str(out_zip)
                     )
                     self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                     with zipfile.ZipFile(out_zip, "r") as zf:
@@ -1951,7 +1951,7 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
                         for readme in ("KURULUM-WINDOWS.txt", "KURULUM-LINUX.txt"):
                             text = zf.read(readme).decode("utf-8")
-                            self.assertIn("v3.7.0", text)
+                            self.assertIn("v3.8.0", text)
                             self.assertIn("Mod DLL'leri (9)", text)
                             for name in EXPECTED_MODS:
                                 self.assertIn(f"{name}.dll", text)
@@ -2013,14 +2013,14 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
     def test_makefile_version_and_release_targets(self) -> None:
         makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.7\.0$")
+        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.8\.0$")
         self.assertIn("RaftSimplified-v$(VERSION)-Full.zip", makefile)
         self.assertIn("RaftSimplified-v$(VERSION)-ModOnly.zip", makefile)
         self.assertIn("SHA256SUMS-v$(VERSION).txt", makefile)
 
     def test_readme_documents_all_seven_mods_and_hotkeys(self) -> None:
         readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("v3.7.0", readme)
+        self.assertIn("v3.8.0", readme)
         for name in EXPECTED_MODS:
             self.assertIn(name, readme)
         for key_set in EXPECTED_DEFAULT_HOTKEYS.values():
@@ -2916,6 +2916,100 @@ class TestV370SortButtonAndDynamicSemi3DContracts(unittest.TestCase):
         method_names = {mname for mname, _ in methods}
         self.assertIn("get_HasRaftAsParent", method_names, "PersonController.get_HasRaftAsParent metodu eksik")
         self.assertIn("get_SubmersionState", method_names, "PersonController.get_SubmersionState metodu eksik")
+
+
+class TestV380DynamicHealthBarsAndNameFixContracts(unittest.TestCase):
+    """v3.8.0: TMP Ellipsis 0-glif isim düzeltmesi, bar üstü ortalanmış isim, 21-tür profili ve çapraz-mod HUD uyumu."""
+
+    def test_both_health_hud_widgets_use_safe_centered_name_box_and_extra_padding_false(self) -> None:
+        crew_metrics = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "CrewStatusHud" / "Core" / "CrewWidgetMetrics.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("NameSafeRectHeight = 28f", crew_metrics)
+        self.assertIn("NameAboveBarAnchorY", crew_metrics)
+
+        crew_widget = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "CrewStatusHud" / "Runtime" / "CrewStatusWidget.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("TextAlignmentOptions.Bottom", crew_widget)
+        self.assertIn("tmp.extraPadding = false;", crew_widget)
+        self.assertNotIn("tmp.extraPadding = true;", crew_widget)
+        self.assertIn("RebindFont", crew_widget)
+
+        mob_widget = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "MobHealthBar" / "Runtime" / "MobHealthBarWidget.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("NameSafeRectHeight = 28f", mob_widget)
+        self.assertIn("TextAlignmentOptions.Bottom", mob_widget)
+        self.assertIn("tmp.extraPadding = false;", mob_widget)
+        self.assertNotIn("tmp.extraPadding = true;", mob_widget)
+        self.assertIn("RebindFont", mob_widget)
+
+    def test_both_font_providers_sync_shader_ratios_and_controllers_retry_late_fonts(self) -> None:
+        for rel in (
+            "mods/CrewStatusHud/Runtime/CrewFontProvider.cs",
+            "mods/MobHealthBar/Runtime/MobBarFontProvider.cs",
+        ):
+            src = _strip_cs_comments_preserving_literals((PROJECT_ROOT / rel).read_text(encoding="utf-8"))
+            self.assertIn("ShaderUtilities.UpdateShaderRatios", src, f"{rel}: UpdateShaderRatios eksik")
+            self.assertIn("EnsureMaterialSynced", src, f"{rel}: EnsureMaterialSynced eksik")
+
+        for rel in (
+            "mods/CrewStatusHud/Runtime/CrewStatusHudController.cs",
+            "mods/MobHealthBar/Runtime/MobHealthBarHudController.cs",
+        ):
+            src = _strip_cs_comments_preserving_literals((PROJECT_ROOT / rel).read_text(encoding="utf-8"))
+            self.assertIn("EnsureFontReady", src, f"{rel}: geç font senkronizasyonu eksik")
+            self.assertIn("DefaultExecutionOrder", src, f"{rel}: execution order eksik")
+
+    def test_dynamic_health_core_files_and_cross_mod_overlap_bridge_exist(self) -> None:
+        self.assertTrue((PROJECT_ROOT / "mods" / "MobHealthBar" / "Core" / "SpeciesProfileCatalog.cs").is_file())
+        self.assertTrue((PROJECT_ROOT / "mods" / "CrewStatusHud" / "Core" / "CrewVanillaHealthEstimator.cs").is_file())
+
+        api_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "CrewStatusHud" / "Runtime" / "CrewStatusExternalApi.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("TryGetActiveScreenBox", api_src)
+        self.assertIn("ActiveScreenBoxCount", api_src)
+
+        mob_ctrl = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "MobHealthBar" / "Runtime" / "MobHealthBarHudController.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("ResolveWithObstacles", mob_ctrl)
+        self.assertIn("TryGetActiveScreenBox", mob_ctrl)
+        self.assertIn("ResolveDynamicTraits", mob_ctrl)
+        self.assertIn("SmoothVerticalAnchor", mob_ctrl)
+
+        mob_reg = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "MobHealthBar" / "Runtime" / "MobTrackerRegistry.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("PreSeedAndObserveDamage", mob_reg)
+
+    @unittest.skipUnless(HAS_RAFT_INSTALL, "Yerel Steam Raft kurulumu bulunamadı (CI ortamı).")
+    def test_v380_species_state_machine_and_health_binary_targets_exist_in_raft(self) -> None:
+        index = _ManagedBinaryIndex(config.RAFT_MANAGED_DIR)
+        expected = [
+            ("AI_State_Attack_Block_Shark", "isBitingRaft"),
+            ("AI_StateMachine_Shark", "biteRaftState"),
+            ("AI_StateMachine_HyenaBoss", "eatState"),
+            ("AI_StateMachine_Boss_Varuna", "enemyTarget"),
+            ("AI_NetworkBehaviour_Roach", "protectionState"),
+            ("AI_StateMachine_PufferFish", "state_explode"),
+            ("AI_StateMachine_StoneBird", "dropStoneState"),
+            ("AI_StateMachine_Bear", "closestTargetPlayer"),
+            ("AI_StateMachine_Boar", "enemyTarget"),
+            ("AI_NetworkBehaviour_Domestic", "rareMaterialScript"),
+            ("RareMaterial", "randomizer"),
+            ("Randomizer", "lastRandomizedIndex"),
+            ("Seagull", "currentState"),
+            ("PlayerStats", "hasDeathPrevention"),
+            ("BuffUpdateResult", "estimatedDamage"),
+        ]
+        for type_name, member_name in expected:
+            found, fields, methods, props = index.resolve_members(type_name, [])
+            self.assertTrue(found, f"{type_name} Assembly-CSharp.dll içinde bulunamadı")
+            all_members = fields | props | {m for m, _ in methods}
+            self.assertIn(member_name, all_members, f"{type_name}.{member_name} bulunamadı")
 
 
 if __name__ == "__main__":

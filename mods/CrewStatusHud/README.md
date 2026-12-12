@@ -1,34 +1,31 @@
-# 👥 `CrewStatusHud` (`v1.1.1`) — Co-op Ekip Durum Barı & Canlı Senkronizasyon
+# 👥 `CrewStatusHud` (`v1.2.0`) — Dinamik Co-op Ekip Baş Üstü Sağlık & Durum Barları
 
 - **Plugin GUID:** `com.mo4tal.raft.crew-status-hud`
-- **Sürüm:** `1.1.1`
+- **Sürüm:** `1.2.0`
 - **Varsayılan Kısayol:** `F11` (`ToggleHotkey`)
 
-**CrewStatusHud**, co-op Raft oturumlarında ekip arkadaşlarınızın (ve isteğe bağlı olarak 3. şahıs kameradaki kendi karakterinizin) baş üstü **Can**, **Bonus Can**, **Susuzluk**, **Açlık**, **Nefes** ve **Zırh / Durum Rozeti** bilgilerini Vanilla Raft ahşap/parşömen estetiğinde, sıfır bulanıklıklı `Screen-Space Overlay` (`1920x1080`, `sortingOrder = -9`) kanvas üzerinde ve kare başına **`0 B`** GC tahsisatıyla gösterir.
+**CrewStatusHud**, co-op Raft oturumlarında ekip arkadaşlarınızın (ve isteğe bağlı olarak 3. şahıs kameradaki kendi karakterinizin) baş üstü **Can**, **Bonus Can**, **Susuzluk**, **Açlık**, **Nefes**, **Darbe/İyileşme Farkı** ve **Durum Rozetlerini** Vanilla Raft ahşap/parşömen estetiğinde, sıfır bulanıklıklı `Screen-Space Overlay` (`1920x1080`, `sortingOrder = -9`, `[DefaultExecutionOrder(-20)]`) kanvas üzerinde ve kare başına **`0 B`** GC tahsisatıyla gösterir.
 
-## Öne Çıkan Özellikler
+## Öne Çıkan Özellikler (`v1.2.0`)
 
-1. **Sahte `"BAYGIN"` & Yapışkan Bayrak Kök Neden Düzeltmesi (`v1.1.0`):**
-   - Uzak oyuncularda SteamID gecikmeli bağlanırsa (`steamId == 0 -> gerçek SteamID`) kayıt defteri senkron durumunu dinamik olarak yeniden bağlar.
-   - Uzak oyuncularda Raft'ın pasif can yenilenmesini senkronlamamasından kaynaklanan bayat `Stats.IsDead` / `stat_health <= 0` değerleri artık asla sahte baygınlık üretmez; yalnızca `PlayerScript.IsDead` esas alınır ve hayattaki modsuz oyuncuda bayat `<= 0.001` can değeri `1.0` olarak güvenle düzeltilir.
-   - `CrewInterpolatedState.ObserveVanillaImmediateSignals` ile kilitlemesiz (non-latching) anlık geçiş gözlemi: yatakta dirilme/yeniden doğma (`Player.OnRespawnComplete` ve `IsDead: true -> false`) anında `Dead` + `BeingCarried` bayraklarını temizler; `EvaluateSummary` yalnızca `CrewStatusFlags.Dead` bayrağını esas alır.
-   - Doğrudan `Message_IngameChat` P2P/RPC gönderimi, bayrak geçişlerinde `0.04s` anlık debounce (`FlagTransitionDebounceSeconds`) ve yeni katılan uzak oyuncular için sınırlı `[RSC|1|REQ]` el sıkışma denemesi (`+0.6s`, `+2.2s`, `+5.5s`, en fazla 3 deneme) içerir.
+1. **Görünmez Oyuncu Adı Kök Neden Düzeltmesi & Bar Üstü Ortalanmış Yerleşim:**
+   - `Unity.TextMeshPro.dll` incelemesinde `12.8pt` `NotoSemiCondensedRussianRegular` satır yüksekliğinin (`~17.43 px`) eski `16 px` isim kutusunu aşarak TMP `Ellipsis` modunda karakter 0'da `unicode = 3u` (`0` glif) kırpmasına yol açtığı kanıtlandı.
+   - Oyuncu adı artık **`28 px` güvenli kutu** (`NameSafeRectHeight = 28f`, `extraPadding = false`) ile doğrudan ana can barının **tam üstünde çok az bir boşlukla ortalanmış** (`NameAboveBarAnchorY = -1.0f`, `TextAlignmentOptions.Bottom`) çizilir; uzak mesafede (`>22 m`) barlar sönümlendiğinde zarifçe tekil isim konumuna kayar.
+   - Durum rozetleri (`BAYGIN`, `TAŞINIYOR`, `UYUYOR`, `NEFES`, `İYİLEŞİYOR`, `KORUMALI`, `ZIRH`) `20 px` güvenli kutu ve `TextOverflowModes.Overflow` ile ismin tam üstünde ortalanır.
+   - `ShaderUtilities.UpdateShaderRatios` ve `LateUpdate` içindeki `EnsureFontReady()` ile geç yüklenen SDF atlasları anında tüm yuvalara yeniden bağlanır.
 
-2. **Ergonomik Görsel Yenileme, Perspektif Ölçekleme & Sakin Saydamlık (`v1.1.0`):**
-   - **~%30 Daha Zarif Barlar:** `110×9` ana can barı, `53×7` ikili susuzluk/açlık barları, `4.5px` nefes barı, `13.5px` kalp / `10.5px` damla-but parşömen kulakçıkları ve `%45` yumuşatılmış ince gölge.
-   - **+%10 Büyütülmüş & Ortalanmış Oyuncu Adı:** `12.8pt` kalın `#FAF5E8` SDF oyuncu adı (`154px` genişlik, `Bottom` ortalama) barın tam üst merkezine oturur; bağlamsal durum rozetleri (`BAYGIN`, `Taşınıyor`, `Uyuyor`, `Nefes`, `Zırh %`, `9.4pt`, `13px`) adın tam üstünde ortalanır ve asla ismi sola itmez.
-   - **Doğal Perspektif Ölçekleme & Uzak Mesafe Bar Sönümlemesi:** `FarScale + (NearScale - FarScale) * (1 - t)^1.40` eğrisiyle oyuncu uzaklaştıkça (`3.5m -> 22m -> 30m`) widget doğal biçimde küçülür. Hayattaki oyuncularda barlar `~15m..22m` (`BarMaxDistance * 0.68 .. BarMaxDistance`) arasında yumuşakça `0`'a sönümlenip kaybolur (isim etiketi `30m`'ye kadar kalır; alt barlar `13m` sonrasında nişangâh/kritik yoksa erken kompaktlaşır). Baygın kurtarma modunda barlar `95m`'ye (`DownedMaxDistance`) kadar tam görünür kalır.
-   - **Sakin Bağlamsal Saydamlık:** Odak tavanı varsayılan `BarOpacity = 0.72`; sağlıklı ve nişangâh dışındaki arkadaşlarda `BarOpacity * IdleOpacityMultiplier` (`~0.42`) sakin yumuşaklığında durur, nişangâha alındığında veya hasar/kritik durumunda `0.72`'ye, gerçek baygın kurtarma modunda en az `0.86`'ya yumuşakça yükselir.
+2. **Dinamik Kompozit Sağlık, İyileşme, Bonus Kalkan & Çift Yönlü Darbe Farkı:**
+   - `CrewDamageChipState.ObserveCompositeHealth` ile hem ana can hem bonus kalkan (`BonusHp`) kendi gecikmeli hasar izine, darbe parlamasına, hafif ölçek tepkisine (`+4.5%`) ve çift yönlü `-25` / `+18` fark göstergesine sahiptir.
+   - İyileşme sırasında bar üzerinde zümrüt-adaçayı iyileşme izi parlar; `BuffManager.BuffResult` ve `PlayerStats.hasDeathPrevention` üzerinden `Healing`, `DeathPrevention` ve `DamageOverTime` (`[RSC|1|S]` geriye uyumlu bayrak bitleri) canlı aktarılır.
+   - Kalıcı `TrackedCrewMember.PersistentChipState` sayesinde oyuncu kameradan çıkıp geri girdiğinde veya odak opaklığı değiştiğinde darbe izi ve son çatışma uyanıklığı (`4.5 sn`) kaybolmaz.
 
-3. **Kusursuz Online Senkron (`[RSC|1|...]` & Host `RPCExclude` Rölesi):**
-   - Host gelen `[RSC|1|...]` istemci paketlerini `RPCExclude` ile diğer istemcilere aktararak 3+ kişilik co-op odalarında da tam senkron sağlar; kendi kendine yankıyı önler.
-   - `ChatManager.HandleChatMessageInput` prefix'i (`O(1)` `[` kontrolü) ile sohbete sızmadan çalışır.
-   - Tek oyunculuda (`Raft_Network.InSinglePlayerMode` veya `remoteUsers.Count == 0`) **`0`** paket gönderir.
-   - Adaptif delta zamanlayıcı (`0.04s` bayrak geçişi, `0.15s` acil hasar debounce, `0.85s` normal değişim, `4.5s` kalp atışı), `ushort` wrap-around sıra numarası koruması, gönderici yankı filtresi ve paketler arası yumuşak interpolasyon içerir.
-   - Modsuz arkadaşlarda asla sahte açlık/susuzluk uydurmaz; yalnızca doğrulanabilir vanilla verilerle Can + Durum barı gösterir.
+3. **Modsuz Co-op Arkadaşlar İçin Akıllı Vanilya Sağlık Tahmincisi (`CrewVanillaHealthEstimator`):**
+   - `Network_Entity.Damage` kancası modsuz arkadaşların aldığı gerçek hasarı anında yakalar; pasif toparlanma modeliyle uzun süre hasar alınmadığında canın sonsuza dek kritik seviyede takılı kalmasını ve sahte `BAYGIN` oluşmasını engeller.
+   - Modlu ekip arkadaşları arasında `[RSC|1|...]` adaptif P2P + Host `RPCExclude` rölesiyle tam Can/Bonus/Açlık/Susuzluk/Nefes/Zırh/Durum senkronu yürütülür (tek oyunculuda `0` paket).
 
-4. **Harici Mod Köprüsü (`CrewStatusExternalApi`):**
-   - `RaftSimplified.CrewStatusHud.Runtime.CrewStatusExternalApi.TryGetPlayerSummary(ulong steamId, out float hpNormalized, out bool isDowned, out bool isCritical)` ile `SeaChart` ve `PlayerCompass` modlarına baygın/kritik co-op uyarıları sağlar.
+4. **Çapraz-Mod Ekran Kutusu ve Acil Durum Köprüsü (`CrewStatusExternalApi`):**
+   - `TryGetPlayerSummary` ile `SeaChart` ve `PlayerCompass`'a baygın/kritik uyarıları sağlar.
+   - `ActiveScreenBoxCount` / `TryGetActiveScreenBox` ile aktif ekip barı ekran kutularını `0 B/frame` yayınlayarak `MobHealthBar v1.2.0` ile yaratık ↔ oyuncu barı örtüşmesini tamamen önler.
 
 ## Yapılandırma (`BepInEx/config/com.mo4tal.raft.crew-status-hud.cfg`)
 

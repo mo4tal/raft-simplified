@@ -7,9 +7,10 @@ namespace RaftSimplified.CrewStatusHud.Runtime;
 
 /// <summary>
 /// Havuzda önceden ayrılmış tek bir ekran uzayı co-op oyuncu durum widget'ı.
-/// Vanilla Raft Görsel 2 estetiğinde: üstte keskin SDF ad + küçük bağlamsal rozet,
-/// ortada kalp kulakçıklı %15 çentikli ana can barı (hasar izi + altın bonus),
-/// altta simetrik susuzluk/açlık barları (damla/but kulakçıklı) ve gerektiğinde nefes barı.
+/// Vanilla Raft ahşap/parşömen estetiğinde: barın tam üstünde çok az boşlukla ortalanmış
+/// ve dikey kırpmaya karşı zırhlı (<c>28px</c>) SDF oyuncu adı, ad üstünde bağlamsal rozet,
+/// ortada kalp kulakçıklı %15 çentikli ana can barı (hasar izi + iyileşme vurgusu + altın bonus kalkan izi + darbe farkı),
+/// altta simetrik susuzluk/açlık barları ve gerektiğinde nefes barı.
 /// </summary>
 internal sealed class CrewStatusWidget
 {
@@ -21,34 +22,43 @@ internal sealed class CrewStatusWidget
     public const float EnvelopeHeightFull = CrewWidgetMetrics.EnvelopeHeightFull;
     public const float EnvelopeHeightCompact = CrewWidgetMetrics.EnvelopeHeightCompact;
 
-    // Renk paleti (Vanilla Raft Ekran Görüntüsü 1 sıcak driftwood & terakota)
+    // Renk paleti (Vanilla Raft sıcak driftwood & terakota)
     private static readonly Color NameTextColor = new(0.980f, 0.961f, 0.910f, 0.98f);         // #FAF5E8
     private static readonly Color HealthFillColor = new(0.722f, 0.290f, 0.224f, 0.96f);       // #B84A39
+    private static readonly Color HealthDotWarningColor = new(0.650f, 0.340f, 0.190f, 0.96f);
     private static readonly Color HealthRescueFillColor = new(0.810f, 0.270f, 0.185f, 0.97f);
     private static readonly Color HealthInvulnColor = new(0.545f, 0.580f, 0.610f, 0.92f);
     private static readonly Color ChipTrailColor = new(0.910f, 0.831f, 0.682f, 0.92f);        // #E8D4AE
+    private static readonly Color HealTrailColor = new(0.561f, 0.820f, 0.459f, 0.94f);        // #8FD175
+    private static readonly Color BonusChipColor = new(0.957f, 0.871f, 0.604f, 0.88f);        // #F4DE9A
     private static readonly Color BonusAmberColor = new(0.851f, 0.659f, 0.306f, 0.96f);       // #D9A84E
     private static readonly Color ThirstHungerColor = new(0.784f, 0.678f, 0.471f, 0.96f);     // #C8AD78
     private static readonly Color BreathOceanColor = new(0.435f, 0.682f, 0.761f, 0.96f);      // #6FAEC2
     private static readonly Color HitFlashColor = new(0.980f, 0.950f, 0.870f, 0.26f);
+    private static readonly Color DamageDeltaColor = new(0.965f, 0.784f, 0.420f, 0.98f);      // #F6C86B
+    private static readonly Color HealDeltaColor = new(0.620f, 0.882f, 0.525f, 0.98f);
 
     // Rozet renkleri (sıcak driftwood / koyu arduvaz; soğuk lacivert yok)
     private static readonly Color BadgeDownedBg = new(0.561f, 0.180f, 0.133f, 0.96f);
     private static readonly Color BadgeDownedText = new(0.990f, 0.920f, 0.820f, 1.00f);
     private static readonly Color BadgeCarriedBg = new(0.520f, 0.350f, 0.150f, 0.96f);
     private static readonly Color BadgeCarriedText = new(0.990f, 0.945f, 0.840f, 1.00f);
-    private static readonly Color BadgeSleepingBg = new(0.360f, 0.267f, 0.176f, 0.95f);       // #5C442D sıcak ahşap
+    private static readonly Color BadgeSleepingBg = new(0.360f, 0.267f, 0.176f, 0.95f);       // #5C442D
     private static readonly Color BadgeSleepingText = new(0.980f, 0.961f, 0.910f, 1.00f);
-    private static readonly Color BadgeBreathBg = new(0.227f, 0.337f, 0.380f, 0.95f);         // #3A5661 okyanus-arduvaz
+    private static readonly Color BadgeBreathBg = new(0.227f, 0.337f, 0.380f, 0.95f);         // #3A5661
     private static readonly Color BadgeBreathText = new(0.940f, 0.975f, 0.985f, 1.00f);
+    private static readonly Color BadgeHealingBg = new(0.235f, 0.400f, 0.220f, 0.95f);        // #3C6638
+    private static readonly Color BadgeHealingText = new(0.940f, 0.990f, 0.910f, 1.00f);
     private static readonly Color BadgeArmorBg = new(0.349f, 0.255f, 0.161f, 0.94f);          // #594129
     private static readonly Color BadgeArmorText = new(0.980f, 0.961f, 0.910f, 0.99f);
+    private static readonly Color BadgeProtectedBg = new(0.490f, 0.365f, 0.145f, 0.95f);      // Altın koruma
+    private static readonly Color BadgeProtectedText = new(0.995f, 0.955f, 0.830f, 1.00f);
 
     private readonly GameObject _rootGo;
     private readonly RectTransform _rootRect;
     private readonly CanvasGroup _rootCanvasGroup;
 
-    // Üst satır: Oyuncu adı + bağlamsal rozet
+    // Barın tam üstünde ortalanmış oyuncu adı + ad üstünde ortalanmış bağlamsal rozet
     private readonly GameObject _nameGroupGo;
     private readonly RectTransform _nameRect;
     private readonly TextMeshProUGUI _nameText;
@@ -66,9 +76,19 @@ internal sealed class CrewStatusWidget
     private readonly RectTransform _chipFillRect;
     private readonly RectTransform _hpFillRect;
     private readonly Image _hpFillImage;
+    private readonly GameObject _healTrailGo;
+    private readonly RectTransform _healTrailRect;
+    private readonly Image _healTrailImage;
+    private readonly GameObject _bonusChipGo;
+    private readonly RectTransform _bonusChipRect;
     private readonly GameObject _bonusHpGo;
     private readonly RectTransform _bonusHpRect;
     private readonly Image _flashOverlayImage;
+
+    // Sağ kenar darbe/iyileşme farkı (-20 / +15)
+    private readonly GameObject _deltaGo;
+    private readonly CanvasGroup _deltaCanvasGroup;
+    private readonly TextMeshProUGUI _deltaText;
 
     // Alt ikili simetrik barlar (Susuzluk + Açlık)
     private readonly GameObject _subBarsGo;
@@ -97,9 +117,13 @@ internal sealed class CrewStatusWidget
     private bool _lastSubBarsActive = true;
     private bool _lastBreathActive;
     private bool _lastBarsContainerActive = true;
+    private bool _lastHealTrailActive;
+    private bool _lastBonusChipActive;
     private bool _lastBonusHpActive;
     private bool _lastBonusThirstActive;
     private bool _lastBonusHungerActive;
+    private bool _lastDeltaActive;
+    private bool _lastDeltaIsHeal;
 
     private float _lastPosX = float.NaN;
     private float _lastPosY = float.NaN;
@@ -108,9 +132,14 @@ internal sealed class CrewStatusWidget
     private float _lastBarsAlpha = -1f;
     private float _lastSubBarsAlpha = -1f;
     private float _lastSubBarsScaleY = -1f;
+    private float _lastNameAnchorY = float.NaN;
+    private float _lastBadgeAnchorY = float.NaN;
 
     private float _lastHpRatio = -1f;
     private float _lastChipRatio = -1f;
+    private float _lastHealStartRatio = -1f;
+    private float _lastHealEndRatio = -1f;
+    private float _lastBonusChipRatio = -1f;
     private float _lastBonusHpRatio = -1f;
     private float _lastFlashAlpha = -1f;
     private float _lastThirstRatio = -1f;
@@ -120,6 +149,7 @@ internal sealed class CrewStatusWidget
     private float _lastOxygenRatio = -1f;
 
     private Color _lastHpColor = Color.clear;
+    private Color _lastHealColor = Color.clear;
     private Color _lastThirstColor = Color.clear;
     private Color _lastHungerColor = Color.clear;
     private Color _lastOxygenColor = Color.clear;
@@ -139,22 +169,17 @@ internal sealed class CrewStatusWidget
         _rootCanvasGroup.interactable = false;
         _rootCanvasGroup.blocksRaycasts = false;
 
-        // 1. Üst satır: Ortalanmış +%10 büyütülmüş oyuncu adı + ad üstünde ortalanmış bağlamsal rozet
-        var topRowGo = CreateUiObject("TopRow", _rootRect);
-        RectTransform topRowRect = topRowGo.GetComponent<RectTransform>();
-        topRowRect.anchorMin = new Vector2(0f, 1f);
-        topRowRect.anchorMax = new Vector2(1f, 1f);
-        topRowRect.pivot = new Vector2(0.5f, 1f);
-        topRowRect.anchoredPosition = Vector2.zero;
-        topRowRect.sizeDelta = new Vector2(0f, CrewWidgetMetrics.TopRowHeight);
-
-        _nameGroupGo = CreateUiObject("NameGroup", topRowRect);
+        // 1. Barın tam üstünde çok az boşlukla ortalanmış oyuncu adı (28px güvenli kutu -> TMP Ellipsis dikey kırpma imkânsız)
+        float defaultNameY = CrewWidgetMetrics.MainBarTopOffsetY - CrewWidgetMetrics.NameAboveBarAnchorY;
+        _nameGroupGo = CreateUiObject("NameGroup", _rootRect);
         _nameRect = _nameGroupGo.GetComponent<RectTransform>();
-        _nameRect.anchorMin = new Vector2(0.5f, 0f);
+        _nameRect.anchorMin = new Vector2(0.5f, 1f);
         _nameRect.anchorMax = new Vector2(0.5f, 1f);
-        _nameRect.pivot = new Vector2(0.5f, 0.5f);
-        _nameRect.anchoredPosition = Vector2.zero;
-        _nameRect.sizeDelta = new Vector2(CrewWidgetMetrics.NameRectWidth, 0f);
+        _nameRect.pivot = new Vector2(0.5f, 0f);
+        _nameRect.anchoredPosition = new Vector2(0f, defaultNameY);
+        _nameRect.sizeDelta = new Vector2(CrewWidgetMetrics.NameDisplayRectWidth, CrewWidgetMetrics.NameSafeRectHeight);
+        _lastNameAnchorY = defaultNameY;
+
         _nameText = CreateCrispTmpLabel(
             "NameText",
             _nameRect,
@@ -163,15 +188,19 @@ internal sealed class CrewStatusWidget
             fontSize: CrewWidgetMetrics.NameFontSize,
             FontStyles.Bold,
             TextAlignmentOptions.Bottom,
-            NameTextColor);
+            NameTextColor,
+            TextOverflowModes.Ellipsis);
 
-        _badgeGo = CreateUiObject("StatusBadge", topRowRect);
+        // 2. Adın tam üstünde ortalanmış bağlamsal rozet (iç metin kutusu 20px + Overflow -> dikey kırpma sıfır)
+        float defaultBadgeY = CrewWidgetMetrics.MainBarTopOffsetY + CrewWidgetMetrics.BadgeAboveNameOffsetY;
+        _badgeGo = CreateUiObject("StatusBadge", _rootRect);
         _badgeRect = _badgeGo.GetComponent<RectTransform>();
         _badgeRect.anchorMin = new Vector2(0.5f, 1f);
         _badgeRect.anchorMax = new Vector2(0.5f, 1f);
         _badgeRect.pivot = new Vector2(0.5f, 0f);
-        _badgeRect.anchoredPosition = new Vector2(0f, CrewWidgetMetrics.BadgeOffsetY);
+        _badgeRect.anchoredPosition = new Vector2(0f, defaultBadgeY);
         _badgeRect.sizeDelta = new Vector2(46f, CrewWidgetMetrics.BadgeHeight);
+        _lastBadgeAnchorY = defaultBadgeY;
 
         _badgeBgImage = _badgeGo.AddComponent<Image>();
         _badgeBgImage.sprite = CrewProceduralSprites.BadgePillSprite;
@@ -181,7 +210,11 @@ internal sealed class CrewStatusWidget
 
         var badgeTextGo = CreateUiObject("BadgeLabel", _badgeRect);
         RectTransform badgeTextRect = badgeTextGo.GetComponent<RectTransform>();
-        SetStretch(badgeTextRect, 3f, 0f, 3f, 0f);
+        badgeTextRect.anchorMin = new Vector2(0f, 0.5f);
+        badgeTextRect.anchorMax = new Vector2(1f, 0.5f);
+        badgeTextRect.pivot = new Vector2(0.5f, 0.5f);
+        badgeTextRect.anchoredPosition = Vector2.zero;
+        badgeTextRect.sizeDelta = new Vector2(-4f, CrewWidgetMetrics.BadgeSafeLabelHeight);
         _badgeText = CreateCrispTmpLabel(
             "BadgeTmp",
             badgeTextRect,
@@ -190,7 +223,8 @@ internal sealed class CrewStatusWidget
             fontSize: CrewWidgetMetrics.BadgeFontSize,
             FontStyles.Bold,
             TextAlignmentOptions.Center,
-            BadgeArmorText);
+            BadgeArmorText,
+            TextOverflowModes.Overflow);
         _badgeGo.SetActive(false);
 
         // Barlar için bağımsız CanvasGroup konteyneri (uzak mesafede yalnızca barları 0'a sönümler)
@@ -201,13 +235,13 @@ internal sealed class CrewStatusWidget
         _barsCanvasGroup.interactable = false;
         _barsCanvasGroup.blocksRaycasts = false;
 
-        // 2. Ana Can Barı (110 x 9 px) + sol dışta kalp kulakçığı (#B59B67 / #3F2613)
+        // 3. Ana Can Barı (110 x 9 px) + sol dışta kalp kulakçığı (#B59B67 / #3F2613)
         var mainBarGo = CreateUiObject("MainHealthBar", barsContainerRect);
         RectTransform mainBarRect = mainBarGo.GetComponent<RectTransform>();
         mainBarRect.anchorMin = new Vector2(0.5f, 1f);
         mainBarRect.anchorMax = new Vector2(0.5f, 1f);
         mainBarRect.pivot = new Vector2(0.5f, 1f);
-        mainBarRect.anchoredPosition = new Vector2(0f, -18f);
+        mainBarRect.anchoredPosition = new Vector2(0f, CrewWidgetMetrics.MainBarTopOffsetY);
         mainBarRect.sizeDelta = new Vector2(WidgetWidth, MainBarHeight);
 
         var mainShadowGo = CreateUiObject("MainShadow", mainBarRect);
@@ -237,10 +271,38 @@ internal sealed class CrewStatusWidget
 
         // Hasar izi (0.22s fildişi)
         _chipFillRect = CreateFillLayer("DamageChipFill", mainWellRect, CrewProceduralSprites.FlatSoftFillSprite, ChipTrailColor, out _);
-        // Ana terakota-kırmızı can dolgusu (#BA4932)
+        // Ana terakota-kırmızı can dolgusu (#B84A39)
         _hpFillRect = CreateFillLayer("PrimaryHpFill", mainWellRect, CrewProceduralSprites.ShadedFillSprite, HealthFillColor, out _hpFillImage);
 
-        // stat_BonusHealth altın-kehribar uzantısı (#D9A84E)
+        // İyileşme vurgusu ([HealOriginRatio .. PrimaryRatio] zümrüt-adaçayı)
+        _healTrailGo = CreateUiObject("HealTrailFill", mainWellRect);
+        _healTrailRect = _healTrailGo.GetComponent<RectTransform>();
+        _healTrailRect.anchorMin = Vector2.zero;
+        _healTrailRect.anchorMax = Vector2.up;
+        _healTrailRect.offsetMin = Vector2.zero;
+        _healTrailRect.offsetMax = Vector2.zero;
+        _healTrailImage = _healTrailGo.AddComponent<Image>();
+        _healTrailImage.sprite = CrewProceduralSprites.FlatSoftFillSprite;
+        _healTrailImage.type = Image.Type.Sliced;
+        _healTrailImage.color = HealTrailColor;
+        _healTrailImage.raycastTarget = false;
+        _healTrailGo.SetActive(false);
+
+        // Bonus kalkan hasar izi (stat_BonusHealth darbe aldığında altın-fildişi iz)
+        _bonusChipGo = CreateUiObject("BonusChipOverlay", mainWellRect);
+        _bonusChipRect = _bonusChipGo.GetComponent<RectTransform>();
+        _bonusChipRect.anchorMin = new Vector2(0f, 0.44f);
+        _bonusChipRect.anchorMax = new Vector2(0f, 1f);
+        _bonusChipRect.offsetMin = Vector2.zero;
+        _bonusChipRect.offsetMax = Vector2.zero;
+        var bonusChipImg = _bonusChipGo.AddComponent<Image>();
+        bonusChipImg.sprite = CrewProceduralSprites.FlatSoftFillSprite;
+        bonusChipImg.type = Image.Type.Sliced;
+        bonusChipImg.color = BonusChipColor;
+        bonusChipImg.raycastTarget = false;
+        _bonusChipGo.SetActive(false);
+
+        // stat_BonusHealth altın-kehribar kalkan dolgusu (#D9A84E)
         var bonusHpGo = CreateUiObject("BonusHpOverlay", mainWellRect);
         _bonusHpGo = bonusHpGo;
         _bonusHpRect = bonusHpGo.GetComponent<RectTransform>();
@@ -276,7 +338,30 @@ internal sealed class CrewStatusWidget
             offsetX: CrewWidgetMetrics.HeartTabOffsetX,
             size: CrewWidgetMetrics.HeartTabSize);
 
-        // 3. Alt İkili Simetrik Barlar (Sol: Susuzluk + Su Damlası, Sağ: Açlık + But)
+        // Sağ dış kenarda kompakt darbe/iyileşme farkı (-20 / +15)
+        _deltaGo = CreateUiObject("HitDeltaGroup", mainBarRect);
+        RectTransform deltaRect = _deltaGo.GetComponent<RectTransform>();
+        deltaRect.anchorMin = new Vector2(1f, 0.5f);
+        deltaRect.anchorMax = new Vector2(1f, 0.5f);
+        deltaRect.pivot = new Vector2(0f, 0.5f);
+        deltaRect.anchoredPosition = new Vector2(4f, 0f);
+        deltaRect.sizeDelta = new Vector2(44f, 20f);
+        _deltaCanvasGroup = _deltaGo.AddComponent<CanvasGroup>();
+        _deltaCanvasGroup.interactable = false;
+        _deltaCanvasGroup.blocksRaycasts = false;
+        _deltaText = CreateCrispTmpLabel(
+            "HitDeltaTmp",
+            deltaRect,
+            fontAsset,
+            underlayShadowMaterial,
+            fontSize: 9.6f,
+            FontStyles.Bold,
+            TextAlignmentOptions.MidlineLeft,
+            DamageDeltaColor,
+            TextOverflowModes.Overflow);
+        _deltaGo.SetActive(false);
+
+        // 4. Alt İkili Simetrik Barlar (Sol: Susuzluk + Su Damlası, Sağ: Açlık + But)
         _subBarsGo = CreateUiObject("SubBarsRow", barsContainerRect);
         _subBarsRect = _subBarsGo.GetComponent<RectTransform>();
         _subBarsRect.anchorMin = new Vector2(0.5f, 1f);
@@ -310,7 +395,7 @@ internal sealed class CrewStatusWidget
             out _bonusHungerGo,
             out _bonusHungerRect);
 
-        // 4. Bağlamsal Nefes Barı (Su altı / oxygen < 0.98f iken altta ince #6CC4D8)
+        // 5. Bağlamsal Nefes Barı (Su altı / oxygen < 0.98f iken altta ince #6FAEC2)
         _breathGo = CreateUiObject("BreathRow", barsContainerRect);
         RectTransform breathRect = _breathGo.GetComponent<RectTransform>();
         breathRect.anchorMin = new Vector2(0.5f, 1f);
@@ -337,6 +422,18 @@ internal sealed class CrewStatusWidget
 
         _rootGo.SetActive(false);
         _isVisible = false;
+    }
+
+    public void RebindFont(TMP_FontAsset? fontAsset, Material? underlayShadowMaterial)
+    {
+        if (fontAsset == null)
+        {
+            return;
+        }
+
+        ApplyFontToLabel(_nameText, fontAsset, underlayShadowMaterial);
+        ApplyFontToLabel(_badgeText, fontAsset, underlayShadowMaterial);
+        ApplyFontToLabel(_deltaText, fontAsset, underlayShadowMaterial);
     }
 
     public void SetVisible(bool visible)
@@ -372,6 +469,19 @@ internal sealed class CrewStatusWidget
             _lastBarsAlpha = clamped;
             _barsCanvasGroup.alpha = clamped;
         }
+
+        // Barlar görünürken isim barın tam üst kenarına ~1.5px boşlukla kilitlenir;
+        // barlar uzak mesafede kaybolduğunda isim doğrudan kafa ankoru merkezine yumuşakça oturur.
+        float targetNameY = shouldBeActive
+            ? (CrewWidgetMetrics.MainBarTopOffsetY - CrewWidgetMetrics.NameAboveBarAnchorY)
+            : CrewWidgetMetrics.NameStandaloneAnchorY;
+        if (float.IsNaN(_lastNameAnchorY) || Mathf.Abs(targetNameY - _lastNameAnchorY) > 0.05f)
+        {
+            _lastNameAnchorY = targetNameY;
+            _nameRect.anchoredPosition = new Vector2(0f, targetNameY);
+        }
+
+        UpdateBadgeVerticalPosition(shouldBeActive);
     }
 
     public void SetNameVisible(bool showName)
@@ -383,6 +493,7 @@ internal sealed class CrewStatusWidget
 
         _lastNameActive = showName;
         _nameGroupGo.SetActive(showName);
+        UpdateBadgeVerticalPosition(_lastBarsContainerActive);
     }
 
     public void SetNameString(string text)
@@ -403,11 +514,13 @@ internal sealed class CrewStatusWidget
         {
             float badgeWidth = kind switch
             {
-                CrewBadgeKind.BeingCarried => 54f,
-                CrewBadgeKind.Armor => 50f,
+                CrewBadgeKind.BeingCarried => 56f,
+                CrewBadgeKind.Healing => 56f,
+                CrewBadgeKind.Armor => 52f,
+                CrewBadgeKind.Protected => 48f,
                 CrewBadgeKind.Downed => 46f,
-                CrewBadgeKind.Sleeping => 44f,
-                CrewBadgeKind.Underwater => 40f,
+                CrewBadgeKind.Sleeping => 46f,
+                CrewBadgeKind.Underwater => 42f,
                 _ => 46f,
             };
 
@@ -432,10 +545,14 @@ internal sealed class CrewStatusWidget
     public void UpdateMainHealthBar(
         float primaryRatio,
         float chipRatio,
+        float healOriginRatio,
+        float healHighlightAlpha,
         float bonusRatio,
+        float bonusChipRatio,
         float flashNormalized,
         bool isDownedRescueMode,
         bool isInvulnerable,
+        bool hasDamageOverTime,
         float pulseAlpha)
     {
         if (_lastRescueMode != isDownedRescueMode)
@@ -448,7 +565,9 @@ internal sealed class CrewStatusWidget
 
         float clampedPrimary = Mathf.Clamp01(primaryRatio);
         float clampedChip = Mathf.Clamp(chipRatio, clampedPrimary, 1f);
+        float clampedHealOrigin = Mathf.Clamp(healOriginRatio, 0f, clampedPrimary);
         float clampedBonus = Mathf.Clamp01(bonusRatio);
+        float clampedBonusChip = Mathf.Clamp(bonusChipRatio, clampedBonus, 1f);
 
         if (Mathf.Abs(clampedPrimary - _lastHpRatio) > 0.0004f)
         {
@@ -462,7 +581,42 @@ internal sealed class CrewStatusWidget
             _chipFillRect.anchorMax = new Vector2(clampedChip, 1f);
         }
 
-        bool showBonus = clampedBonus > 0.005f;
+        bool showHeal = !isDownedRescueMode && healHighlightAlpha > 0.02f && (clampedPrimary - clampedHealOrigin) > 0.004f;
+        if (_lastHealTrailActive != showHeal)
+        {
+            _lastHealTrailActive = showHeal;
+            _healTrailGo.SetActive(showHeal);
+        }
+
+        if (showHeal)
+        {
+            if (Mathf.Abs(clampedHealOrigin - _lastHealStartRatio) > 0.0005f ||
+                Mathf.Abs(clampedPrimary - _lastHealEndRatio) > 0.0005f)
+            {
+                _lastHealStartRatio = clampedHealOrigin;
+                _lastHealEndRatio = clampedPrimary;
+                _healTrailRect.anchorMin = new Vector2(clampedHealOrigin, 0f);
+                _healTrailRect.anchorMax = new Vector2(clampedPrimary, 1f);
+            }
+
+            Color healCol = new(HealTrailColor.r, HealTrailColor.g, HealTrailColor.b, HealTrailColor.a * Mathf.Clamp01(healHighlightAlpha));
+            ApplyColorIfChanged(_healTrailImage, ref _lastHealColor, healCol);
+        }
+
+        bool showBonusChip = !isDownedRescueMode && clampedBonusChip > clampedBonus + 0.004f;
+        if (_lastBonusChipActive != showBonusChip)
+        {
+            _lastBonusChipActive = showBonusChip;
+            _bonusChipGo.SetActive(showBonusChip);
+        }
+
+        if (showBonusChip && Mathf.Abs(clampedBonusChip - _lastBonusChipRatio) > 0.0004f)
+        {
+            _lastBonusChipRatio = clampedBonusChip;
+            _bonusChipRect.anchorMax = new Vector2(clampedBonusChip, 1f);
+        }
+
+        bool showBonus = !isDownedRescueMode && clampedBonus > 0.005f;
         if (_lastBonusHpActive != showBonus)
         {
             _lastBonusHpActive = showBonus;
@@ -477,11 +631,13 @@ internal sealed class CrewStatusWidget
 
         Color targetColor = isDownedRescueMode
             ? HealthRescueFillColor
-            : (isInvulnerable ? HealthInvulnColor : HealthFillColor);
+            : (isInvulnerable ? HealthInvulnColor : (hasDamageOverTime ? HealthDotWarningColor : HealthFillColor));
 
-        if (!isDownedRescueMode && clampedPrimary < CrewStatusVisibilityEvaluator.WellBeingLimit)
+        if (!isDownedRescueMode && (clampedPrimary < CrewStatusVisibilityEvaluator.WellBeingLimit || hasDamageOverTime))
         {
-            targetColor.a *= pulseAlpha;
+            targetColor.a *= hasDamageOverTime && clampedPrimary >= CrewStatusVisibilityEvaluator.WellBeingLimit
+                ? Mathf.Lerp(0.78f, 1.0f, pulseAlpha)
+                : pulseAlpha;
         }
 
         ApplyColorIfChanged(_hpFillImage, ref _lastHpColor, targetColor);
@@ -499,6 +655,35 @@ internal sealed class CrewStatusWidget
             _lastFlashAlpha = flashAlpha;
             _flashOverlayImage.color = flashTint;
         }
+    }
+
+    public void UpdateHitDelta(int signedDelta, float deltaAlpha, bool textChanged, string deltaText)
+    {
+        bool show = signedDelta != 0 && deltaAlpha > 0.01f && !string.IsNullOrEmpty(deltaText);
+        if (_lastDeltaActive != show)
+        {
+            _lastDeltaActive = show;
+            _deltaGo.SetActive(show);
+        }
+
+        if (!show)
+        {
+            return;
+        }
+
+        bool isHeal = signedDelta > 0;
+        if (_lastDeltaIsHeal != isHeal)
+        {
+            _lastDeltaIsHeal = isHeal;
+            _deltaText.color = isHeal ? HealDeltaColor : DamageDeltaColor;
+        }
+
+        if (textChanged)
+        {
+            _deltaText.text = deltaText;
+        }
+
+        _deltaCanvasGroup.alpha = Mathf.Clamp01(deltaAlpha);
     }
 
     public void UpdateSubBars(
@@ -616,6 +801,20 @@ internal sealed class CrewStatusWidget
         }
     }
 
+    private void UpdateBadgeVerticalPosition(bool barsVisible)
+    {
+        float baseBarTopY = barsVisible ? CrewWidgetMetrics.MainBarTopOffsetY : (CrewWidgetMetrics.NameStandaloneAnchorY - 1f);
+        float offset = _lastNameActive
+            ? CrewWidgetMetrics.BadgeAboveNameOffsetY
+            : CrewWidgetMetrics.BadgeWithoutNameOffsetY;
+        float targetY = baseBarTopY + offset;
+        if (float.IsNaN(_lastBadgeAnchorY) || Mathf.Abs(targetY - _lastBadgeAnchorY) > 0.05f)
+        {
+            _lastBadgeAnchorY = targetY;
+            _badgeRect.anchoredPosition = new Vector2(0f, targetY);
+        }
+    }
+
     private void ApplyBadgeColors(CrewBadgeKind kind)
     {
         switch (kind)
@@ -636,10 +835,36 @@ internal sealed class CrewStatusWidget
                 _badgeBgImage.color = BadgeBreathBg;
                 _badgeText.color = BadgeBreathText;
                 break;
+            case CrewBadgeKind.Healing:
+                _badgeBgImage.color = BadgeHealingBg;
+                _badgeText.color = BadgeHealingText;
+                break;
+            case CrewBadgeKind.Protected:
+                _badgeBgImage.color = BadgeProtectedBg;
+                _badgeText.color = BadgeProtectedText;
+                break;
             default:
                 _badgeBgImage.color = BadgeArmorBg;
                 _badgeText.color = BadgeArmorText;
                 break;
+        }
+    }
+
+    private static void ApplyFontToLabel(TextMeshProUGUI label, TMP_FontAsset fontAsset, Material? underlayShadowMaterial)
+    {
+        if (label == null)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(label.font, fontAsset))
+        {
+            label.font = fontAsset;
+        }
+
+        if (underlayShadowMaterial != null && !ReferenceEquals(label.fontSharedMaterial, underlayShadowMaterial))
+        {
+            label.fontSharedMaterial = underlayShadowMaterial;
         }
     }
 
@@ -861,7 +1086,8 @@ internal sealed class CrewStatusWidget
         float fontSize,
         FontStyles fontStyle,
         TextAlignmentOptions alignment,
-        Color color)
+        Color color,
+        TextOverflowModes overflowMode)
     {
         GameObject go = CreateUiObject(name, parent);
         RectTransform rt = go.GetComponent<RectTransform>();
@@ -883,10 +1109,10 @@ internal sealed class CrewStatusWidget
         tmp.alignment = alignment;
         tmp.color = color;
         tmp.enableWordWrapping = false;
-        tmp.overflowMode = TextOverflowModes.Ellipsis;
+        tmp.overflowMode = overflowMode;
         tmp.richText = false;
         tmp.raycastTarget = false;
-        tmp.extraPadding = true;
+        tmp.extraPadding = false;
         return tmp;
     }
 }

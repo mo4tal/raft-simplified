@@ -1,17 +1,22 @@
 using System;
+using System.Globalization;
 
 namespace RaftSimplified.MobHealthBar.Core;
 
 /// <summary>
-/// Sık kullanılan tamsayı ve hasar farkı dizgilerini önbelleğe alarak kare içi sıfır tahsisatla
+/// Sık kullanılan tamsayı, hasar/iyileşme farkı ve kombo dizgilerini önbelleğe alarak kare içi sıfır tahsisatla
 /// can metni üreten yardımcı.
 /// </summary>
 public static class HpTextFormatter
 {
     private const int CachedIntMax = 512;
+    private const int CachedComboMax = 16;
+
     private static readonly string[] NonNegativeStrings = BuildNonNegativeTable();
-    private static readonly string[] NegativeDeltaStrings = BuildNegativeDeltaTable();
+    private static readonly string[] NegativeDeltaStrings = BuildSignedDeltaTable(positive: false);
+    private static readonly string[] PositiveDeltaStrings = BuildSignedDeltaTable(positive: true);
     private static readonly string[] PercentStrings = BuildPercentTable();
+    private static readonly string[] ComboSuffixStrings = BuildComboSuffixTable();
 
     public static int QuantizeDisplayHp(float rawHp)
     {
@@ -60,16 +65,18 @@ public static class HpTextFormatter
 
             case HpTextFormat.Percentage:
             {
-                int pct = (int)MathF.Round((safeCur * 100f) / safeMax);
-                if (safeCur > 0 && pct == 0)
-                {
-                    pct = 1;
-                }
-
-                pct = Math.Clamp(pct, 0, 100);
+                int pct = ComputeDisplayPercent(safeCur, safeMax);
                 return language == MobLanguageMode.English
                     ? string.Concat(FormatInt(pct), "%")
                     : PercentStrings[pct];
+            }
+
+            case HpTextFormat.CurrentMaxAndPercent:
+            {
+                int pct = ComputeDisplayPercent(safeCur, safeMax);
+                return language == MobLanguageMode.English
+                    ? string.Concat(FormatInt(safeCur), " / ", FormatInt(safeMax), " (", FormatInt(pct), "%)")
+                    : string.Concat(FormatInt(safeCur), " / ", FormatInt(safeMax), " (", PercentStrings[pct], ")");
             }
 
             case HpTextFormat.CurrentAndMax:
@@ -80,17 +87,42 @@ public static class HpTextFormatter
 
     public static string FormatDamageDelta(int damageDelta)
     {
+        return FormatDamageDelta(damageDelta, comboHits: 1);
+    }
+
+    public static string FormatDamageDelta(int damageDelta, int comboHits)
+    {
         if (damageDelta <= 0)
         {
             return string.Empty;
         }
 
-        if (damageDelta <= CachedIntMax)
+        string baseDelta = damageDelta <= CachedIntMax
+            ? NegativeDeltaStrings[damageDelta]
+            : ("-" + damageDelta.ToString(CultureInfo.InvariantCulture));
+
+        if (comboHits >= 2)
         {
-            return NegativeDeltaStrings[damageDelta];
+            int clampedCombo = Math.Clamp(comboHits, 2, CachedComboMax);
+            return string.Concat(baseDelta, ComboSuffixStrings[clampedCombo]);
         }
 
-        return "-" + damageDelta.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return baseDelta;
+    }
+
+    public static string FormatHealDelta(int healDelta)
+    {
+        if (healDelta <= 0)
+        {
+            return string.Empty;
+        }
+
+        if (healDelta <= CachedIntMax)
+        {
+            return PositiveDeltaStrings[healDelta];
+        }
+
+        return "+" + healDelta.ToString(CultureInfo.InvariantCulture);
     }
 
     public static string FormatInt(int value)
@@ -100,7 +132,18 @@ public static class HpTextFormatter
             return NonNegativeStrings[value];
         }
 
-        return value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static int ComputeDisplayPercent(int safeCur, int safeMax)
+    {
+        int pct = (int)MathF.Round((safeCur * 100f) / safeMax);
+        if (safeCur > 0 && pct == 0)
+        {
+            pct = 1;
+        }
+
+        return Math.Clamp(pct, 0, 100);
     }
 
     private static string[] BuildNonNegativeTable()
@@ -108,19 +151,20 @@ public static class HpTextFormatter
         var table = new string[CachedIntMax + 1];
         for (int i = 0; i <= CachedIntMax; i++)
         {
-            table[i] = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            table[i] = i.ToString(CultureInfo.InvariantCulture);
         }
 
         return table;
     }
 
-    private static string[] BuildNegativeDeltaTable()
+    private static string[] BuildSignedDeltaTable(bool positive)
     {
         var table = new string[CachedIntMax + 1];
         table[0] = string.Empty;
+        string prefix = positive ? "+" : "-";
         for (int i = 1; i <= CachedIntMax; i++)
         {
-            table[i] = "-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            table[i] = prefix + i.ToString(CultureInfo.InvariantCulture);
         }
 
         return table;
@@ -131,7 +175,20 @@ public static class HpTextFormatter
         var table = new string[101];
         for (int i = 0; i <= 100; i++)
         {
-            table[i] = "%" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            table[i] = "%" + i.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return table;
+    }
+
+    private static string[] BuildComboSuffixTable()
+    {
+        var table = new string[CachedComboMax + 1];
+        table[0] = string.Empty;
+        table[1] = string.Empty;
+        for (int i = 2; i <= CachedComboMax; i++)
+        {
+            table[i] = " ×" + i.ToString(CultureInfo.InvariantCulture);
         }
 
         return table;
@@ -163,7 +220,13 @@ public sealed class WidgetSlotState
 
     public string CachedNameText { get; private set; } = string.Empty;
 
+    public string CachedTraitText { get; private set; } = string.Empty;
+
     public int CachedDeltaValue { get; private set; }
+
+    public int CachedDeltaCombo { get; private set; }
+
+    public bool CachedDeltaIsHeal { get; private set; }
 
     public string CachedDeltaText { get; private set; } = string.Empty;
 
@@ -176,6 +239,11 @@ public sealed class WidgetSlotState
         ChipState = default;
         ChipState.BindInitial(currentHp, maxHp);
         InvalidateTextCaches();
+    }
+
+    public void SyncFromPersistentChip(in DamageChipState persistentChip)
+    {
+        ChipState = persistentChip;
     }
 
     public void Unbind()
@@ -194,7 +262,10 @@ public sealed class WidgetSlotState
         CachedLanguage = (MobLanguageMode)255;
         CachedHpText = string.Empty;
         CachedNameText = string.Empty;
+        CachedTraitText = string.Empty;
         CachedDeltaValue = 0;
+        CachedDeltaCombo = 0;
+        CachedDeltaIsHeal = false;
         CachedDeltaText = string.Empty;
     }
 
@@ -244,17 +315,41 @@ public sealed class WidgetSlotState
         return true;
     }
 
+    public bool TryRefreshTraitText(string resolvedTrait, out string traitText)
+    {
+        string safe = resolvedTrait ?? string.Empty;
+        if (string.Equals(CachedTraitText, safe, StringComparison.Ordinal))
+        {
+            traitText = CachedTraitText;
+            return false;
+        }
+
+        CachedTraitText = safe;
+        traitText = CachedTraitText;
+        return true;
+    }
+
     public bool TryRefreshDeltaText(int deltaValue, out string deltaText)
     {
-        int safe = Math.Max(0, deltaValue);
-        if (safe == CachedDeltaValue)
+        return TryRefreshSignedDeltaText(deltaValue, comboHits: 1, isHeal: false, out deltaText);
+    }
+
+    public bool TryRefreshSignedDeltaText(int magnitude, int comboHits, bool isHeal, out string deltaText)
+    {
+        int safeMag = Math.Max(0, magnitude);
+        int safeCombo = isHeal ? 1 : Math.Max(1, comboHits);
+        if (safeMag == CachedDeltaValue && safeCombo == CachedDeltaCombo && isHeal == CachedDeltaIsHeal)
         {
             deltaText = CachedDeltaText;
             return false;
         }
 
-        CachedDeltaValue = safe;
-        CachedDeltaText = HpTextFormatter.FormatDamageDelta(safe);
+        CachedDeltaValue = safeMag;
+        CachedDeltaCombo = safeCombo;
+        CachedDeltaIsHeal = isHeal;
+        CachedDeltaText = isHeal
+            ? HpTextFormatter.FormatHealDelta(safeMag)
+            : HpTextFormatter.FormatDamageDelta(safeMag, safeCombo);
         deltaText = CachedDeltaText;
         return true;
     }

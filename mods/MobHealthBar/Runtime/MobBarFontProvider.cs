@@ -18,7 +18,7 @@ internal static class MobBarFontProvider
     private const string RequiredTurkishGlyphs = "çÇğĞıİöÖşŞüÜ";
 
     private const string PrewarmGlyphSet =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 /%+-().,:'\"!?•—" +
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 /%+-().,:'\"!?•—–…×★[]" +
         "çğıİöşüÇĞÖŞÜâîûÂÎÛ";
 
     private static TMP_FontAsset? _primaryFontAsset;
@@ -28,15 +28,37 @@ internal static class MobBarFontProvider
 
     public static Material? UnderlayShadowMaterial => _underlayShadowMaterial;
 
+    public static bool EnsureMaterialSynced()
+    {
+        if (_primaryFontAsset == null)
+        {
+            return false;
+        }
+
+        if (_underlayShadowMaterial == null)
+        {
+            _underlayShadowMaterial = CreateCrispUnderlayShadowMaterial(_primaryFontAsset.material);
+            return _underlayShadowMaterial != null;
+        }
+
+        Texture? atlas = _primaryFontAsset.atlasTexture;
+        if (atlas != null &&
+            _underlayShadowMaterial.HasProperty(ShaderUtilities.ID_MainTex) &&
+            _underlayShadowMaterial.GetTexture(ShaderUtilities.ID_MainTex) != atlas)
+        {
+            _underlayShadowMaterial.SetTexture(ShaderUtilities.ID_MainTex, atlas);
+            ShaderUtilities.UpdateShaderRatios(_underlayShadowMaterial);
+            return true;
+        }
+
+        return false;
+    }
+
     public static TMP_FontAsset? GetOrCreateCrispFont()
     {
         if (_primaryFontAsset != null)
         {
-            if (_underlayShadowMaterial == null)
-            {
-                _underlayShadowMaterial = CreateCrispUnderlayShadowMaterial(_primaryFontAsset.material);
-            }
-
+            EnsureMaterialSynced();
             return _primaryFontAsset;
         }
 
@@ -45,6 +67,7 @@ internal static class MobBarFontProvider
         if (sharedFallback != null)
         {
             sharedFallback.TryAddCharacters(PrewarmGlyphSet, out _);
+            AttachFallbackAssets(sharedFallback);
             _primaryFontAsset = sharedFallback;
             _underlayShadowMaterial = CreateCrispUnderlayShadowMaterial(sharedFallback.material);
             return _primaryFontAsset;
@@ -73,6 +96,7 @@ internal static class MobBarFontProvider
                     created.atlasPopulationMode = AtlasPopulationMode.Dynamic;
                     ProtectTmpFontAsset(created);
                     created.TryAddCharacters(PrewarmGlyphSet, out _);
+                    AttachFallbackAssets(created);
                     _ownedDynamicFontAsset = created;
                     _primaryFontAsset = created;
                     _underlayShadowMaterial = CreateCrispUnderlayShadowMaterial(created.material);
@@ -89,6 +113,7 @@ internal static class MobBarFontProvider
         _primaryFontAsset = TryFindBundledRaftTmpFontAsset();
         if (_primaryFontAsset != null)
         {
+            AttachFallbackAssets(_primaryFontAsset);
             _underlayShadowMaterial = CreateCrispUnderlayShadowMaterial(_primaryFontAsset.material);
         }
 
@@ -168,7 +193,44 @@ internal static class MobBarFontProvider
             mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.20f);
         }
 
+        ShaderUtilities.UpdateShaderRatios(mat);
         return mat;
+    }
+
+    private static void AttachFallbackAssets(TMP_FontAsset primary)
+    {
+        try
+        {
+            List<TMP_FontAsset>? fallbacks = primary.fallbackFontAssetTable;
+            if (fallbacks == null)
+            {
+                fallbacks = new List<TMP_FontAsset>(4);
+                primary.fallbackFontAssetTable = fallbacks;
+            }
+
+            TMP_FontAsset? defaultFont = TMP_Settings.defaultFontAsset;
+            if (defaultFont != null && defaultFont != primary && !fallbacks.Contains(defaultFont))
+            {
+                fallbacks.Add(defaultFont);
+            }
+
+            List<TMP_FontAsset>? globalFallbacks = TMP_Settings.fallbackFontAssets;
+            if (globalFallbacks != null)
+            {
+                for (int i = 0; i < globalFallbacks.Count; i++)
+                {
+                    TMP_FontAsset fb = globalFallbacks[i];
+                    if (fb != null && fb != primary && !fallbacks.Contains(fb))
+                    {
+                        fallbacks.Add(fb);
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Fallback ekleme basarisizsa birincil fontla devam et
+        }
     }
 
     private static TMP_FontAsset? TryFindSharedTurkishTmpFallback()

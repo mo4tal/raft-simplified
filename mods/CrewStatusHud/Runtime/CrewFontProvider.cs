@@ -35,6 +35,10 @@ internal static class CrewFontProvider
             {
                 _underlayShadowMaterial = CreateCrispUnderlayShadowMaterial(_primaryFontAsset.material);
             }
+            else
+            {
+                EnsureMaterialSynced();
+            }
 
             return _primaryFontAsset;
         }
@@ -117,6 +121,25 @@ internal static class CrewFontProvider
         catch
         {
             // Yoksay
+        }
+    }
+
+    public static void EnsureMaterialSynced()
+    {
+        if (_primaryFontAsset == null || _underlayShadowMaterial == null)
+        {
+            return;
+        }
+
+        Texture? atlas = _primaryFontAsset.atlasTexture;
+        if (atlas != null && _underlayShadowMaterial.HasProperty(ShaderUtilities.ID_MainTex))
+        {
+            Texture? current = _underlayShadowMaterial.GetTexture(ShaderUtilities.ID_MainTex);
+            if (!ReferenceEquals(current, atlas))
+            {
+                _underlayShadowMaterial.SetTexture(ShaderUtilities.ID_MainTex, atlas);
+                ShaderUtilities.UpdateShaderRatios(_underlayShadowMaterial);
+            }
         }
     }
 
@@ -230,6 +253,7 @@ internal static class CrewFontProvider
             mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.20f);
         }
 
+        ShaderUtilities.UpdateShaderRatios(mat);
         return mat;
     }
 

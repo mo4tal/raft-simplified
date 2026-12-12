@@ -17,8 +17,27 @@ public struct ScreenBarPlacement
 }
 
 /// <summary>
-/// Üst üste binen ekran uzayı can barlarını dikey eksende nazikçe ayrıştıran ve
-/// alt-piksel bulanıklığını önlemek için yarım/tam piksele oturtan sıfır tahsisatlı çözücü.
+/// Çapraz-mod çakışma önleme için sabitlenmiş ekran uzayı engeli (ör. <c>CrewStatusHud</c> co-op oyuncu barı).
+/// </summary>
+public readonly struct ScreenObstacleBox
+{
+    public ScreenObstacleBox(float x, float y, float width, float height)
+    {
+        X = x;
+        Y = y;
+        Width = Math.Max(0f, width);
+        Height = Math.Max(0f, height);
+    }
+
+    public float X { get; }
+    public float Y { get; }
+    public float Width { get; }
+    public float Height { get; }
+}
+
+/// <summary>
+/// Üst üste binen ekran uzayı can barlarını (hem yaratıklar arası hem de co-op ekip barlarıyla)
+/// dikey eksende nazikçe ayrıştıran ve yarım/tam piksele oturtan sıfır tahsisatlı çözücü.
 /// </summary>
 public static class ScreenOverlapSolver
 {
@@ -49,12 +68,35 @@ public static class ScreenOverlapSolver
     /// <summary>
     /// <paramref name="placements"/> dizisinin ilk <paramref name="count"/> elemanını yerinde (0 B tahsisat)
     /// işleyerek çakışan barları dikeyde ayrıştırır ve yarım piksele hizalar.
-    /// Daha yakın (veya daha yüksek öncelikli) yaratığın barı kendi baş üstü konumunda sabit kalır,
-    /// arkadaki bar yukarı doğru kaydırılır.
     /// </summary>
     public static void Resolve(
         Span<ScreenBarPlacement> placements,
         int count,
+        float minScreenY,
+        float maxScreenY,
+        float verticalPadding = DefaultVerticalPadding,
+        float horizontalPadding = DefaultHorizontalPadding,
+        float maxVerticalShift = DefaultMaxVerticalShift)
+    {
+        ResolveWithObstacles(
+            placements,
+            count,
+            ReadOnlySpan<ScreenObstacleBox>.Empty,
+            minScreenY,
+            maxScreenY,
+            verticalPadding,
+            horizontalPadding,
+            maxVerticalShift);
+    }
+
+    /// <summary>
+    /// Sabitlenmiş co-op oyuncu kutularını (<paramref name="pinnedObstacles"/>) dikkate alarak
+    /// yaratık barlarının hem birbirleriyle hem de ekip arkadaşlarının barlarıyla üst üste binmesini engeller (<c>0 B</c>).
+    /// </summary>
+    public static void ResolveWithObstacles(
+        Span<ScreenBarPlacement> placements,
+        int count,
+        ReadOnlySpan<ScreenObstacleBox> pinnedObstacles,
         float minScreenY,
         float maxScreenY,
         float verticalPadding = DefaultVerticalPadding,
@@ -88,10 +130,34 @@ public static class ScreenOverlapSolver
             float candidateY = baseY;
             float maxAllowedY = Math.Min(safeMaxY, baseY + Math.Max(12f, maxVerticalShift));
 
-            // 2 geçişli çakışma giderme: sabitlenmiş önceki kutularla (0..i-1) dikey çakışma varsa yukarı ötele
-            for (int pass = 0; pass < 2; pass++)
+            // 3 geçişli çakışma giderme: önce sabit co-op engelleri, ardından önceki yaratık kutuları (0..i-1)
+            for (int pass = 0; pass < 3; pass++)
             {
                 bool moved = false;
+
+                for (int o = 0; o < pinnedObstacles.Length; o++)
+                {
+                    ScreenObstacleBox obs = pinnedObstacles[o];
+                    if (obs.Width <= 0f || obs.Height <= 0f)
+                    {
+                        continue;
+                    }
+
+                    float halfWidthSum = (placements[i].Width + obs.Width) * 0.5f + horizontalPadding;
+                    if (MathF.Abs(placements[i].X - obs.X) >= halfWidthSum)
+                    {
+                        continue;
+                    }
+
+                    float minGapY = (placements[i].Height + obs.Height) * 0.5f + verticalPadding;
+                    float dy = candidateY - obs.Y;
+                    if (MathF.Abs(dy) < minGapY)
+                    {
+                        candidateY = obs.Y + minGapY;
+                        moved = true;
+                    }
+                }
+
                 for (int j = 0; j < i; j++)
                 {
                     float halfWidthSum = (placements[i].Width + placements[j].Width) * 0.5f + horizontalPadding;

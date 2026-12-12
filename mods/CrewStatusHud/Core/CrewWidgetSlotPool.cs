@@ -12,6 +12,8 @@ public static class CrewBadgeResolver
     public const string LabelBeingCarried = "Taşınıyor";
     public const string LabelSleeping = "Uyuyor";
     public const string LabelBreath = "Nefes";
+    public const string LabelHealing = "İyileşiyor";
+    public const string LabelProtected = "Koruma";
 
     private static readonly string[] ArmorPercentStrings = BuildArmorPercentTable();
 
@@ -19,6 +21,18 @@ public static class CrewBadgeResolver
         bool enabled,
         CrewStatusFlags flags,
         bool hasSyncedTelemetry,
+        float oxygenNormalized,
+        float armorNormalized,
+        out string badgeText)
+    {
+        return Resolve(enabled, flags, hasSyncedTelemetry, hpNormalized: 1f, oxygenNormalized, armorNormalized, out badgeText);
+    }
+
+    public static CrewBadgeKind Resolve(
+        bool enabled,
+        CrewStatusFlags flags,
+        bool hasSyncedTelemetry,
+        float hpNormalized,
         float oxygenNormalized,
         float armorNormalized,
         out string badgeText)
@@ -54,11 +68,23 @@ public static class CrewBadgeResolver
             return CrewBadgeKind.Underwater;
         }
 
+        if (hasSyncedTelemetry && (flags & CrewStatusFlags.Healing) != 0 && hpNormalized < 0.96f)
+        {
+            badgeText = LabelHealing;
+            return CrewBadgeKind.Healing;
+        }
+
         if (hasSyncedTelemetry && armorNormalized > 0.005f)
         {
             int armorPct = Math.Clamp((int)MathF.Round(armorNormalized * 100f), 1, 100);
             badgeText = ArmorPercentStrings[armorPct];
             return CrewBadgeKind.Armor;
+        }
+
+        if (hasSyncedTelemetry && (flags & CrewStatusFlags.DeathPrevention) != 0)
+        {
+            badgeText = LabelProtected;
+            return CrewBadgeKind.Protected;
         }
 
         badgeText = string.Empty;
@@ -84,6 +110,39 @@ public static class CrewBadgeResolver
 }
 
 /// <summary>
+/// Kare içi sıfır tahsisatlı işaretli hasar/iyileşme delta dizgi tablosu (<c>-100..-1</c>, <c>+1..+100</c>).
+/// </summary>
+public static class CrewHitDeltaFormatter
+{
+    private static readonly string[] NegativeTable = BuildSignedTable(positive: false);
+    private static readonly string[] PositiveTable = BuildSignedTable(positive: true);
+
+    public static string FormatSignedDelta(int signedDelta)
+    {
+        if (signedDelta == 0)
+        {
+            return string.Empty;
+        }
+
+        int mag = Math.Clamp(Math.Abs(signedDelta), 1, 100);
+        return signedDelta < 0 ? NegativeTable[mag] : PositiveTable[mag];
+    }
+
+    private static string[] BuildSignedTable(bool positive)
+    {
+        var table = new string[101];
+        table[0] = string.Empty;
+        string prefix = positive ? "+" : "-";
+        for (int i = 1; i <= 100; i++)
+        {
+            table[i] = prefix + i.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return table;
+    }
+}
+
+/// <summary>
 /// Havuzdaki tek bir ekip widget yuvasının mantıksal bağlama, önbellekli metin ve yumuşak geçiş durumu.
 /// </summary>
 public sealed class CrewSlotState
@@ -99,6 +158,8 @@ public sealed class CrewSlotState
     public string CachedNameText { get; private set; } = string.Empty;
     public CrewBadgeKind CachedBadgeKind { get; private set; } = CrewBadgeKind.None;
     public string CachedBadgeText { get; private set; } = string.Empty;
+    public int CachedSignedDelta { get; private set; }
+    public string CachedDeltaText { get; private set; } = string.Empty;
     public bool IsBound => BoundEntityId != UnboundEntityId;
 
     internal void BindNewEntity(int entityId, float normalizedHp)
@@ -110,6 +171,11 @@ public sealed class CrewSlotState
         SubBarsExpandFactor = 1f;
         FocusAlphaFactor = CrewStatusVisibilityEvaluator.DefaultBarOpacity;
         InvalidateTextCaches();
+    }
+
+    public void SyncFromPersistentChip(in CrewDamageChipState persistentChip)
+    {
+        ChipState = persistentChip;
     }
 
     public void Unbind()
@@ -127,6 +193,8 @@ public sealed class CrewSlotState
         CachedNameText = string.Empty;
         CachedBadgeKind = CrewBadgeKind.None;
         CachedBadgeText = string.Empty;
+        CachedSignedDelta = 0;
+        CachedDeltaText = string.Empty;
     }
 
     public bool TryRefreshNameText(string resolvedName, out string nameText)
@@ -157,6 +225,20 @@ public sealed class CrewSlotState
         CachedBadgeText = safe;
         outKind = CachedBadgeKind;
         outText = CachedBadgeText;
+        return true;
+    }
+
+    public bool TryRefreshDeltaText(int signedDelta, out string deltaText)
+    {
+        if (CachedSignedDelta == signedDelta)
+        {
+            deltaText = CachedDeltaText;
+            return false;
+        }
+
+        CachedSignedDelta = signedDelta;
+        CachedDeltaText = CrewHitDeltaFormatter.FormatSignedDelta(signedDelta);
+        deltaText = CachedDeltaText;
         return true;
     }
 }

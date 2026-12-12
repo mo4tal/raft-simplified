@@ -148,6 +148,23 @@ internal static class CrewLifecyclePatches
     }
 
     [HarmonyPostfix]
+    [HarmonyPatch(typeof(Network_Entity), nameof(Network_Entity.Damage))]
+    private static void NetworkEntityDamagePostfix(Network_Entity __instance, float damage)
+    {
+        if (__instance == null || damage <= 0f || __instance.entityType != EntityType.Player)
+        {
+            return;
+        }
+
+        if (Plugin.Settings == null || !Plugin.Settings.HudSettings.Enabled)
+        {
+            return;
+        }
+
+        Plugin.Registry.NotifyPlayerEntityDamaged(__instance, damage, UnityEngine.Time.unscaledTime);
+    }
+
+    [HarmonyPostfix]
     [HarmonyPatch(typeof(Pickup), nameof(Pickup.OnSceneEvent), new[] { typeof(SceneEvent) })]
     private static void OnSceneEventPostfix(SceneEvent sceneEvent)
     {

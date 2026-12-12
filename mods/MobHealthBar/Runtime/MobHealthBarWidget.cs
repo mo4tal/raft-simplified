@@ -7,31 +7,55 @@ namespace RaftSimplified.MobHealthBar.Runtime;
 
 /// <summary>
 /// Havuzda önceden ayrılmış tek bir ekran uzayı yaratık can barı bileşeni.
+/// Yaratık adını barın tam üstünde çok az bir boşlukla ortalar; 28px güvenli TMP yüksekliği ile
+/// <c>TextOverflowModes.Ellipsis</c> satır kesmesi (0-glif görünmez isim) hatasını tamamen ortadan kaldırır.
 /// Çatışma sırasında hiçbir <see cref="GameObject"/> üretmez veya yok etmez.
 /// </summary>
 internal sealed class MobHealthBarWidget
 {
-    public const float StandardWidth = 128f;
-    public const float StandardBarHeight = 10f;
-    public const float BossWidth = 188f;
-    public const float BossBarHeight = 13f;
-    public const float TotalEnvelopeHeight = 30f;
+    public const float StandardWidth = 136f;
+    public const float StandardBarHeight = 12f;
+    public const float BossWidth = 198f;
+    public const float BossBarHeight = 15f;
+    public const float TotalEnvelopeHeight = 36f;
 
-    // Ekran Görüntüsü 1 Vanilla Raft sıcak terakota & parşömen renk paleti
-    private static readonly Color HostileFillHealthy = new(0.722f, 0.290f, 0.224f, 0.95f);   // #B84A39
-    private static readonly Color HostileFillCritical = new(0.561f, 0.180f, 0.133f, 0.96f);  // #8F2E22
-    private static readonly Color BossFillColor = new(0.761f, 0.286f, 0.204f, 0.96f);        // #C24934
-    private static readonly Color InvulnerableFillColor = new(0.525f, 0.545f, 0.565f, 0.88f);// Çelik-arduvaz
-    private static readonly Color DomesticFillHealthy = new(0.498f, 0.639f, 0.361f, 0.94f);  // #7FA35C
-    private static readonly Color DomesticFillMid = new(0.784f, 0.678f, 0.471f, 0.94f);      // #C8AD78
-    private static readonly Color ChipTrailColor = new(0.910f, 0.831f, 0.682f, 0.92f);       // #E8D4AE
-    private static readonly Color HitFlashColor = new(0.980f, 0.945f, 0.865f, 0.26f);
+    // NotoSemiCondensedRussianRegular (~1.362x satır yüksekliği) için 12.4pt Bold'da bile asla 0-glif kırpma yapmayan güvenli kutu
+    public const float NameSafeRectHeight = 28f;
+    public const float NameAboveBarAnchorY = -1.0f;
+    public const float StateTagAboveNameY = 15.5f;
+    public const float StateTagBossAboveNameY = 16.5f;
+    public const float StateTagWithoutNameY = 2.0f;
 
-    private static readonly Color StandardNameColor = new(0.980f, 0.961f, 0.910f, 0.98f);    // #FAF5E8
-    private static readonly Color BossNameColor = new(0.965f, 0.784f, 0.420f, 0.99f);        // #F6C86B
-    private static readonly Color DomesticNameColor = new(0.898f, 0.933f, 0.824f, 0.97f);
-    private static readonly Color HpReadoutColor = new(0.937f, 0.906f, 0.835f, 0.96f);
-    private static readonly Color HitDeltaColor = new(0.965f, 0.784f, 0.420f, 0.98f);
+    // Vanilla Raft sıcak terakota, ahşap, parşömen ve altın renk paleti
+    private static readonly Color HostileFillHealthy = new(0.722f, 0.290f, 0.224f, 0.96f);    // #B84A39
+    private static readonly Color HostileFillCritical = new(0.608f, 0.165f, 0.125f, 0.98f);   // #9B2A20
+    private static readonly Color HostileFillCriticalPulse = new(0.920f, 0.320f, 0.215f, 1.0f);
+    private static readonly Color BossFillColor = new(0.761f, 0.286f, 0.204f, 0.97f);         // #C24934
+    private static readonly Color InvulnerableFillColor = new(0.510f, 0.565f, 0.625f, 0.92f); // Çelik-arduvaz kalkan
+    private static readonly Color DomesticFillHealthy = new(0.498f, 0.639f, 0.361f, 0.95f);   // #7FA35C
+    private static readonly Color DomesticFillMid = new(0.784f, 0.678f, 0.471f, 0.95f);       // #C8AD78
+    private static readonly Color ChipTrailColor = new(0.910f, 0.831f, 0.682f, 0.93f);        // #E8D4AE
+    private static readonly Color HealTrailColor = new(0.420f, 0.855f, 0.560f, 0.92f);        // Zümrüt-adaçayı iyileşme
+    private static readonly Color HitFlashColor = new(0.980f, 0.945f, 0.865f, 0.30f);
+
+    private static readonly Color StandardNameColor = new(0.984f, 0.965f, 0.918f, 0.99f);     // #FBF6EA
+    private static readonly Color BossNameColor = new(0.976f, 0.808f, 0.435f, 1.00f);         // #F9CE6F
+    private static readonly Color DomesticNameColor = new(0.910f, 0.945f, 0.840f, 0.98f);
+    private static readonly Color HpReadoutColor = new(0.984f, 0.968f, 0.925f, 0.98f);
+    private static readonly Color HitDeltaColor = new(0.976f, 0.800f, 0.420f, 0.99f);
+    private static readonly Color HealDeltaColor = new(0.460f, 0.895f, 0.600f, 0.99f);
+
+    // Durum etiketi renk paleti
+    private static readonly Color TraitDangerBg = new(0.44f, 0.14f, 0.11f, 0.86f);
+    private static readonly Color TraitDangerText = new(1.00f, 0.89f, 0.78f, 0.99f);
+    private static readonly Color TraitShieldBg = new(0.24f, 0.30f, 0.37f, 0.88f);
+    private static readonly Color TraitShieldText = new(0.88f, 0.94f, 1.00f, 0.99f);
+    private static readonly Color TraitHealBg = new(0.14f, 0.36f, 0.22f, 0.88f);
+    private static readonly Color TraitHealText = new(0.76f, 0.98f, 0.82f, 0.99f);
+    private static readonly Color TraitToxicBg = new(0.32f, 0.37f, 0.12f, 0.88f);
+    private static readonly Color TraitToxicText = new(0.95f, 0.98f, 0.68f, 0.99f);
+    private static readonly Color TraitWarmBg = new(0.42f, 0.30f, 0.12f, 0.88f);
+    private static readonly Color TraitWarmText = new(1.00f, 0.92f, 0.64f, 0.99f);
 
     private readonly GameObject _rootGo;
     private readonly RectTransform _rootRect;
@@ -45,7 +69,10 @@ internal sealed class MobHealthBarWidget
     private readonly Image _chipFillImage;
     private readonly RectTransform _primaryFillRect;
     private readonly Image _primaryFillImage;
+    private readonly RectTransform _healTrailRect;
+    private readonly Image _healTrailImage;
     private readonly Image _flashOverlayImage;
+    private readonly GameObject[] _phaseTicks = new GameObject[3];
     private readonly GameObject _bossEmblemGo;
     private readonly Image _bossEmblemImage;
 
@@ -53,7 +80,13 @@ internal sealed class MobHealthBarWidget
     private readonly RectTransform _nameRect;
     private readonly TextMeshProUGUI _nameText;
 
+    private readonly GameObject _stateTagContainerGo;
+    private readonly RectTransform _stateTagRect;
+    private readonly Image _stateTagBgImage;
+    private readonly TextMeshProUGUI _stateTagText;
+
     private readonly GameObject _hpContainerGo;
+    private readonly RectTransform _hpRect;
     private readonly TextMeshProUGUI _hpText;
 
     private readonly GameObject _deltaContainerGo;
@@ -63,17 +96,25 @@ internal sealed class MobHealthBarWidget
 
     private bool _isVisible;
     private MobCategory _appliedCategory = MobCategory.Excluded;
+    private HpTextPlacement _appliedHpPlacement = (HpTextPlacement)255;
+    private int _appliedBossTicks = -1;
     private float _lastAppliedScale = -1f;
     private float _lastAppliedAlpha = -1f;
     private float _lastPosX = float.NaN;
     private float _lastPosY = float.NaN;
     private float _lastPrimaryRatio = -1f;
     private float _lastChipRatio = -1f;
+    private float _lastHealMinRatio = -1f;
+    private float _lastHealMaxRatio = -1f;
+    private float _lastHealAlpha = -1f;
     private float _lastFlashAlpha = -1f;
     private Color _lastPrimaryColor = Color.clear;
     private bool _lastNameActive = true;
     private bool _lastHpActive = true;
+    private bool _lastStateTagActive;
+    private MobDynamicTrait _lastStateTagTrait = MobDynamicTrait.None;
     private bool _lastDeltaActive;
+    private bool _lastDeltaIsHeal;
     private float _lastDeltaY = float.NaN;
 
     public MobHealthBarWidget(Transform canvasParent, int slotIndex, TMP_FontAsset? fontAsset, Material? underlayShadowMaterial)
@@ -82,7 +123,6 @@ internal sealed class MobHealthBarWidget
         _rootGo.hideFlags |= HideFlags.HideAndDontSave;
         _rootRect = _rootGo.AddComponent<RectTransform>();
         _rootRect.SetParent(canvasParent, worldPositionStays: false);
-        // Ekranın sol-alt köşesini (0,0) referans alarak WorldToScreenPoint ile birebir eşleşir
         _rootRect.anchorMin = Vector2.zero;
         _rootRect.anchorMax = Vector2.zero;
         _rootRect.pivot = new Vector2(0.5f, 0.5f);
@@ -93,15 +133,15 @@ internal sealed class MobHealthBarWidget
         _canvasGroup.blocksRaycasts = false;
 
         // 1. Yumuşak alt gölge + ahşap çerçeve gövdesi
-        var barFrameGo = CreateUiObject("BarFrame", _rootRect);
+        GameObject barFrameGo = CreateUiObject("BarFrame", _rootRect);
         _barFrameRect = barFrameGo.GetComponent<RectTransform>();
         _barFrameRect.anchorMin = new Vector2(0.5f, 0f);
         _barFrameRect.anchorMax = new Vector2(0.5f, 0f);
         _barFrameRect.pivot = new Vector2(0.5f, 0f);
-        _barFrameRect.anchoredPosition = new Vector2(0f, 2f);
+        _barFrameRect.anchoredPosition = new Vector2(0f, 6f);
         _barFrameRect.sizeDelta = new Vector2(StandardWidth, StandardBarHeight);
 
-        var shadowGo = CreateUiObject("DropShadow", _barFrameRect);
+        GameObject shadowGo = CreateUiObject("DropShadow", _barFrameRect);
         RectTransform shadowRect = shadowGo.GetComponent<RectTransform>();
         SetStretch(shadowRect, -5f, -5f, -4f, -5f);
         _dropShadowImage = shadowGo.AddComponent<Image>();
@@ -115,7 +155,7 @@ internal sealed class MobHealthBarWidget
         _frameImage.raycastTarget = false;
 
         // 2. Gömülü iç kanal (Track Well)
-        var wellGo = CreateUiObject("TrackWell", _barFrameRect);
+        GameObject wellGo = CreateUiObject("TrackWell", _barFrameRect);
         RectTransform wellRect = wellGo.GetComponent<RectTransform>();
         SetStretch(wellRect, 2.0f, 2.0f, 2.0f, 2.0f);
         _wellImage = wellGo.AddComponent<Image>();
@@ -124,7 +164,7 @@ internal sealed class MobHealthBarWidget
         _wellImage.raycastTarget = false;
 
         // 3. Gecikmeli Hasar İzi (Altın / Fildişi Chip Bar)
-        var chipGo = CreateUiObject("DamageChipFill", wellRect);
+        GameObject chipGo = CreateUiObject("DamageChipFill", wellRect);
         _chipFillRect = chipGo.GetComponent<RectTransform>();
         _chipFillRect.anchorMin = Vector2.zero;
         _chipFillRect.anchorMax = Vector2.one;
@@ -137,7 +177,7 @@ internal sealed class MobHealthBarWidget
         _chipFillImage.raycastTarget = false;
 
         // 4. Ana Can Dolgusu (Organik dikey ışık geçişli)
-        var primaryGo = CreateUiObject("PrimaryHpFill", wellRect);
+        GameObject primaryGo = CreateUiObject("PrimaryHpFill", wellRect);
         _primaryFillRect = primaryGo.GetComponent<RectTransform>();
         _primaryFillRect.anchorMin = Vector2.zero;
         _primaryFillRect.anchorMax = Vector2.one;
@@ -149,8 +189,39 @@ internal sealed class MobHealthBarWidget
         _primaryFillImage.color = HostileFillHealthy;
         _primaryFillImage.raycastTarget = false;
 
-        // 5. Darbe anı hafif parlama katmanı
-        var flashGo = CreateUiObject("HitFlashOverlay", wellRect);
+        // 5. İyileşme vurgusu katmanı (HealOriginRatio -> PrimaryRatio arası)
+        GameObject healGo = CreateUiObject("HealTrailFill", wellRect);
+        _healTrailRect = healGo.GetComponent<RectTransform>();
+        _healTrailRect.anchorMin = Vector2.zero;
+        _healTrailRect.anchorMax = new Vector2(0f, 1f);
+        _healTrailRect.offsetMin = Vector2.zero;
+        _healTrailRect.offsetMax = Vector2.zero;
+        _healTrailImage = healGo.AddComponent<Image>();
+        _healTrailImage.sprite = ProceduralBarSprites.FlatSoftFillSprite;
+        _healTrailImage.type = Image.Type.Sliced;
+        _healTrailImage.color = new Color(HealTrailColor.r, HealTrailColor.g, HealTrailColor.b, 0f);
+        _healTrailImage.raycastTarget = false;
+
+        // 6. Boss faz çentikleri (%25 / %50 / %75)
+        float[] tickAnchors = { 0.25f, 0.50f, 0.75f };
+        for (int t = 0; t < 3; t++)
+        {
+            GameObject tickGo = CreateUiObject($"BossPhaseTick_{t}", wellRect);
+            RectTransform tickRect = tickGo.GetComponent<RectTransform>();
+            tickRect.anchorMin = new Vector2(tickAnchors[t], 0f);
+            tickRect.anchorMax = new Vector2(tickAnchors[t], 1f);
+            tickRect.pivot = new Vector2(0.5f, 0.5f);
+            tickRect.anchoredPosition = Vector2.zero;
+            tickRect.sizeDelta = new Vector2(2.4f, 0f);
+            Image tickImg = tickGo.AddComponent<Image>();
+            tickImg.sprite = ProceduralBarSprites.PhaseTickSprite;
+            tickImg.raycastTarget = false;
+            tickGo.SetActive(false);
+            _phaseTicks[t] = tickGo;
+        }
+
+        // 7. Darbe anı parlama katmanı
+        GameObject flashGo = CreateUiObject("HitFlashOverlay", wellRect);
         RectTransform flashRect = flashGo.GetComponent<RectTransform>();
         SetStretch(flashRect, 0f, 0f, 0f, 0f);
         _flashOverlayImage = flashGo.AddComponent<Image>();
@@ -159,56 +230,128 @@ internal sealed class MobHealthBarWidget
         _flashOverlayImage.color = new Color(HitFlashColor.r, HitFlashColor.g, HitFlashColor.b, 0f);
         _flashOverlayImage.raycastTarget = false;
 
-        // 6. Boss Elmas/Arma Rozeti (sol kenarda zarif madalyon)
+        // 8. Boss Elmas/Arma Rozeti (sol kenarda zarif madalyon)
         _bossEmblemGo = CreateUiObject("BossEmblem", _barFrameRect);
         RectTransform emblemRect = _bossEmblemGo.GetComponent<RectTransform>();
         emblemRect.anchorMin = new Vector2(0f, 0.5f);
         emblemRect.anchorMax = new Vector2(0f, 0.5f);
         emblemRect.pivot = new Vector2(0.5f, 0.5f);
         emblemRect.anchoredPosition = new Vector2(-2f, 0f);
-        emblemRect.sizeDelta = new Vector2(16f, 16f);
+        emblemRect.sizeDelta = new Vector2(18f, 18f);
         _bossEmblemImage = _bossEmblemGo.AddComponent<Image>();
         _bossEmblemImage.sprite = ProceduralBarSprites.BossCrownEmblemSprite;
         _bossEmblemImage.raycastTarget = false;
         _bossEmblemGo.SetActive(false);
 
-        // 7. Üst Sol: Yaratık Adı (Tek geçişli SDF Underlay gölge materyali — %50 daha az TMP mesh)
-        _nameContainerGo = CreateUiObject("NameLabelGroup", _rootRect);
+        // 9. Yaratık Adı: barın tam üstünde çok az bir boşlukla ortalanmış, 28px güvenli kutu (0-glif kesme imkânsız)
+        _nameContainerGo = CreateUiObject("NameLabelGroup", _barFrameRect);
         _nameRect = _nameContainerGo.GetComponent<RectTransform>();
-        _nameRect.anchorMin = new Vector2(0f, 0f);
-        _nameRect.anchorMax = new Vector2(1f, 1f);
-        _nameRect.offsetMin = new Vector2(2f, 13f);
-        _nameRect.offsetMax = new Vector2(-44f, 0f);
+        _nameRect.anchorMin = new Vector2(0.5f, 1f);
+        _nameRect.anchorMax = new Vector2(0.5f, 1f);
+        _nameRect.pivot = new Vector2(0.5f, 0f);
+        _nameRect.anchoredPosition = new Vector2(0f, NameAboveBarAnchorY);
+        _nameRect.sizeDelta = new Vector2(200f, NameSafeRectHeight);
 
-        _nameText = CreateCrispTmpLabel("NameText", _nameRect, fontAsset, underlayShadowMaterial, 11.2f, FontStyles.Bold, TextAlignmentOptions.BottomLeft, StandardNameColor);
+        _nameText = CreateCrispTmpLabel(
+            "NameText",
+            _nameRect,
+            fontAsset,
+            underlayShadowMaterial,
+            11.4f,
+            FontStyles.Bold,
+            TextAlignmentOptions.Bottom,
+            StandardNameColor,
+            TextOverflowModes.Ellipsis);
 
-        // 8. Üst Sağ: Sayısal Can Okuması ("85 / 100")
-        _hpContainerGo = CreateUiObject("HpReadoutGroup", _rootRect);
-        RectTransform hpRect = _hpContainerGo.GetComponent<RectTransform>();
-        hpRect.anchorMin = new Vector2(0f, 0f);
-        hpRect.anchorMax = new Vector2(1f, 1f);
-        hpRect.offsetMin = new Vector2(44f, 13f);
-        hpRect.offsetMax = new Vector2(-2f, 0f);
+        // 10. Dinamik Durum Etiketi ("Salı Isırıyor", "Kalkanlı", "İyileşiyor", "Aç", "★ Nadir") — ismin hemen üstünde ortalanmış
+        _stateTagContainerGo = CreateUiObject("StateTagGroup", _barFrameRect);
+        _stateTagRect = _stateTagContainerGo.GetComponent<RectTransform>();
+        _stateTagRect.anchorMin = new Vector2(0.5f, 1f);
+        _stateTagRect.anchorMax = new Vector2(0.5f, 1f);
+        _stateTagRect.pivot = new Vector2(0.5f, 0f);
+        _stateTagRect.anchoredPosition = new Vector2(0f, StateTagAboveNameY);
+        _stateTagRect.sizeDelta = new Vector2(106f, 14f);
 
-        _hpText = CreateCrispTmpLabel("HpText", hpRect, fontAsset, underlayShadowMaterial, 10.2f, FontStyles.Normal, TextAlignmentOptions.BottomRight, HpReadoutColor);
+        _stateTagBgImage = _stateTagContainerGo.AddComponent<Image>();
+        _stateTagBgImage.sprite = ProceduralBarSprites.StateTagPillSprite;
+        _stateTagBgImage.type = Image.Type.Sliced;
+        _stateTagBgImage.color = TraitDangerBg;
+        _stateTagBgImage.raycastTarget = false;
 
-        // 9. Minimalist Hasar Farkı ("-15") etiketi
+        GameObject tagTextWrap = CreateUiObject("StateTagTextWrap", _stateTagRect);
+        RectTransform tagTextWrapRect = tagTextWrap.GetComponent<RectTransform>();
+        tagTextWrapRect.anchorMin = new Vector2(0.5f, 0.5f);
+        tagTextWrapRect.anchorMax = new Vector2(0.5f, 0.5f);
+        tagTextWrapRect.pivot = new Vector2(0.5f, 0.5f);
+        tagTextWrapRect.anchoredPosition = Vector2.zero;
+        tagTextWrapRect.sizeDelta = new Vector2(148f, 20f);
+
+        _stateTagText = CreateCrispTmpLabel(
+            "StateTagText",
+            tagTextWrapRect,
+            fontAsset,
+            underlayShadowMaterial,
+            8.8f,
+            FontStyles.Bold,
+            TextAlignmentOptions.Center,
+            TraitDangerText,
+            TextOverflowModes.Overflow);
+        _stateTagContainerGo.SetActive(false);
+
+        // 11. Sayısal Can Okuması: varsayılan olarak barın tam ortasında (InsideBarCenter), istenirse barın altında (BelowBarCenter)
+        _hpContainerGo = CreateUiObject("HpReadoutGroup", _barFrameRect);
+        _hpRect = _hpContainerGo.GetComponent<RectTransform>();
+        _hpRect.anchorMin = new Vector2(0.5f, 0.5f);
+        _hpRect.anchorMax = new Vector2(0.5f, 0.5f);
+        _hpRect.pivot = new Vector2(0.5f, 0.5f);
+        _hpRect.anchoredPosition = Vector2.zero;
+        _hpRect.sizeDelta = new Vector2(StandardWidth + 24f, 22f);
+
+        _hpText = CreateCrispTmpLabel(
+            "HpText",
+            _hpRect,
+            fontAsset,
+            underlayShadowMaterial,
+            9.6f,
+            FontStyles.Bold,
+            TextAlignmentOptions.Center,
+            HpReadoutColor,
+            TextOverflowModes.Overflow);
+
+        // 12. Çift Yönlü Hasar / Kombo / İyileşme Farkı ("-45 ×3" veya "+15")
         _deltaContainerGo = CreateUiObject("HitDeltaGroup", _barFrameRect);
         _deltaRect = _deltaContainerGo.GetComponent<RectTransform>();
         _deltaRect.anchorMin = new Vector2(1f, 0.5f);
         _deltaRect.anchorMax = new Vector2(1f, 0.5f);
         _deltaRect.pivot = new Vector2(0f, 0.5f);
         _deltaRect.anchoredPosition = new Vector2(5f, 0f);
-        _deltaRect.sizeDelta = new Vector2(48f, 16f);
+        _deltaRect.sizeDelta = new Vector2(82f, 22f);
         _deltaCanvasGroup = _deltaContainerGo.AddComponent<CanvasGroup>();
         _deltaCanvasGroup.interactable = false;
         _deltaCanvasGroup.blocksRaycasts = false;
 
-        _deltaText = CreateCrispTmpLabel("DeltaText", _deltaRect, fontAsset, underlayShadowMaterial, 10.4f, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, HitDeltaColor);
+        _deltaText = CreateCrispTmpLabel(
+            "DeltaText",
+            _deltaRect,
+            fontAsset,
+            underlayShadowMaterial,
+            10.4f,
+            FontStyles.Bold,
+            TextAlignmentOptions.MidlineLeft,
+            HitDeltaColor,
+            TextOverflowModes.Overflow);
         _deltaContainerGo.SetActive(false);
 
         _rootGo.SetActive(false);
         _isVisible = false;
+    }
+
+    public void RebindFont(TMP_FontAsset? fontAsset, Material? underlayShadowMaterial)
+    {
+        ApplyFontToLabel(_nameText, fontAsset, underlayShadowMaterial);
+        ApplyFontToLabel(_stateTagText, fontAsset, underlayShadowMaterial);
+        ApplyFontToLabel(_hpText, fontAsset, underlayShadowMaterial);
+        ApplyFontToLabel(_deltaText, fontAsset, underlayShadowMaterial);
     }
 
     public void SetVisible(bool visible)
@@ -228,35 +371,77 @@ internal sealed class MobHealthBarWidget
         }
     }
 
-    public void ApplyCategoryStyle(MobCategory category, bool showHpReadout)
+    public void ApplyCategoryStyle(
+        MobCategory category,
+        HpTextPlacement hpPlacement,
+        int bossPhaseTickCount,
+        bool showName)
     {
         bool styleChanged = _appliedCategory != category;
+        bool isBoss = category == MobCategory.Boss;
+        float width = isBoss ? BossWidth : StandardWidth;
+        float barHeight = isBoss ? BossBarHeight : StandardBarHeight;
+
         if (styleChanged)
         {
             _appliedCategory = category;
-            bool isBoss = category == MobCategory.Boss;
-            float width = isBoss ? BossWidth : StandardWidth;
-            float barHeight = isBoss ? BossBarHeight : StandardBarHeight;
 
             _rootRect.sizeDelta = new Vector2(width, isBoss ? (TotalEnvelopeHeight + 4f) : TotalEnvelopeHeight);
             _barFrameRect.sizeDelta = new Vector2(width, barHeight);
             _frameImage.sprite = isBoss ? ProceduralBarSprites.BossFrameSprite : ProceduralBarSprites.WoodFrameSprite;
             _bossEmblemGo.SetActive(isBoss);
 
-            _nameRect.offsetMin = new Vector2(isBoss ? 10f : 2f, isBoss ? 16f : 13f);
-            _nameText.fontSize = isBoss ? 12.4f : 11.2f;
+            _nameRect.sizeDelta = new Vector2(isBoss ? 248f : 200f, NameSafeRectHeight);
+            _nameText.fontSize = isBoss ? 12.4f : 11.4f;
             _nameText.color = category switch
             {
                 MobCategory.Boss => BossNameColor,
                 MobCategory.Domestic => DomesticNameColor,
                 _ => StandardNameColor,
             };
+
+            _hpText.fontSize = isBoss ? 10.6f : 9.4f;
         }
 
-        float targetRightMargin = showHpReadout ? -46f : -4f;
-        if (styleChanged || Mathf.Abs(_nameRect.offsetMax.x - targetRightMargin) > 0.1f)
+        int clampedTicks = Mathf.Clamp(bossPhaseTickCount, 0, 3);
+        if (_appliedBossTicks != clampedTicks)
         {
-            _nameRect.offsetMax = new Vector2(targetRightMargin, 0f);
+            _appliedBossTicks = clampedTicks;
+            for (int t = 0; t < 3; t++)
+            {
+                _phaseTicks[t].SetActive(t < clampedTicks);
+            }
+        }
+
+        if (styleChanged || _appliedHpPlacement != hpPlacement)
+        {
+            _appliedHpPlacement = hpPlacement;
+            if (hpPlacement == HpTextPlacement.BelowBarCenter)
+            {
+                _hpRect.anchorMin = new Vector2(0.5f, 0f);
+                _hpRect.anchorMax = new Vector2(0.5f, 0f);
+                _hpRect.pivot = new Vector2(0.5f, 1f);
+                _hpRect.anchoredPosition = new Vector2(0f, 1.5f);
+                _hpRect.sizeDelta = new Vector2(width + 48f, 22f);
+                _hpText.alignment = TextAlignmentOptions.Top;
+            }
+            else
+            {
+                _hpRect.anchorMin = new Vector2(0.5f, 0.5f);
+                _hpRect.anchorMax = new Vector2(0.5f, 0.5f);
+                _hpRect.pivot = new Vector2(0.5f, 0.5f);
+                _hpRect.anchoredPosition = new Vector2(0f, 0.25f);
+                _hpRect.sizeDelta = new Vector2(width + 24f, 22f);
+                _hpText.alignment = TextAlignmentOptions.Center;
+            }
+        }
+
+        float tagY = showName
+            ? (isBoss ? StateTagBossAboveNameY : StateTagAboveNameY)
+            : StateTagWithoutNameY;
+        if (Mathf.Abs(_stateTagRect.anchoredPosition.y - tagY) > 0.1f)
+        {
+            _stateTagRect.anchoredPosition = new Vector2(0f, tagY);
         }
     }
 
@@ -274,6 +459,40 @@ internal sealed class MobHealthBarWidget
     public void SetNameString(string text)
     {
         _nameText.text = text;
+    }
+
+    public void UpdateStateTag(
+        bool enabled,
+        MobDynamicTrait traits,
+        bool traitTextChanged,
+        string traitText)
+    {
+        bool show = enabled && !string.IsNullOrEmpty(traitText);
+        if (_lastStateTagActive != show)
+        {
+            _lastStateTagActive = show;
+            _stateTagContainerGo.SetActive(show);
+        }
+
+        if (!show)
+        {
+            return;
+        }
+
+        if (traitTextChanged)
+        {
+            _stateTagText.text = traitText;
+            float targetWidth = Mathf.Clamp(traitText.Length * 6.4f + 16f, 54f, 140f);
+            _stateTagRect.sizeDelta = new Vector2(targetWidth, 14f);
+        }
+
+        if (_lastStateTagTrait != traits || traitTextChanged)
+        {
+            _lastStateTagTrait = traits;
+            ResolveTraitColors(traits, out Color bg, out Color fg);
+            _stateTagBgImage.color = bg;
+            _stateTagText.color = fg;
+        }
     }
 
     public void SetHpVisible(bool showHp)
@@ -296,11 +515,18 @@ internal sealed class MobHealthBarWidget
         MobCategory category,
         float primaryRatio,
         float chipRatio,
+        float healOriginRatio,
+        float healHighlightAlpha,
         float flashNormalized,
-        bool isInvulnerable)
+        bool isInvulnerable,
+        bool isArmored,
+        bool isCriticalLowHp,
+        float criticalPulse)
     {
         float clampedPrimary = Mathf.Clamp01(primaryRatio);
         float clampedChip = Mathf.Clamp(chipRatio, clampedPrimary, 1f);
+        float clampedHealMin = Mathf.Clamp(healOriginRatio, 0f, clampedPrimary);
+        float clampedHealAlpha = HealTrailColor.a * Mathf.Clamp01(healHighlightAlpha);
 
         if (Mathf.Abs(clampedPrimary - _lastPrimaryRatio) > 0.0004f)
         {
@@ -314,7 +540,22 @@ internal sealed class MobHealthBarWidget
             _chipFillRect.anchorMax = new Vector2(clampedChip, 1f);
         }
 
-        Color fillColor = ResolveFillColor(category, clampedPrimary, isInvulnerable);
+        if (Mathf.Abs(clampedHealMin - _lastHealMinRatio) > 0.0004f ||
+            Mathf.Abs(clampedPrimary - _lastHealMaxRatio) > 0.0004f)
+        {
+            _lastHealMinRatio = clampedHealMin;
+            _lastHealMaxRatio = clampedPrimary;
+            _healTrailRect.anchorMin = new Vector2(clampedHealMin, 0f);
+            _healTrailRect.anchorMax = new Vector2(clampedPrimary, 1f);
+        }
+
+        if (Mathf.Abs(clampedHealAlpha - _lastHealAlpha) > 0.004f)
+        {
+            _lastHealAlpha = clampedHealAlpha;
+            _healTrailImage.color = new Color(HealTrailColor.r, HealTrailColor.g, HealTrailColor.b, clampedHealAlpha);
+        }
+
+        Color fillColor = ResolveFillColor(category, clampedPrimary, isInvulnerable || isArmored, isCriticalLowHp, criticalPulse);
         if (Mathf.Abs(fillColor.r - _lastPrimaryColor.r) > 0.004f ||
             Mathf.Abs(fillColor.g - _lastPrimaryColor.g) > 0.004f ||
             Mathf.Abs(fillColor.b - _lastPrimaryColor.b) > 0.004f ||
@@ -332,14 +573,15 @@ internal sealed class MobHealthBarWidget
         }
     }
 
-    public void UpdateHitDelta(
+    public void UpdateSignedDelta(
         HitDeltaDisplayMode mode,
-        int damageDelta,
+        int magnitude,
+        bool isHeal,
         float deltaAlpha,
         bool deltaTextChanged,
         string deltaText)
     {
-        bool show = mode != HitDeltaDisplayMode.Off && damageDelta > 0 && deltaAlpha > 0.01f;
+        bool show = mode != HitDeltaDisplayMode.Off && magnitude > 0 && deltaAlpha > 0.01f;
         if (_lastDeltaActive != show)
         {
             _lastDeltaActive = show;
@@ -353,6 +595,12 @@ internal sealed class MobHealthBarWidget
         if (!show)
         {
             return;
+        }
+
+        if (_lastDeltaIsHeal != isHeal || deltaTextChanged)
+        {
+            _lastDeltaIsHeal = isHeal;
+            _deltaText.color = isHeal ? HealDeltaColor : HitDeltaColor;
         }
 
         if (deltaTextChanged)
@@ -394,14 +642,19 @@ internal sealed class MobHealthBarWidget
         }
     }
 
-    private static Color ResolveFillColor(MobCategory category, float ratio, bool isInvulnerable)
+    private static Color ResolveFillColor(
+        MobCategory category,
+        float ratio,
+        bool isArmoredOrInvulnerable,
+        bool isCriticalLowHp,
+        float criticalPulse)
     {
-        if (isInvulnerable && category == MobCategory.Boss)
+        if (isArmoredOrInvulnerable)
         {
             return InvulnerableFillColor;
         }
 
-        return category switch
+        Color baseColor = category switch
         {
             MobCategory.Boss => BossFillColor,
             MobCategory.Domestic => ratio >= 0.5f
@@ -409,6 +662,64 @@ internal sealed class MobHealthBarWidget
                 : Color.Lerp(HostileFillHealthy, DomesticFillMid, ratio * 2f),
             _ => Color.Lerp(HostileFillCritical, HostileFillHealthy, ratio),
         };
+
+        if (isCriticalLowHp && category != MobCategory.Domestic)
+        {
+            float pulseT = Mathf.Clamp01((criticalPulse - 0.68f) / 0.32f);
+            return Color.Lerp(baseColor, HostileFillCriticalPulse, pulseT * 0.62f);
+        }
+
+        return baseColor;
+    }
+
+    private static void ResolveTraitColors(MobDynamicTrait traits, out Color bg, out Color fg)
+    {
+        if ((traits & MobDynamicTrait.ArmoredShell) != 0)
+        {
+            bg = TraitShieldBg;
+            fg = TraitShieldText;
+            return;
+        }
+
+        if ((traits & MobDynamicTrait.HealingPhase) != 0)
+        {
+            bg = TraitHealBg;
+            fg = TraitHealText;
+            return;
+        }
+
+        if ((traits & MobDynamicTrait.ExplosiveHazard) != 0)
+        {
+            bg = TraitToxicBg;
+            fg = TraitToxicText;
+            return;
+        }
+
+        if ((traits & (MobDynamicTrait.StarvingPet | MobDynamicTrait.RareVariant)) != 0 &&
+            (traits & (MobDynamicTrait.BitingRaft | MobDynamicTrait.CropRaider | MobDynamicTrait.AggressiveTarget)) == 0)
+        {
+            bg = TraitWarmBg;
+            fg = TraitWarmText;
+            return;
+        }
+
+        bg = TraitDangerBg;
+        fg = TraitDangerText;
+    }
+
+    private static void ApplyFontToLabel(TextMeshProUGUI label, TMP_FontAsset? fontAsset, Material? underlayShadowMaterial)
+    {
+        if (fontAsset != null && label.font != fontAsset)
+        {
+            label.font = fontAsset;
+        }
+
+        if (underlayShadowMaterial != null && label.fontSharedMaterial != underlayShadowMaterial)
+        {
+            label.fontSharedMaterial = underlayShadowMaterial;
+        }
+
+        label.SetAllDirty();
     }
 
     private static GameObject CreateUiObject(string name, Transform parent)
@@ -436,7 +747,8 @@ internal sealed class MobHealthBarWidget
         float fontSize,
         FontStyles fontStyle,
         TextAlignmentOptions alignment,
-        Color color)
+        Color color,
+        TextOverflowModes overflowMode)
     {
         GameObject go = CreateUiObject(name, parent);
         RectTransform rt = go.GetComponent<RectTransform>();
@@ -458,10 +770,12 @@ internal sealed class MobHealthBarWidget
         tmp.alignment = alignment;
         tmp.color = color;
         tmp.enableWordWrapping = false;
-        tmp.overflowMode = TextOverflowModes.Ellipsis;
+        tmp.overflowMode = overflowMode;
         tmp.richText = false;
         tmp.raycastTarget = false;
-        tmp.extraPadding = true;
+        // extraPadding = false: TMP ShaderUtilities.GetPadding zaten _Underlay dolgusunu ekler;
+        // true yapmak tek satırlı Ellipsis yükseklik hesabında erken kırpma riskini büyütür.
+        tmp.extraPadding = false;
         return tmp;
     }
 }

@@ -23,6 +23,7 @@
     <Compile Include="..\..\mods\CrewStatusHud\Core\CrewSyncProtocol.cs" Link="Core\CrewSyncProtocol.cs" />
     <Compile Include="..\..\mods\CrewStatusHud\Core\CrewAdaptiveSyncScheduler.cs" Link="Core\CrewAdaptiveSyncScheduler.cs" />
     <Compile Include="..\..\mods\CrewStatusHud\Core\CrewDamageChipState.cs" Link="Core\CrewDamageChipState.cs" />
+    <Compile Include="..\..\mods\CrewStatusHud\Core\CrewVanillaHealthEstimator.cs" Link="Core\CrewVanillaHealthEstimator.cs" />
     <Compile Include="..\..\mods\CrewStatusHud\Core\CrewInterpolatedState.cs" Link="Core\CrewInterpolatedState.cs" />
     <Compile Include="..\..\mods\CrewStatusHud\Core\CrewStatusVisibilityEvaluator.cs" Link="Core\CrewStatusVisibilityEvaluator.cs" />
     <Compile Include="..\..\mods\CrewStatusHud\Core\CrewOverlapSolver.cs" Link="Core\CrewOverlapSolver.cs" />

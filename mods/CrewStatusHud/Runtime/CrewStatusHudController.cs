@@ -15,6 +15,7 @@ namespace RaftSimplified.CrewStatusHud.Runtime;
 /// Ekran uzayı yansıtmalı (<c>Screen-Space Overlay</c>, <c>sortingOrder = -9</c>), sabit <c>8</c> widget havuzlu,
 /// <c>0 B/frame</c> tahsisatlı co-op ekip durum HUD ve ağ senkronizasyon yöneticisi.
 /// </summary>
+[DefaultExecutionOrder(-20)]
 internal sealed class CrewStatusHudController : MonoBehaviour
 {
     private struct SelectedCandidate
@@ -41,6 +42,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
     private Canvas? _canvas;
     private RectTransform? _canvasRect;
     private GameObject? _barsContainerGo;
+    private TMP_FontAsset? _boundFontAsset;
     private bool _allHiddenState = true;
     private bool _userToggledHidden;
 
@@ -328,6 +330,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
     {
         CrewProceduralSprites.EnsureCreated();
         TMP_FontAsset? fontAsset = CrewFontProvider.GetOrCreateCrispFont();
+        _boundFontAsset = fontAsset;
 
         _canvas = gameObject.AddComponent<Canvas>();
         _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -393,6 +396,8 @@ internal sealed class CrewStatusHudController : MonoBehaviour
             HideAllWidgetsImmediate();
             return;
         }
+
+        EnsureFontReady();
 
         float now = Time.unscaledTime;
         float dt = Time.unscaledDeltaTime;
@@ -487,6 +492,17 @@ internal sealed class CrewStatusHudController : MonoBehaviour
 
             CrewTrackerRegistry.RefreshDisplayName(member);
             registry.RefreshMemberTelemetry(member, dt);
+            float bonusHpForChip = member.State.HasSyncedTelemetry ? member.State.BonusHp : 0f;
+            if (!member.PersistentChipState.IsInitialized)
+            {
+                member.PersistentChipState.BindInitial(member.State.Hp, bonusHpForChip);
+            }
+            else
+            {
+                member.PersistentChipState.ObserveCompositeHealth(member.State.Hp, bonusHpForChip, holdSeconds: hud.ChipHoldSeconds);
+            }
+
+            member.PersistentChipState.Step(dt, glideSpeedPerSecond: hud.ChipGlideSpeed);
             if (!member.IsLocalPlayer)
             {
                 CrewTrackerRegistry.SyncVanillaNameTagRenderer(member, suppressVanillaTags);
@@ -660,6 +676,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
         bool showBadges = hud.ShowStatusBadges;
 
         _slotPool.BeginFrame();
+        CrewStatusExternalApi.BeginPublishScreenBoxes();
 
         for (int p = 0; p < selectedCount; p++)
         {
@@ -681,25 +698,32 @@ internal sealed class CrewStatusHudController : MonoBehaviour
             }
 
             CrewSlotState slotState = _slotPool[slotIdx];
-            if (!isNewlyBound)
-            {
-                slotState.ChipState.ObserveHealth(state.Hp, holdSeconds: chipHold);
-            }
-
-            slotState.ChipState.Step(dt, glideSpeedPerSecond: chipGlide);
+            slotState.SyncFromPersistentChip(in member.PersistentChipState);
 
             float targetExpand = cand.Eval.ShouldCompactSubBars ? 0f : 1f;
-            slotState.SubBarsExpandFactor = isNewlyBound
-                ? targetExpand
-                : Mathf.MoveTowards(slotState.SubBarsExpandFactor, targetExpand, dt * 6.5f);
-
             float targetOpacity = CrewStatusVisibilityEvaluator.ComputeTargetOpacity(
                 in cand.Eval,
                 barOpacity,
                 idleOpacityMultiplier);
-            slotState.FocusAlphaFactor = isNewlyBound
-                ? targetOpacity
-                : Mathf.MoveTowards(slotState.FocusAlphaFactor, targetOpacity, dt * 3.2f);
+            if (member.PersistentChipState.IsInRecentCombat && !cand.Eval.IsDownedRescueMode)
+            {
+                targetOpacity = Mathf.Max(targetOpacity, barOpacity);
+            }
+
+            if (!member.HasInitializedRuntimeMotion)
+            {
+                member.HasInitializedRuntimeMotion = true;
+                member.SubBarsExpandFactor = targetExpand;
+                member.FocusAlphaFactor = targetOpacity;
+            }
+            else
+            {
+                member.SubBarsExpandFactor = Mathf.MoveTowards(member.SubBarsExpandFactor, targetExpand, dt * 6.5f);
+                member.FocusAlphaFactor = Mathf.MoveTowards(member.FocusAlphaFactor, targetOpacity, dt * 3.2f);
+            }
+
+            slotState.SubBarsExpandFactor = member.SubBarsExpandFactor;
+            slotState.FocusAlphaFactor = member.FocusAlphaFactor;
 
             CrewStatusWidget widget = _widgets[slotIdx];
             widget.SetNameVisible(showName);
@@ -712,6 +736,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
                 showBadges,
                 state.Flags,
                 state.HasSyncedTelemetry,
+                state.Hp,
                 state.Oxygen,
                 state.Armor,
                 out string rawBadge);
@@ -719,14 +744,27 @@ internal sealed class CrewStatusHudController : MonoBehaviour
             widget.ApplyBadge(outKind, outBadge, badgeChanged);
 
             bool isInvuln = (state.Flags & CrewStatusFlags.Invulnerable) != 0;
+            bool hasDoT = (state.Flags & CrewStatusFlags.DamageOverTime) != 0;
             widget.UpdateMainHealthBar(
                 slotState.ChipState.PrimaryRatio,
                 slotState.ChipState.ChipRatio,
-                state.HasSyncedTelemetry ? state.BonusHp : 0f,
+                slotState.ChipState.HealOriginRatio,
+                slotState.ChipState.HealHighlightAlpha,
+                state.HasSyncedTelemetry ? slotState.ChipState.BonusPrimaryRatio : 0f,
+                state.HasSyncedTelemetry ? slotState.ChipState.BonusChipRatio : 0f,
                 slotState.ChipState.FlashNormalized,
                 cand.Eval.IsDownedRescueMode,
                 isInvuln,
+                hasDoT,
                 pulseAlpha);
+
+            int signedDelta = slotState.ChipState.DisplayedSignedDelta;
+            bool deltaTextChanged = slotState.TryRefreshDeltaText(signedDelta, out string cachedDelta);
+            widget.UpdateHitDelta(
+                signedDelta,
+                slotState.ChipState.DeltaAlpha,
+                deltaTextChanged || isNewlyBound,
+                cachedDelta);
 
             widget.UpdateSubBars(
                 state.HasSyncedTelemetry && !cand.Eval.IsDownedRescueMode,
@@ -742,13 +780,20 @@ internal sealed class CrewStatusHudController : MonoBehaviour
                 state.Oxygen,
                 pulseAlpha);
 
+            float popScale = cand.Eval.DistanceScale * (1f + slotState.ChipState.ImpactPopNormalized * 0.045f);
             widget.SetBarsAlpha(cand.Eval.BarsDistanceAlpha);
             widget.SetPlacementAndOpacity(
                 placement.X,
                 placement.Y,
-                cand.Eval.DistanceScale,
+                popScale,
                 cand.SpatialAlpha * slotState.FocusAlphaFactor);
             widget.SetVisible(true);
+
+            CrewStatusExternalApi.PublishScreenBox(
+                placement.X,
+                placement.Y,
+                placement.Width,
+                placement.Height);
         }
 
         _slotPool.EndFrameReleaseUnused();
@@ -933,8 +978,31 @@ internal sealed class CrewStatusHudController : MonoBehaviour
         return -1;
     }
 
+    private void EnsureFontReady()
+    {
+        if (_boundFontAsset != null)
+        {
+            CrewFontProvider.EnsureMaterialSynced();
+            return;
+        }
+
+        TMP_FontAsset? resolved = CrewFontProvider.GetOrCreateCrispFont();
+        if (resolved == null)
+        {
+            return;
+        }
+
+        _boundFontAsset = resolved;
+        Material? mat = CrewFontProvider.UnderlayShadowMaterial;
+        for (int i = 0; i < _widgets.Length; i++)
+        {
+            _widgets[i]?.RebindFont(resolved, mat);
+        }
+    }
+
     private void HideAllWidgetsImmediate()
     {
+        CrewStatusExternalApi.ClearScreenBoxes();
         if (_allHiddenState)
         {
             return;

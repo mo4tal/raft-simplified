@@ -26,7 +26,8 @@ public readonly struct MobVisibilityOptions
         float nearScale = 1.05f,
         float farScale = 0.74f,
         float nearScaleDistance = 4.5f,
-        float fadeStartRatio = 0.68f)
+        float fadeStartRatio = 0.68f,
+        bool showStarvingDomesticAlert = true)
     {
         MaxDistance = Math.Max(4f, maxDistance);
         BossMaxDistance = Math.Max(MaxDistance, bossMaxDistance);
@@ -42,6 +43,7 @@ public readonly struct MobVisibilityOptions
         FarScale = Math.Clamp(farScale, 0.35f, NearScale);
         NearScaleDistance = Math.Clamp(nearScaleDistance, 0.5f, MaxDistance * 0.5f);
         FadeStartRatio = Math.Clamp(fadeStartRatio, 0.25f, 0.95f);
+        ShowStarvingDomesticAlert = showStarvingDomesticAlert;
     }
 
     public float MaxDistance { get; }
@@ -72,6 +74,8 @@ public readonly struct MobVisibilityOptions
 
     public float FadeStartRatio { get; }
 
+    public bool ShowStarvingDomesticAlert { get; }
+
     public static MobVisibilityOptions Default => new();
 }
 
@@ -88,7 +92,12 @@ public readonly struct MobCandidateInput
         float cameraForwardDot,
         float secondsSinceLastDamaged,
         bool isInvulnerable = false,
-        bool isCarriedByLocalPlayer = false)
+        bool isCarriedByLocalPlayer = false,
+        int speciesCode = CreatureCatalog.UnknownSpeciesCode,
+        MobDynamicTrait traits = MobDynamicTrait.None,
+        bool isTamedDomestic = true,
+        bool isDeathLingering = false,
+        float deathLingerNormalized = 1f)
     {
         Category = category;
         CurrentHp = currentHp;
@@ -98,6 +107,11 @@ public readonly struct MobCandidateInput
         SecondsSinceLastDamaged = secondsSinceLastDamaged;
         IsInvulnerable = isInvulnerable;
         IsCarriedByLocalPlayer = isCarriedByLocalPlayer;
+        SpeciesCode = speciesCode;
+        Traits = traits;
+        IsTamedDomestic = isTamedDomestic;
+        IsDeathLingering = isDeathLingering;
+        DeathLingerNormalized = deathLingerNormalized;
     }
 
     public MobCategory Category { get; }
@@ -115,6 +129,16 @@ public readonly struct MobCandidateInput
     public bool IsInvulnerable { get; }
 
     public bool IsCarriedByLocalPlayer { get; }
+
+    public int SpeciesCode { get; }
+
+    public MobDynamicTrait Traits { get; }
+
+    public bool IsTamedDomestic { get; }
+
+    public bool IsDeathLingering { get; }
+
+    public float DeathLingerNormalized { get; }
 }
 
 /// <summary>
@@ -122,16 +146,23 @@ public readonly struct MobCandidateInput
 /// </summary>
 public readonly struct MobEvaluationResult
 {
-    public MobEvaluationResult(bool isVisible, float priorityScore, float distanceScale, float distanceAlpha, bool isReticleTarget)
+    public MobEvaluationResult(
+        bool isVisible,
+        float priorityScore,
+        float distanceScale,
+        float distanceAlpha,
+        bool isReticleTarget,
+        bool bypassBlockOcclusion = false)
     {
         IsVisible = isVisible;
         PriorityScore = priorityScore;
         DistanceScale = distanceScale;
         DistanceAlpha = distanceAlpha;
         IsReticleTarget = isReticleTarget;
+        BypassBlockOcclusion = bypassBlockOcclusion;
     }
 
-    public static MobEvaluationResult Hidden => new(false, 0f, 1f, 0f, false);
+    public static MobEvaluationResult Hidden => new(false, 0f, 1f, 0f, false, false);
 
     public bool IsVisible { get; }
 
@@ -142,10 +173,12 @@ public readonly struct MobEvaluationResult
     public float DistanceAlpha { get; }
 
     public bool IsReticleTarget { get; }
+
+    public bool BypassBlockOcclusion { get; }
 }
 
 /// <summary>
-/// Sıfır tahsisatlı görünürlük kapısı, öncelik sıralayıcı ve mesafe/engel saydamlık eğrisi hesaplayıcısı.
+/// Sıfır tahsisatlı, 21 yaratık türüne özel görünürlük kapısı, öncelik sıralayıcı ve mesafe/engel saydamlık eğrisi hesaplayıcısı.
 /// </summary>
 public static class MobVisibilityEvaluator
 {
@@ -159,13 +192,20 @@ public static class MobVisibilityEvaluator
             return MobEvaluationResult.Hidden;
         }
 
-        if (float.IsNaN(input.CurrentHp) || float.IsNaN(input.MaxHp) || input.MaxHp <= 0f || input.CurrentHp <= 0f)
+        if (float.IsNaN(input.CurrentHp) || float.IsNaN(input.MaxHp) || input.MaxHp <= 0f)
         {
             return MobEvaluationResult.Hidden;
         }
 
-        // Boss dışındaki ölümsüz ortam varlıkları bar göstermez; Boss fazlarında (Varuna/HyenaBoss) bar görünür kalır
-        if (input.IsInvulnerable && input.Category != MobCategory.Boss)
+        bool isLingeringDeath = input.IsDeathLingering && input.DeathLingerNormalized > 0.01f;
+        if (input.CurrentHp <= 0f && !isLingeringDeath)
+        {
+            return MobEvaluationResult.Hidden;
+        }
+
+        // Boss veya kalkan durumundaki (Buz Böceği) yaratıklar hariç ölümsüz ortam varlıkları bar göstermez
+        bool hasArmoredTrait = (input.Traits & MobDynamicTrait.ArmoredShell) != 0;
+        if (input.IsInvulnerable && input.Category != MobCategory.Boss && !hasArmoredTrait)
         {
             return MobEvaluationResult.Hidden;
         }
@@ -180,9 +220,14 @@ public static class MobVisibilityEvaluator
             return MobEvaluationResult.Hidden;
         }
 
-        float effectiveMaxDist = input.Category == MobCategory.Boss
+        SpeciesBehaviorProfile profile = SpeciesProfileCatalog.Resolve(input.SpeciesCode);
+
+        float baseMaxDist = input.Category == MobCategory.Boss
             ? options.BossMaxDistance
             : options.MaxDistance;
+        float effectiveMaxDist = input.Category == MobCategory.Boss
+            ? MathF.Max(baseMaxDist, baseMaxDist * profile.RangeMultiplier)
+            : baseMaxDist * profile.RangeMultiplier;
 
         float maxDistSqr = effectiveMaxDist * effectiveMaxDist;
         if (input.DistanceSquared > maxDistSqr)
@@ -195,18 +240,34 @@ public static class MobVisibilityEvaluator
                                input.SecondsSinceLastDamaged >= 0f &&
                                input.SecondsSinceLastDamaged <= options.CombatHoldSeconds;
         bool inReticleCone = input.CameraForwardDot >= options.ReticleConeDot;
+        bool isBitingRaft = (input.Traits & MobDynamicTrait.BitingRaft) != 0;
+        bool isCropRaider = (input.Traits & MobDynamicTrait.CropRaider) != 0;
+        bool isAggressive = (input.Traits & MobDynamicTrait.AggressiveTarget) != 0;
+        bool isPeacefulNesting = (input.Traits & MobDynamicTrait.PeacefulNesting) != 0;
+        bool isStarvingPet = (input.Traits & MobDynamicTrait.StarvingPet) != 0;
 
         switch (input.Category)
         {
             case MobCategory.Domestic:
             {
-                if (options.HideFullHpDomestic && !isWounded && !recentlyDamaged)
+                if (!isLingeringDeath && options.HideFullHpDomestic && !isWounded && !recentlyDamaged)
                 {
-                    float aimDistSqr = options.DomesticAimMaxDistance * options.DomesticAimMaxDistance;
+                    // Saldaki evcil hayvan açlıktan kuruyorsa nazik bakım uyarısıyla görünür
+                    bool starvingAlert = input.IsTamedDomestic &&
+                                         options.ShowStarvingDomesticAlert &&
+                                         isStarvingPet &&
+                                         input.DistanceSquared <= (14f * 14f);
+
+                    // Adadaki vahşi (!IsTamed) hayvanlarda Ağ Atar menzili (24m) için genişletilmiş nişan incelemesi
+                    float effectiveAimDist = input.IsTamedDomestic
+                        ? options.DomesticAimMaxDistance
+                        : MathF.Max(options.DomesticAimMaxDistance, SpeciesProfileCatalog.WildDomesticAimMinDistance);
+                    float aimDistSqr = effectiveAimDist * effectiveAimDist;
                     bool aimedClose = options.ShowDomesticOnAim &&
                                       inReticleCone &&
                                       input.DistanceSquared <= aimDistSqr;
-                    if (!aimedClose)
+
+                    if (!aimedClose && !starvingAlert)
                     {
                         return MobEvaluationResult.Hidden;
                     }
@@ -217,16 +278,23 @@ public static class MobVisibilityEvaluator
 
             case MobCategory.Hostile:
             {
-                float aggroSqr = options.AggroShowRadius * options.AggroShowRadius;
-                bool inAggroRadius = input.DistanceSquared <= aggroSqr;
-                bool passesGate = options.AlwaysShowHostilesInRange ||
-                                  recentlyDamaged ||
-                                  inReticleCone ||
-                                  inAggroRadius ||
-                                  (options.ShowWoundedHostiles && isWounded);
-                if (!passesGate)
+                if (!isLingeringDeath)
                 {
-                    return MobEvaluationResult.Hidden;
+                    float speciesAggroRadius = options.AggroShowRadius * profile.PassiveAggroRadiusMultiplier;
+                    float aggroSqr = speciesAggroRadius * speciesAggroRadius;
+                    // Yuvasında sakin yatan martı (PeacefulNesting) yalnızca nişan veya hasar alındığında görünür
+                    bool inAggroRadius = !isPeacefulNesting && input.DistanceSquared <= aggroSqr;
+                    bool activeThreatState = isBitingRaft || isCropRaider || isAggressive;
+                    bool passesGate = options.AlwaysShowHostilesInRange ||
+                                      recentlyDamaged ||
+                                      inReticleCone ||
+                                      activeThreatState ||
+                                      inAggroRadius ||
+                                      (options.ShowWoundedHostiles && isWounded);
+                    if (!passesGate)
+                    {
+                        return MobEvaluationResult.Hidden;
+                    }
                 }
 
                 break;
@@ -241,6 +309,11 @@ public static class MobVisibilityEvaluator
 
         float distance = MathF.Sqrt(input.DistanceSquared);
         float alpha = ComputeDistanceAlpha(distance, effectiveMaxDist, options.FadeStartRatio);
+        if (isLingeringDeath)
+        {
+            alpha *= Math.Clamp(input.DeathLingerNormalized, 0f, 1f);
+        }
+
         if (alpha <= 0.001f)
         {
             return MobEvaluationResult.Hidden;
@@ -257,6 +330,10 @@ public static class MobVisibilityEvaluator
         {
             scale *= 1.12f;
         }
+        else if (inReticleCone)
+        {
+            scale *= 1.035f;
+        }
 
         float priority = ComputePriorityScore(
             input.Category,
@@ -267,14 +344,29 @@ public static class MobVisibilityEvaluator
             recentlyDamaged,
             input.SecondsSinceLastDamaged,
             options.CombatHoldSeconds,
-            isWounded);
+            isWounded,
+            input.Traits);
+
+        bool bypassBlockOcclusion = profile.BypassBlockOcclusionWhenAttackingRaft && isBitingRaft;
 
         return new MobEvaluationResult(
             isVisible: true,
             priorityScore: priority,
             distanceScale: scale,
             distanceAlpha: alpha,
-            isReticleTarget: inReticleCone);
+            isReticleTarget: inReticleCone,
+            bypassBlockOcclusion: bypassBlockOcclusion);
+    }
+
+    public static float EvaluateCriticalPulse(float timeSeconds, float frequency = 4.2f)
+    {
+        if (float.IsNaN(timeSeconds) || float.IsInfinity(timeSeconds))
+        {
+            return 1f;
+        }
+
+        float mapped01 = (MathF.Sin(timeSeconds * frequency) + 1f) * 0.5f;
+        return 0.68f + mapped01 * 0.32f;
     }
 
     public static float ComputeDistanceAlpha(float distance, float maxDistance, float fadeStartRatio = 0.68f)
@@ -358,9 +450,10 @@ public static class MobVisibilityEvaluator
         bool recentlyDamaged,
         float secondsSinceDamaged,
         float combatHoldSeconds,
-        bool isWounded)
+        bool isWounded,
+        MobDynamicTrait traits)
     {
-        // Katı hiyerarşi: Boss > Nişangâh Hedefi > Son Hasar Alan > En Yakın Saldırgan > Evcil
+        // Katı hiyerarşi: Boss > Nişangâh Hedefi > Son Hasar Alan > Salı Isıran / Ekin Gagalayan > En Yakın Saldırgan > Evcil
         float score = 0f;
 
         if (category == MobCategory.Boss)
@@ -379,6 +472,15 @@ public static class MobVisibilityEvaluator
             score += 4000f + recency * 500f;
         }
 
+        if ((traits & MobDynamicTrait.BitingRaft) != 0)
+        {
+            score += 2200f;
+        }
+        else if ((traits & (MobDynamicTrait.CropRaider | MobDynamicTrait.AggressiveTarget)) != 0)
+        {
+            score += 900f;
+        }
+
         if (category == MobCategory.Hostile)
         {
             score += 1500f;
@@ -393,6 +495,11 @@ public static class MobVisibilityEvaluator
             if (isWounded && !recentlyDamaged)
             {
                 score += 250f;
+            }
+
+            if ((traits & MobDynamicTrait.StarvingPet) != 0)
+            {
+                score += 180f;
             }
         }
 

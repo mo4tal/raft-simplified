@@ -1,15 +1,15 @@
-# Mods Klasörü (`v3.7.0`)
+# Mods Klasörü (`v3.8.0`)
 
 Bu klasör, **Raft** (`Unity 2021.3.45f2 Mono`) için hem **Windows** hem **Linux (Steam Proton / Steam Deck)** üzerinde aynı `.dll` ikilileriyle çalışan **9 bağımsız BepInEx 5 + HarmonyX** modunu içerir.
 
-## Mevcut Modlar (`v3.7.0` Koleksiyonu)
+## Mevcut Modlar (`v3.8.0` Koleksiyonu)
 
 | Mod | Plugin GUID | Sürüm | Kısayol | Özet |
 | :--- | :--- | :---: | :---: | :--- |
 | **[TurkishLocalization](TurkishLocalization/README.md)** | `com.mo4tal.raft.turkish-localization` | `1.2.0` | `Insert` | %100 `I2Languages` (`1.838` aktif girdi + `660` sesli not), 602 girdide `-6.243` krk. özlü "sen" üslubu, `Sal küreği`≠`Kürek`, `ReferenceEquals` I2 + `0 B` casing + `O(1)` font önbelleği (`BestFit minSize=12`, sıfır OS fontu). |
-| **[CrewStatusHud](CrewStatusHud/README.md)** | `com.mo4tal.raft.crew-status-hud` | `1.1.1` | `F11` | `%30` kompakt barlar (`110×9` / `53×7`), `%10` büyütülmüş ortalı isim (`12.8pt`), `IsSeaChartModalOpen` `0 B/kare` `Delegate.CreateDelegate`, perspektif mesafe ölçeği + `22m` bar kaybolması ve sıfır sahte `BAYGIN`. |
+| **[CrewStatusHud](CrewStatusHud/README.md)** | `com.mo4tal.raft.crew-status-hud` | `1.2.0` | `F11` | `NameSafeRectHeight = 28f` ile kırpılmaz bar-üstü ortalı isim, kompozit Can+Bonus/İyileşme/Delta izleri, `CrewVanillaHealthEstimator`, `İyileşiyor`/`Koruma` rozetleri ve `CrewStatusExternalApi` ekran kutusu yayını (`0 B/frame`). |
 | **[BarrelLootBoost](BarrelLootBoost/README.md)** | `com.mo4tal.raft.barrel-loot-boost` | `3.1.4` | `F8` | **%100 Saf ADD** varil loot, `Evre 2: Seyir ve Bakır`, sıfır `(Smelter)`/`(Receiver)`/`(Recycler)` kalıntısı, `RaftQoL` ile eşit `[RSG\|1\|ATTACK\|...]` (`SAL SAVUNMASI` / `[Sal Savunması]`), paylaşılan SDF ön ısıtma ve Host `RPCExclude` rölesi. |
-| **[MobHealthBar](MobHealthBar/README.md)** | `com.mo4tal.raft.mob-health-bar` | `1.1.4` | `F6` | Vanilla ahşap (`#6E4E2E`→`#5A3E22`) + terakota/adaçayı kompakt yaratık can barları, `TurkishLocalization v1.2.0` ile eşit yaratık adları (`Çığlıkçı`, `Beyaz Çığlıkçı`, `Balon Balığı`, `Deney Sıçanı`), `Dialogue_UI` / `SeaChart` uyumu ve `0 B/frame`. |
+| **[MobHealthBar](MobHealthBar/README.md)** | `com.mo4tal.raft.mob-health-bar` | `1.2.0` | `F6` | Bar üstü sıkı ortalı kırpılmaz isim (`28 px`), 21-tür `SpeciesProfileCatalog` (`Salı Isırıyor` + LoS bypass, `Kalkanlı`, `İyileşiyor`, `Zehirli`, `Ekin Gagalıyor`, `Aç`, `★ Nadir`), ilk-darbe chip, kombo (`×N`), Boss `%25/%50/%75` çentikleri, `0.38 sn` ölüm kalıcılığı ve `CrewStatusHud` çakışma önleme (`0 B/frame`). |
 | **[HarvestEverything](HarvestEverything/README.md)** | `com.mo4tal.raft.harvest-everything` | `1.1.1` | `F9` | Sınırlı `Landmark` taraması, Layer `15/27` (`Tree`/`Debris`), `Shovel.ChannelItem`, `Çevre Hasadı: Kapalı`, tek kelimelik kategori etiketleri, paylaşılan SDF ön ısıtma ve sıfır `.rgd` mutasyonu. |
 | **[PlayerCompass](PlayerCompass/README.md)** | `com.mo4tal.raft.player-compass` | `1.1.5` | `F7` | Üst-orta SDF pusula şeridi; `SeaChart` ile 15/15 eşit konum etiketi (`Enkaz Sal`, `Sahipsiz Tekne`, `Balboa Adası`, `Karavan Kasabası`, `Varuna Noktası`), `Oyuncu` yedek etiketi, temiz `CrewEmergencyBridge` ve `0 B/frame`. |
 | **[SeaChart](SeaChart/README.md)** | `com.mo4tal.raft.sea-chart` | `1.4.0` | `F10`, `M` | `Deniz Haritası` (`Seyir` sekmesi), varsayılan **Stratejik** minimap (128 hücreli 2.5D sal + 24 segment seyir izi, `0` kamera yükü), `M` ekranı anında kip seçicisi, 6 bağlamlı **Dinamik Yarı-3D Otopilot** (`Semi3DDynamicDirector`, sualtı kesit + gece/batimetrik ışık + `320×320` RT) ve `WorldGuid` co-op kalıcılığı. |
