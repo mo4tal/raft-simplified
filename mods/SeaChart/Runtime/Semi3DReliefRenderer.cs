@@ -12,7 +12,7 @@ namespace RaftSimplified.SeaChart.Runtime;
 /// </summary>
 internal sealed class Semi3DReliefRenderer
 {
-    private const int MinimapResolution = 256;
+    private const int MinimapResolution = 320;
     private const int DefaultModalWidth = 768;
     private const int DefaultModalHeight = 512;
     private const float CameraBackoffMeters = 220f;
@@ -37,6 +37,8 @@ internal sealed class Semi3DReliefRenderer
     private float _lastMinimapYaw;
     private float _lastMinimapPitch;
     private float _lastMinimapOrtho;
+    private float _lastMinimapNearClip = 1.0f;
+    private float _lastMinimapWaterOpacity = 0.80f;
     private bool _hasMinimapPose;
 
     private float _lastModalRenderTime = -10f;
@@ -119,7 +121,10 @@ internal sealed class Semi3DReliefRenderer
         bool enableWaterRender,
         float seaLevelY,
         float windHeadingDeg,
-        bool forceImmediate = false)
+        bool forceImmediate = false,
+        float waterOpacityOverride = 0.80f,
+        float dynamicNearClip = 1.0f,
+        float underwaterBlend01 = 0f)
     {
         EnsureInitialized(includeDetailModels);
         if (_camera == null || _minimapRt == null)
@@ -129,13 +134,17 @@ internal sealed class Semi3DReliefRenderer
 
         float now = Time.unscaledTime;
         float safeOrtho = Mathf.Max(22f, orthoHalfExtentMeters);
+        float safeNearClip = Mathf.Clamp(dynamicNearClip, 1.0f, 520.0f);
+        float safeWaterOpacity = Mathf.Clamp01(waterOpacityOverride);
 
         if (!forceImmediate && _hasMinimapPose)
         {
             float posDelta = Vector3.Distance(focusWorldPos, _lastMinimapFocusPos);
             float yawDelta = ComputeAngleDeltaDeg(yawDegrees, _lastMinimapYaw);
             float pitchDelta = MathF.Abs(pitchDegrees - _lastMinimapPitch);
-            float orthoDelta = MathF.Abs(safeOrtho - _lastMinimapOrtho);
+            float orthoDelta = MathF.Abs(safeOrtho - _lastMinimapOrtho)
+                + (MathF.Abs(safeNearClip - _lastMinimapNearClip) * 0.25f)
+                + (MathF.Abs(safeWaterOpacity - _lastMinimapWaterOpacity) * 10f);
 
             float interval = MapViewportMath.ComputeAdaptiveRenderIntervalSeconds(
                 refreshHz,
@@ -156,6 +165,8 @@ internal sealed class Semi3DReliefRenderer
         _lastMinimapYaw = yawDegrees;
         _lastMinimapPitch = pitchDegrees;
         _lastMinimapOrtho = safeOrtho;
+        _lastMinimapNearClip = safeNearClip;
+        _lastMinimapWaterOpacity = safeWaterOpacity;
         _hasMinimapPose = true;
 
         _camera.ResetAspect();
@@ -168,7 +179,10 @@ internal sealed class Semi3DReliefRenderer
             includeDetailModels,
             enableWaterRender,
             seaLevelY,
-            windHeadingDeg);
+            windHeadingDeg,
+            waterOpacityOverride: safeWaterOpacity,
+            dynamicNearClip: safeNearClip,
+            underwaterBlend01: underwaterBlend01);
     }
 
     public void RenderModalIfDue(
@@ -405,7 +419,10 @@ internal sealed class Semi3DReliefRenderer
         bool includeDetailModels,
         bool enableWaterRender,
         float seaLevelY,
-        float windHeadingDeg)
+        float windHeadingDeg,
+        float waterOpacityOverride = 0.80f,
+        float dynamicNearClip = 1.0f,
+        float underwaterBlend01 = 0f)
     {
         if (_camera == null)
         {
@@ -428,7 +445,7 @@ internal sealed class Semi3DReliefRenderer
         float safeOrtho = Mathf.Max(16f, orthoVerticalMeters);
 
         _camera.cullingMask = _renderLayerMask;
-        _camera.nearClipPlane = 1.0f;
+        _camera.nearClipPlane = Mathf.Clamp(dynamicNearClip, 1.0f, 520.0f);
         _camera.farClipPlane = 600.0f;
         _camera.clearFlags = CameraClearFlags.SolidColor;
         _camera.backgroundColor = _currentSeaColor;
@@ -438,10 +455,14 @@ internal sealed class Semi3DReliefRenderer
         _camera.targetTexture = target;
 
         // D3D11/DXVK'da derinlik/alfa bütünlüğü + 0 gölge/ışık maliyeti + uzak adalar için artırılmış LOD
+        // + gece/su altı ortam aydınlatma tabanı (ana kameraya sızmadan finally ile geri yüklenir)
         float prevShadowDist = QualitySettings.shadowDistance;
         int prevPixelLights = QualitySettings.pixelLightCount;
         float prevLodBias = QualitySettings.lodBias;
         bool prevFog = RenderSettings.fog;
+        AmbientMode prevAmbientMode = RenderSettings.ambientMode;
+        Color prevAmbientLight = RenderSettings.ambientLight;
+        float prevAmbientIntensity = RenderSettings.ambientIntensity;
         RenderTexture? prevActive = RenderTexture.active;
         try
         {
@@ -454,7 +475,27 @@ internal sealed class Semi3DReliefRenderer
             QualitySettings.lodBias = Mathf.Max(prevLodBias, safeOrtho >= 180f ? 3.4f : 2.2f);
             RenderSettings.fog = false;
 
-            if (enableWaterRender && _waterSurfaceGo != null && _waterSurfaceMat != null)
+            float uw = Mathf.Clamp01(underwaterBlend01);
+            Color refAmb = prevAmbientMode == AmbientMode.Flat
+                ? prevAmbientLight
+                : Color.Lerp(RenderSettings.ambientEquatorColor, RenderSettings.ambientSkyColor, 0.5f);
+            float ambLuminance = (refAmb.r * 0.299f) + (refAmb.g * 0.587f) + (refAmb.b * 0.114f);
+            if (uw > 0.05f || ambLuminance < 0.34f)
+            {
+                Color nightMoonFloor = new(0.28f, 0.36f, 0.45f, 1f);
+                Color bathyTealFloor = new(0.24f, 0.56f, 0.62f, 1f);
+                Color liftedBase = new(
+                    Mathf.Max(refAmb.r, nightMoonFloor.r),
+                    Mathf.Max(refAmb.g, nightMoonFloor.g),
+                    Mathf.Max(refAmb.b, nightMoonFloor.b),
+                    1f);
+                RenderSettings.ambientMode = AmbientMode.Flat;
+                RenderSettings.ambientLight = Color.Lerp(liftedBase, bathyTealFloor, uw);
+                RenderSettings.ambientIntensity = Mathf.Max(prevAmbientIntensity, 1.05f);
+            }
+
+            float clampedWaterAlpha = Mathf.Clamp01(waterOpacityOverride);
+            if (enableWaterRender && clampedWaterAlpha > 0.01f && _waterSurfaceGo != null && _waterSurfaceMat != null)
             {
                 float planeSpan = safeOrtho * 4.5f;
                 _waterSurfaceGo.transform.position = new Vector3(focusWorldPos.x, seaLevelY - 0.08f, focusWorldPos.z);
@@ -473,7 +514,7 @@ internal sealed class Semi3DReliefRenderer
                     Mathf.Clamp01((_currentSeaColor.r * 1.18f) + 0.05f),
                     Mathf.Clamp01((_currentSeaColor.g * 1.18f) + 0.06f),
                     Mathf.Clamp01((_currentSeaColor.b * 1.18f) + 0.07f),
-                    0.80f);
+                    clampedWaterAlpha);
 
                 _waterSurfaceGo.SetActive(true);
             }
@@ -492,6 +533,9 @@ internal sealed class Semi3DReliefRenderer
             QualitySettings.pixelLightCount = prevPixelLights;
             QualitySettings.lodBias = prevLodBias;
             RenderSettings.fog = prevFog;
+            RenderSettings.ambientMode = prevAmbientMode;
+            RenderSettings.ambientLight = prevAmbientLight;
+            RenderSettings.ambientIntensity = prevAmbientIntensity;
             _camera.targetTexture = null;
         }
     }

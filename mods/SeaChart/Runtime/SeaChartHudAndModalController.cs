@@ -14,7 +14,7 @@ namespace RaftSimplified.SeaChart.Runtime;
 
 /// <summary>
 /// <para>
-/// İki katmanlı denizci navigasyon arayüzü:
+/// İki katmanlı denizci seyir arayüzü:
 /// 1) <b>Entegre Yarı-3D HUD Minimap (<c>F10</c>)</b>: Güvenli köşe alanında pirinç/parşömen dairesel çerçeve,
 ///    %100 opak kartografik deniz zemini üzerinde 15 Hz yarı-3D izometrik kabartma görünümü, dönen K/D/G/B kerteriz halkası,
 ///    rüzgar oku, co-op arkadaşlar, aktif alıcı sinyalleri ve kenar-kıstırmalı pinler.
@@ -31,7 +31,8 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
     private const int MaxRadarBlips = 16;
     private const int MaxTrailSegments = 128;
     private const int MaxDeckDotWidgets = 256;
-    private const int MaxMinimapDeckDotWidgets = 64;
+    private const int MaxMinimapDeckDotWidgets = 128;
+    private const int MaxMinimapTrailSegments = 24;
     private const int PinRowPoolCount = 16;
 
     private static readonly float[] MinimapRangePresets = { 90f, 200f, 420f };
@@ -124,6 +125,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
     private Material? _underlayMat;
 
     private readonly Semi3DReliefRenderer _reliefRenderer = new();
+    private readonly Semi3DDynamicDirector _semi3DDirector = new();
     private readonly RaftFootprintScanner _footprintScanner = new();
     private readonly SeaChartTelemetryKinematics _telemetryKinematics = new();
     private SeaChartTelemetrySnapshot _latestTelemetry;
@@ -147,6 +149,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
     private RawImage? _minimapReliefImage;
     private RawImage? _minimapScrollingSeaImage;
     private RectTransform? _minimapScrollingSeaRect;
+    private Image? _minimapInnerVignetteImage;
     private RectTransform? _minimapFovConeRect;
     private RectTransform? _minimapPlayerArrowRect;
     private RectTransform? _minimapDriftArrowRect;
@@ -156,6 +159,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
     private RectTransform? _minimapWindArrowRect;
     private TextMeshProUGUI? _minimapTelemetryText;
     private TextMeshProUGUI? _minimapZoomPillText;
+    private readonly RectTransform?[] _minimapTrailSegments = new RectTransform?[MaxMinimapTrailSegments];
     private readonly Image?[] _minimapDeckDots = new Image?[MaxMinimapDeckDotWidgets];
     private readonly MarkerDotSlot[] _minimapMarkers = new MarkerDotSlot[MaxOverlayMarkers];
     private int _minimapRangeIndex = 1;
@@ -180,6 +184,11 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
     private Image? _modalWatermarkImage;
     private RectTransform? _modalPlayerArrowRect;
     private TextMeshProUGUI? _modalModeButtonText;
+    private TextMeshProUGUI? _headerMinimapModeBtnText;
+    private Image? _sideMinimapStrategicBg;
+    private TextMeshProUGUI? _sideMinimapStrategicLabel;
+    private Image? _sideMinimapSemi3DBg;
+    private TextMeshProUGUI? _sideMinimapSemi3DLabel;
     private TextMeshProUGUI? _modalCursorCoordText;
     private TextMeshProUGUI? _modalRaftStatsText;
     private TextMeshProUGUI? _modalYawPitchText;
@@ -235,7 +244,10 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
     private int _clientHandshakeAttemptsSent;
     private bool _hasNearestActiveRadar;
     private int _nearestRadarMeters;
-    private int _lastZoomPillMeters = -1;
+    private bool _hasZoomPillCache;
+    private bool _lastZoomPillSemi3D;
+    private Semi3DContextKind _lastZoomPillContext;
+    private int _lastZoomPillBucket = int.MinValue;
     private bool _hasInitializedTelemetry;
     private bool _lastTelemetryHasTime;
     private int _lastTelemetryHour = -1;
@@ -315,6 +327,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         CrewEmergencyBridge.ResetSession();
         _footprintScanner.Reset();
         _telemetryKinematics.Reset();
+        _semi3DDirector.Reset();
         _latestTelemetry = default;
         _discoveredIslands.Clear();
         _cachedRadarBlipCount = 0;
@@ -332,7 +345,8 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         _cachedHourOfDay = 12f;
         _hasNearestActiveRadar = false;
         _nearestRadarMeters = 0;
-        _lastZoomPillMeters = -1;
+        _hasZoomPillCache = false;
+        _lastZoomPillBucket = int.MinValue;
         _hasInitializedTelemetry = false;
         _lastSyncedPinVersion = -1;
         _lastShiftGeneration = -1;
@@ -341,6 +355,11 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         _panOffsetAbsX = 0.0;
         _panOffsetAbsZ = 0.0;
         _wasMinimapVisible = false;
+
+        if (_minimapReliefImage != null)
+        {
+            _minimapReliefImage.rectTransform.localRotation = Quaternion.identity;
+        }
 
         if (_minimapRoot != null) _minimapRoot.SetActive(false);
     }
@@ -566,13 +585,14 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         CanvasHelper? ch = ComponentManager<CanvasHelper>.Value;
         bool vanillaHudVisible = ch == null || ch.UIState;
         float heading = ComputeCameraHeading(camTransform);
+        float lookPitchDeg = Mathf.Asin(Mathf.Clamp(-camTransform.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
 
         // 1) HUD Minimap güncellemesi
         bool showMinimap = vanillaHudVisible &&
                            !_modalOpen &&
                            !_minimapHiddenByUser &&
                            CanvasHelper.ActiveMenu == MenuType.None;
-        UpdateMinimap(in cfg, state, localPlayer, playerPos, playerAbsX, playerAbsZ, heading, showMinimap, now);
+        UpdateMinimap(in cfg, state, localPlayer, playerPos, playerAbsX, playerAbsZ, heading, lookPitchDeg, showMinimap, now);
 
         // 2) Tam ekran Parşömen Harita etkileşimi ve güncellemesi
         if (_modalOpen)
@@ -830,6 +850,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
 
             RefreshPinListRows(SeaChartWorldStore.ActiveState);
             RefreshLayerToggleVisuals();
+            RefreshMinimapModeVisuals();
             Helper.SetCursorVisibleAndLockState(true, CursorLockMode.None);
             SimpleMonoBehaviourSingleton<CustomInputConfig>.Instance?.SwitchCurrentActionMap("UI");
             ComponentManager<SoundManager>.Value?.PlayUI_OpenMenu();
@@ -919,6 +940,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         double playerAbsX,
         double playerAbsZ,
         float playerHeadingDeg,
+        float lookPitchDeg,
         bool visible,
         float now)
     {
@@ -948,14 +970,9 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             RefreshSkyTimeThrottled(now, force: true);
         }
 
-        SeaColorRgb targetSea = SeaChartAtmosphereMath.EvaluateSeaColor(_cachedHourOfDay);
-        _reliefRenderer.SetTargetSeaColor(new Color(targetSea.R, targetSea.G, targetSea.B, 1f), Time.unscaledDeltaTime, immediate: justOpened);
-
         ApplyMinimapCornerAndSize(in cfg, out float maskSize);
-        float orthoHalfMeters = MinimapRangePresets[Math.Clamp(_minimapRangeIndex, 0, MinimapRangePresets.Length - 1)];
-        float mapYaw = cfg.RotateWithHeading ? playerHeadingDeg : 0f;
-        bool semi3DEnabled = cfg.EnableSemi3DRelief;
-        float effectivePitch = semi3DEnabled ? cfg.Semi3DPitchDegrees : 90f;
+        float basePresetRange = MinimapRangePresets[Math.Clamp(_minimapRangeIndex, 0, MinimapRangePresets.Length - 1)];
+        bool semi3DEnabled = cfg.MinimapMode == MinimapDisplayMode.Semi3D && cfg.EnableSemi3DRelief;
 
         // Rüzgar yönü önbelleğini güncelle (3D su akışı ve rüzgar oku için ortak)
         if (_cachedStreamer == null && now >= _nextStreamerSearchTime)
@@ -970,23 +987,100 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             _cachedWindHeadingDeg = IsometricProjectionMath.NormalizeAngle360(Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg);
         }
 
+        Vector3 raftCenter = _footprintScanner.GetCachedRaftCenterOrTransform();
+        SeaColorRgb targetSea = SeaChartAtmosphereMath.EvaluateSeaColor(_cachedHourOfDay);
+
         float scaleRadiusPx = MathF.Max(40f, maskSize * 0.5f);
         float bezelLabelRadiusPx = MathF.Max(42f, (_lastBezelSizePx * 0.5f) * (117.5f / 128f));
         float rimClampRadiusPx = MathF.Max(16f, (_lastBezelSizePx * 0.5f * (103.8f / 128f)) - 7f);
 
+        Vector3 focusWorldPos = playerPos;
+        double focusAbsX = playerAbsX;
+        double focusAbsZ = playerAbsZ;
+        float mapYaw = cfg.RotateWithHeading ? playerHeadingDeg : 0f;
+        float effectivePitch = 90f;
+        float orthoHalfMeters = basePresetRange;
+        Semi3DDirectorPose pose = default;
+
         if (semi3DEnabled)
         {
+            PersonController? pc = localPlayer.PersonController;
+            bool isOnRaft = pc != null && pc.HasRaftAsParent;
+            bool isInWater = pc != null && pc.controllerType == ControllerType.Water;
+            bool isSubmerged = pc != null && pc.SubmersionState == UltimateWater.SubmersionState.Full;
+            bool isSprinting = pc != null && pc.sprinting;
+            bool isMoving = pc != null && pc.moving;
+            float rdx0 = raftCenter.x - playerPos.x;
+            float rdz0 = raftCenter.z - playerPos.z;
+            float raftDistMeters = MathF.Sqrt((rdx0 * rdx0) + (rdz0 * rdz0));
+
+            var directorInput = new Semi3DDirectorInput(
+                playerAbsX: playerAbsX,
+                playerAbsZ: playerAbsZ,
+                playerWorldY: playerPos.y,
+                seaLevelY: 0f,
+                lookYawDeg: playerHeadingDeg,
+                lookPitchDeg: lookPitchDeg,
+                rotateWithHeading: cfg.RotateWithHeading,
+                isOnRaft: isOnRaft,
+                isInWater: isInWater,
+                isSubmerged: isSubmerged,
+                isSprinting: isSprinting,
+                isMoving: isMoving,
+                raftDistMeters: raftDistMeters,
+                raftSpeedMps: _latestTelemetry.IsAnchored ? 0f : _latestTelemetry.SpeedMetersPerSec,
+                hasRaftDrift: !_latestTelemetry.IsAnchored && _latestTelemetry.HasDriftHeading,
+                raftDriftHeadingDeg: _latestTelemetry.DriftHeadingDegrees,
+                basePresetRangeMeters: basePresetRange,
+                configuredBasePitchDeg: cfg.Semi3DPitchDegrees,
+                unscaledTime: now);
+
+            pose = _semi3DDirector.Update(in directorInput);
+
+            focusWorldPos = new Vector3(
+                playerPos.x + pose.FocusOffsetWorldX,
+                playerPos.y + pose.FocusOffsetWorldY,
+                playerPos.z + pose.FocusOffsetWorldZ);
+            state.Coordinates.UnityToAbsolute(focusWorldPos.x, focusWorldPos.z, out focusAbsX, out focusAbsZ);
+
+            mapYaw = pose.CameraYawDeg;
+            effectivePitch = pose.CameraPitchDeg;
+            orthoHalfMeters = pose.EffectiveOrthoHalfMeters;
+
+            Color surfaceSea = new(targetSea.R, targetSea.G, targetSea.B, 1f);
+            Color bathySea = new(0.035f, 0.145f, 0.215f, 1f);
+            Color blendedSea = Color.Lerp(surfaceSea, bathySea, pose.UnderwaterBlend01);
+            _reliefRenderer.SetTargetSeaColor(blendedSea, Time.unscaledDeltaTime, immediate: justOpened);
+
+            if (_minimapInnerVignetteImage != null)
+            {
+                Color vigTint = Color.white;
+                if (pose.UnderwaterBlend01 > 0.01f)
+                {
+                    vigTint = Color.Lerp(vigTint, new Color(0.76f, 0.96f, 1.00f, 1f), pose.UnderwaterBlend01);
+                }
+                else if (pose.AltitudeBlend01 > 0.01f)
+                {
+                    vigTint = Color.Lerp(vigTint, new Color(1.00f, 0.96f, 0.88f, 1f), pose.AltitudeBlend01);
+                }
+
+                _minimapInnerVignetteImage.color = vigTint;
+            }
+
             _reliefRenderer.RenderMinimapIfDue(
-                focusWorldPos: playerPos,
-                yawDegrees: mapYaw,
-                pitchDegrees: cfg.Semi3DPitchDegrees,
-                orthoHalfExtentMeters: orthoHalfMeters,
+                focusWorldPos: focusWorldPos,
+                yawDegrees: pose.CameraYawDeg,
+                pitchDegrees: pose.CameraPitchDeg,
+                orthoHalfExtentMeters: pose.EffectiveOrthoHalfMeters,
                 refreshHz: cfg.RenderRefreshHz,
                 includeDetailModels: cfg.EnableDetailModels,
                 enableWaterRender: cfg.EnableWaterRender,
                 seaLevelY: 0f,
                 windHeadingDeg: _cachedWindHeadingDeg,
-                forceImmediate: forceImmediate);
+                forceImmediate: forceImmediate,
+                waterOpacityOverride: pose.WaterSurfaceOpacity,
+                dynamicNearClip: pose.DynamicNearClipMeters,
+                underwaterBlend01: pose.UnderwaterBlend01);
 
             if (_minimapReliefImage != null)
             {
@@ -995,6 +1089,8 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                 {
                     _minimapReliefImage.texture = _reliefRenderer.MinimapTexture;
                 }
+
+                _minimapReliefImage.rectTransform.localRotation = Quaternion.Euler(0f, 0f, pose.HorizonBankDeg);
             }
 
             if (_minimapSeaBgImage != null)
@@ -1003,13 +1099,22 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             }
 
             HideMinimapDeckDots(0);
+            HideMinimapTrailSegments(0);
         }
         else
         {
-            // 3D kabartma kapalı: Camera.Render() tamamen atlanır -> hafif 2.5D güverte/deniz minimapi
-            if (_minimapReliefImage != null && _minimapReliefImage.gameObject.activeSelf)
+            // Stratejik varsayılan kip: Camera.Render() tamamen atlanır -> 0 B/frame 2.5D güverte + seyir izi
+            _reliefRenderer.SetTargetSeaColor(new Color(targetSea.R, targetSea.G, targetSea.B, 1f), Time.unscaledDeltaTime, immediate: justOpened);
+
+            if (_minimapReliefImage != null)
             {
-                _minimapReliefImage.gameObject.SetActive(false);
+                if (_minimapReliefImage.gameObject.activeSelf) _minimapReliefImage.gameObject.SetActive(false);
+                _minimapReliefImage.rectTransform.localRotation = Quaternion.identity;
+            }
+
+            if (_minimapInnerVignetteImage != null)
+            {
+                _minimapInnerVignetteImage.color = Color.white;
             }
 
             if (_minimapSeaBgImage != null)
@@ -1022,6 +1127,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                     1f);
             }
 
+            RenderMinimapStrategicTrail(state, playerAbsX, playerAbsZ, mapYaw, orthoHalfMeters, scaleRadiusPx, rimClampRadiusPx);
             RenderMinimap25DRaftDeck(state, playerPos, mapYaw, orthoHalfMeters, scaleRadiusPx, rimClampRadiusPx);
         }
 
@@ -1045,11 +1151,11 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
 
                 double tileMeters = orthoHalfMeters <= 120f ? 60.0 : (orthoHalfMeters <= 260f ? 120.0 : 240.0);
                 const float tileSpan = 3.2f;
-                SeaChartAtmosphereMath.ComputeScrollingOceanUv(playerAbsX, playerAbsZ, tileMeters, tileSpan, out float u, out float v);
+                SeaChartAtmosphereMath.ComputeScrollingOceanUv(focusAbsX, focusAbsZ, tileMeters, tileSpan, out float u, out float v);
                 if (semi3DEnabled)
                 {
                     IsometricProjectionMath.ComputeElevationParallaxUvOffset(
-                        seaLevelMinusFocusY: 0f - playerPos.y,
+                        seaLevelMinusFocusY: 0f - focusWorldPos.y,
                         mapYawDegrees: mapYaw,
                         pitchDegrees: effectivePitch,
                         metersPerTile: tileMeters,
@@ -1064,10 +1170,28 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             }
         }
 
-        // Merkez oyuncu oku ve yarı-saydam görüş açısı yelpazesi (FOV fan)
+        // Oyuncu oku ve yarı-saydam görüş açısı yelpazesi (1:1 odak hizalı)
+        Vector2 playerScreenPos = Vector2.zero;
+        if (semi3DEnabled)
+        {
+            IsometricProjectionMath.WorldDeltaToScreenOffset(
+                playerPos.x - focusWorldPos.x,
+                playerPos.y - focusWorldPos.y,
+                playerPos.z - focusWorldPos.z,
+                mapYaw,
+                effectivePitch,
+                orthoHalfMeters,
+                scaleRadiusPx,
+                out float psx,
+                out float psy);
+            IsometricProjectionMath.ClampToCircleRim(psx, psy, MathF.Max(12f, rimClampRadiusPx * 0.78f), out float pcx, out float pcy, out _);
+            playerScreenPos = new Vector2(pcx, pcy);
+        }
+
         Quaternion relHeadingRot = Quaternion.Euler(0f, 0f, -(playerHeadingDeg - mapYaw));
         if (_minimapPlayerArrowRect != null)
         {
+            _minimapPlayerArrowRect.anchoredPosition = playerScreenPos;
             _minimapPlayerArrowRect.localRotation = relHeadingRot;
         }
 
@@ -1087,7 +1211,11 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                     _minimapFovConeRect.sizeDelta = new Vector2(coneSize, coneSize);
                 }
 
+                _minimapFovConeRect.anchoredPosition = playerScreenPos;
                 _minimapFovConeRect.localRotation = relHeadingRot;
+                _minimapFovConeRect.localScale = semi3DEnabled
+                    ? new Vector3(1f, pose.FovConePerspectiveScaleY, 1f)
+                    : Vector3.one;
             }
         }
 
@@ -1123,18 +1251,16 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             }
         }
 
-        Vector3 raftCenter = _footprintScanner.GetCachedRaftCenterOrTransform();
-
-        // Sal sürüklenme vektörü (birleşik senkronize telemetriden beslenir)
+        // Sal sürüklenme vektörü (birleşik senkronize telemetriden beslenir, 1:1 odak hizalı)
         if (_minimapDriftArrowRect != null)
         {
             if (cfg.EnableWindAndDriftArrows && !_latestTelemetry.IsAnchored && _latestTelemetry.HasDriftHeading)
             {
                 float driftDeg = _latestTelemetry.DriftHeadingDegrees;
                 IsometricProjectionMath.WorldDeltaToScreenOffset(
-                    raftCenter.x - playerPos.x,
-                    raftCenter.y - playerPos.y,
-                    raftCenter.z - playerPos.z,
+                    raftCenter.x - focusWorldPos.x,
+                    raftCenter.y - focusWorldPos.y,
+                    raftCenter.z - focusWorldPos.z,
                     mapYaw,
                     effectivePitch,
                     orthoHalfMeters,
@@ -1193,9 +1319,9 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
 
                     PlotMinimapMarker(
                         ref count,
-                        rPos.x - playerPos.x,
-                        rPos.y - playerPos.y,
-                        rPos.z - playerPos.z,
+                        rPos.x - focusWorldPos.x,
+                        rPos.y - focusWorldPos.y,
+                        rPos.z - focusWorldPos.z,
                         mapYaw,
                         effectivePitch,
                         orthoHalfMeters,
@@ -1209,9 +1335,9 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                 {
                     PlotMinimapMarker(
                         ref count,
-                        rPos.x - playerPos.x,
-                        rPos.y - playerPos.y,
-                        rPos.z - playerPos.z,
+                        rPos.x - focusWorldPos.x,
+                        rPos.y - focusWorldPos.y,
+                        rPos.z - focusWorldPos.z,
                         mapYaw,
                         effectivePitch,
                         orthoHalfMeters,
@@ -1231,9 +1357,9 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             Color32 sigColor = blip.Targeted ? new Color32(102, 240, 255, 255) : new Color32(82, 192, 220, 232);
             PlotMinimapMarker(
                 ref count,
-                bux - playerPos.x,
-                0f - playerPos.y,
-                buz - playerPos.z,
+                bux - focusWorldPos.x,
+                0f - focusWorldPos.y,
+                buz - focusWorldPos.z,
                 mapYaw,
                 effectivePitch,
                 orthoHalfMeters,
@@ -1246,12 +1372,23 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
 
         if (count < MaxOverlayMarkers)
         {
-            float rdx = raftCenter.x - playerPos.x;
-            float rdz = raftCenter.z - playerPos.z;
-            if ((rdx * rdx) + (rdz * rdz) > 250f)
+            float pRdx = raftCenter.x - playerPos.x;
+            float pRdz = raftCenter.z - playerPos.z;
+            if ((pRdx * pRdx) + (pRdz * pRdz) > 250f)
             {
-                PlotMinimapMarker(ref count, rdx, raftCenter.y - playerPos.y, rdz, mapYaw, effectivePitch, orthoHalfMeters, scaleRadiusPx, rimClampRadiusPx,
-                    ParchmentProceduralArt.PinSprites[1], new Color32(246, 200, 92, 255), "Sal");
+                PlotMinimapMarker(
+                    ref count,
+                    raftCenter.x - focusWorldPos.x,
+                    raftCenter.y - focusWorldPos.y,
+                    raftCenter.z - focusWorldPos.z,
+                    mapYaw,
+                    effectivePitch,
+                    orthoHalfMeters,
+                    scaleRadiusPx,
+                    rimClampRadiusPx,
+                    ParchmentProceduralArt.PinSprites[1],
+                    new Color32(246, 200, 92, 255),
+                    "Sal");
             }
         }
 
@@ -1261,16 +1398,38 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             SeaChartPin p = pins[i];
             state.Coordinates.AbsoluteToUnity(p.AbsX, p.AbsZ, out float ux, out float uz);
             PinPaletteColor pal = WaypointRegistry.GetColor(p.ColorIndex);
-            PlotMinimapMarker(ref count, ux - playerPos.x, 0f - playerPos.y, uz - playerPos.z, mapYaw, effectivePitch, orthoHalfMeters, scaleRadiusPx, rimClampRadiusPx,
-                ParchmentProceduralArt.PinSprites[(int)p.Icon % 6], new Color32(pal.R, pal.G, pal.B, 255), string.Empty);
+            PlotMinimapMarker(
+                ref count,
+                ux - focusWorldPos.x,
+                0f - focusWorldPos.y,
+                uz - focusWorldPos.z,
+                mapYaw,
+                effectivePitch,
+                orthoHalfMeters,
+                scaleRadiusPx,
+                rimClampRadiusPx,
+                ParchmentProceduralArt.PinSprites[(int)p.Icon % 6],
+                new Color32(pal.R, pal.G, pal.B, 255),
+                string.Empty);
         }
 
         for (int i = 0; i < _discoveredIslands.Count && count < MaxOverlayMarkers; i++)
         {
             DiscoveredChunkIsland isl = _discoveredIslands[i];
             state.Coordinates.AbsoluteToUnity(isl.AbsX, isl.AbsZ, out float iux, out float iuz);
-            PlotMinimapMarker(ref count, iux - playerPos.x, 0f - playerPos.y, iuz - playerPos.z, mapYaw, effectivePitch, orthoHalfMeters, scaleRadiusPx, rimClampRadiusPx,
-                ParchmentProceduralArt.IslandMarkerSprite, new Color32(142, 206, 134, 255), string.Empty);
+            PlotMinimapMarker(
+                ref count,
+                iux - focusWorldPos.x,
+                0f - focusWorldPos.y,
+                iuz - focusWorldPos.z,
+                mapYaw,
+                effectivePitch,
+                orthoHalfMeters,
+                scaleRadiusPx,
+                rimClampRadiusPx,
+                ParchmentProceduralArt.IslandMarkerSprite,
+                new Color32(142, 206, 134, 255),
+                string.Empty);
         }
 
         for (int i = count; i < MaxOverlayMarkers; i++)
@@ -1282,18 +1441,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             }
         }
 
-        int zoomMetersInt = (int)MathF.Round(orthoHalfMeters);
-        if (_minimapZoomPillText != null && zoomMetersInt != _lastZoomPillMeters)
-        {
-            _lastZoomPillMeters = zoomMetersInt;
-            _minimapZoomPillText.text = zoomMetersInt switch
-            {
-                90 => "90m",
-                200 => "200m",
-                420 => "420m",
-                _ => $"{zoomMetersInt}m",
-            };
-        }
+        UpdateMinimapZoomPillBadge(semi3DEnabled, pose.Context, pose.DepthOrAltitudeMetersRounded, orthoHalfMeters);
 
         if (_minimapTelemetryRect != null && _minimapTelemetryRect.gameObject.activeSelf != cfg.EnableTelemetryPill)
         {
@@ -1340,6 +1488,151 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         }
     }
 
+    private void UpdateMinimapZoomPillBadge(
+        bool semi3DEnabled,
+        Semi3DContextKind context,
+        int depthOrAltitudeRounded,
+        float orthoHalfMeters)
+    {
+        if (_minimapZoomPillText == null)
+        {
+            return;
+        }
+
+        int bucket;
+        if (semi3DEnabled)
+        {
+            bucket = context switch
+            {
+                Semi3DContextKind.UnderwaterDive => Math.Min(-1, depthOrAltitudeRounded),
+                Semi3DContextKind.HighAltitude => Math.Max(1, depthOrAltitudeRounded),
+                _ => 0,
+            };
+        }
+        else
+        {
+            bucket = (int)MathF.Round(orthoHalfMeters);
+        }
+
+        if (_hasZoomPillCache &&
+            _lastZoomPillSemi3D == semi3DEnabled &&
+            _lastZoomPillContext == context &&
+            _lastZoomPillBucket == bucket)
+        {
+            return;
+        }
+
+        _hasZoomPillCache = true;
+        _lastZoomPillSemi3D = semi3DEnabled;
+        _lastZoomPillContext = context;
+        _lastZoomPillBucket = bucket;
+
+        if (!semi3DEnabled)
+        {
+            _minimapZoomPillText.text = bucket switch
+            {
+                90 => "90m",
+                200 => "200m",
+                420 => "420m",
+                _ => $"{bucket}m",
+            };
+            return;
+        }
+
+        _minimapZoomPillText.text = context switch
+        {
+            Semi3DContextKind.RaftDeck => "3D Güverte",
+            Semi3DContextKind.OpenSeaSailing => "3D Seyir",
+            Semi3DContextKind.SurfaceSwim => "3D Yüzüş",
+            Semi3DContextKind.UnderwaterDive => $"Dalış {bucket}m",
+            Semi3DContextKind.IslandExploration => "3D Ada",
+            Semi3DContextKind.HighAltitude => $"Rakım +{bucket}m",
+            _ => "3D Güverte",
+        };
+    }
+
+    private void RenderMinimapStrategicTrail(
+        SeaChartWorldState state,
+        double playerAbsX,
+        double playerAbsZ,
+        float mapYaw,
+        float orthoHalfMeters,
+        float scaleRadiusPx,
+        float rimClampRadiusPx)
+    {
+        int segIdx = 0;
+        int total = state.Fog.TrailCount;
+        if (total >= 2)
+        {
+            int startIdx = Math.Max(0, total - (MaxMinimapTrailSegments + 1));
+            TrailSample first = state.Fog.GetTrailSampleChronological(startIdx);
+            IsometricProjectionMath.WorldDeltaToScreenOffset(
+                (float)(first.AbsX - playerAbsX),
+                0f,
+                (float)(first.AbsZ - playerAbsZ),
+                mapYaw,
+                90f,
+                orthoHalfMeters,
+                scaleRadiusPx,
+                out float prevSx,
+                out float prevSy);
+
+            float cullR = rimClampRadiusPx + 14f;
+            float cullRSq = cullR * cullR;
+            for (int t = startIdx + 1; t < total && segIdx < MaxMinimapTrailSegments; t++)
+            {
+                TrailSample s = state.Fog.GetTrailSampleChronological(t);
+                IsometricProjectionMath.WorldDeltaToScreenOffset(
+                    (float)(s.AbsX - playerAbsX),
+                    0f,
+                    (float)(s.AbsZ - playerAbsZ),
+                    mapYaw,
+                    90f,
+                    orthoHalfMeters,
+                    scaleRadiusPx,
+                    out float currSx,
+                    out float currSy);
+
+                bool bothOut = (((prevSx * prevSx) + (prevSy * prevSy)) > cullRSq) &&
+                               (((currSx * currSx) + (currSy * currSy)) > cullRSq);
+                if (!bothOut)
+                {
+                    MapViewportMath.ComputeTrailSegmentGeometry(
+                        prevSx, prevSy, currSx, currSy,
+                        out float cx, out float cy, out float lenPx, out float angleDeg);
+
+                    if (lenPx >= 0.8f)
+                    {
+                        RectTransform? segRt = _minimapTrailSegments[segIdx++];
+                        if (segRt != null)
+                        {
+                            if (!segRt.gameObject.activeSelf) segRt.gameObject.SetActive(true);
+                            segRt.anchoredPosition = new Vector2(cx, cy);
+                            segRt.sizeDelta = new Vector2(lenPx, 2.0f);
+                            segRt.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
+                        }
+                    }
+                }
+
+                prevSx = currSx;
+                prevSy = currSy;
+            }
+        }
+
+        HideMinimapTrailSegments(segIdx);
+    }
+
+    private void HideMinimapTrailSegments(int startIndex)
+    {
+        for (int i = startIndex; i < MaxMinimapTrailSegments; i++)
+        {
+            if (_minimapTrailSegments[i] != null && _minimapTrailSegments[i]!.gameObject.activeSelf)
+            {
+                _minimapTrailSegments[i]!.gameObject.SetActive(false);
+            }
+        }
+    }
+
     private void RenderMinimap25DRaftDeck(
         SeaChartWorldState state,
         Vector3 playerPos,
@@ -1359,7 +1652,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             float sinR = Mathf.Sin(rRad);
             IReadOnlyList<RaftDeckCell> cells = _footprintScanner.Cells;
             int stride = cells.Count > MaxMinimapDeckDotWidgets ? Math.Max(1, cells.Count / MaxMinimapDeckDotWidgets) : 1;
-            float cellPx = Mathf.Clamp((_footprintScanner.CellSizeMeters / orthoHalfMeters) * scaleRadiusPx, 2.5f, 9f);
+            float cellPx = Mathf.Clamp(((_footprintScanner.CellSizeMeters / orthoHalfMeters) * scaleRadiusPx) + 0.5f, 2.8f, 9.5f);
             float maxSq = rimClampRadiusPx * rimClampRadiusPx;
 
             for (int i = 0; i < cells.Count && used < MaxMinimapDeckDotWidgets; i += stride)
@@ -2362,7 +2655,26 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         _minimapReliefImage = rawGo.AddComponent<RawImage>();
         _minimapReliefImage.raycastTarget = false;
 
-        // Hafif 2.5D sal kat planı katmanı (EnableSemi3DRelief = false iken etkinleşir)
+        // Stratejik kip için 24 segmentlik havuzlu seyir izi (MinimapDeckLayer'ın hemen altında)
+        var miniTrailLayer = new GameObject("MinimapTrailLayer");
+        miniTrailLayer.transform.SetParent(_minimapMaskRect, false);
+        SetStretch(miniTrailLayer.AddComponent<RectTransform>(), 0f, 0f, 0f, 0f);
+        for (int i = 0; i < MaxMinimapTrailSegments; i++)
+        {
+            var tg = new GameObject($"MiniTrail_{i}");
+            tg.transform.SetParent(miniTrailLayer.transform, false);
+            var rt = tg.AddComponent<RectTransform>();
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(6f, 2.0f);
+            var img = tg.AddComponent<Image>();
+            img.sprite = ParchmentProceduralArt.SolidPixelSprite;
+            img.color = new Color(0.96f, 0.84f, 0.56f, 0.72f);
+            img.raycastTarget = false;
+            tg.SetActive(false);
+            _minimapTrailSegments[i] = rt;
+        }
+
+        // Hafif 2.5D sal kat planı katmanı (Stratejik kipte etkinleşir)
         var miniDeckLayer = new GameObject("MinimapDeckLayer");
         miniDeckLayer.transform.SetParent(_minimapMaskRect, false);
         SetStretch(miniDeckLayer.AddComponent<RectTransform>(), 0f, 0f, 0f, 0f);
@@ -2396,10 +2708,10 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         var innerVigGo = new GameObject("InnerVignette");
         innerVigGo.transform.SetParent(_minimapMaskRect, false);
         SetStretch(innerVigGo.AddComponent<RectTransform>(), 0f, 0f, 0f, 0f);
-        var innerVigImg = innerVigGo.AddComponent<Image>();
-        innerVigImg.sprite = ParchmentProceduralArt.MinimapInnerVignetteSprite;
-        innerVigImg.color = Color.white;
-        innerVigImg.raycastTarget = false;
+        _minimapInnerVignetteImage = innerVigGo.AddComponent<Image>();
+        _minimapInnerVignetteImage.sprite = ParchmentProceduralArt.MinimapInnerVignetteSprite;
+        _minimapInnerVignetteImage.color = Color.white;
+        _minimapInnerVignetteImage.raycastTarget = false;
 
         // Yarı-saydam bakış konisi (FOV Fan)
         var fovGo = new GameObject("FovCone");
@@ -2490,12 +2802,15 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         windImg.color = new Color(0.56f, 0.78f, 0.85f, 0.94f);
         windImg.raycastTarget = false;
 
-        // Sağ alt menzil rozeti (Vanilla driftwood)
+        // Sağ alt menzil / dinamik Yarı-3D bağlam rozeti (Vanilla driftwood)
         var zoomPill = CreatePanel("ZoomPill", _minimapRingRect, ParchmentProceduralArt.WoodWellSprite,
-            new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-4f, 4f), new Vector2(46f, 18f));
-        _minimapZoomPillText = CreateTmp("ZoomText", zoomPill.transform, 10f, FontStyles.Bold,
+            new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-4f, 4f), new Vector2(84f, 18f));
+        _minimapZoomPillText = CreateTmp("ZoomText", zoomPill.transform, 9.4f, FontStyles.Bold,
             new Color(0.98f, 0.96f, 0.90f, 0.98f), TextAlignmentOptions.Center, useUnderlay: true);
-        SetStretch(_minimapZoomPillText.rectTransform, 2f, 2f, 1f, 1f);
+        _minimapZoomPillText.enableAutoSizing = true;
+        _minimapZoomPillText.fontSizeMin = 8.0f;
+        _minimapZoomPillText.fontSizeMax = 9.8f;
+        SetStretch(_minimapZoomPillText.rectTransform, 3f, 3f, 1f, 1f);
 
         // Alt telemetri şeridi (PlayerCompass stili yumuşak kenarsız vinyet)
         var telePill = CreatePanel("TelemetryPill", _minimapRect, ParchmentProceduralArt.TelemetryVignetteSprite,
@@ -2537,7 +2852,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         _headerBarRect.offsetMax = new Vector2(-22f, -10f);
 
         var headerLayout = headerGo.AddComponent<HorizontalLayoutGroup>();
-        headerLayout.spacing = 6f;
+        headerLayout.spacing = 5f;
         headerLayout.childAlignment = TextAnchor.MiddleRight;
         headerLayout.childControlWidth = true;
         headerLayout.childControlHeight = false;
@@ -2546,14 +2861,14 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
 
         TextMeshProUGUI titleTmp = CreateTmp("ChartTitle", _headerBarRect, 19f, FontStyles.Bold,
             new Color(0.24f, 0.14f, 0.07f, 1f), TextAlignmentOptions.MidlineLeft, useUnderlay: false);
-        titleTmp.rectTransform.sizeDelta = new Vector2(220f, 36f);
+        titleTmp.rectTransform.sizeDelta = new Vector2(180f, 36f);
         titleTmp.text = "Deniz Haritası";
         var titleLe = titleTmp.gameObject.AddComponent<LayoutElement>();
-        titleLe.minWidth = 140f;
+        titleLe.minWidth = 100f;
         titleLe.flexibleWidth = 1f;
         titleLe.preferredHeight = 36f;
 
-        CreateToolbarButton("BtnToggleMode", _headerBarRect, 172f, 32f,
+        CreateToolbarButton("BtnToggleMode", _headerBarRect, 138f, 32f,
             "Görünüm: Stratejik", out _modalModeButtonText, () =>
             {
                 if (!_modalSemi3DMode && Plugin.Settings != null && !Plugin.Settings.Cached.EnableSemi3DRelief)
@@ -2575,22 +2890,32 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                 {
                     _forceModalRenderNextFrame = true;
                 }
-            });
+            }, fontSize: 10.6f);
+        ConfigureToolbarAutoSize(_modalModeButtonText);
 
-        CreateToolbarButton("BtnZoomOut", _headerBarRect, 32f, 32f, "-", out _, () =>
+        CreateToolbarButton("BtnMinimapMode", _headerBarRect, 148f, 32f,
+            "Minimap: Stratejik", out _headerMinimapModeBtnText, () =>
+            {
+                MinimapDisplayMode cur = Plugin.Settings?.Cached.MinimapMode ?? MinimapDisplayMode.Strategic;
+                bool effectiveSemi3D = cur == MinimapDisplayMode.Semi3D && (Plugin.Settings?.Cached.EnableSemi3DRelief ?? true);
+                SetMinimapDisplayMode(effectiveSemi3D ? MinimapDisplayMode.Strategic : MinimapDisplayMode.Semi3D);
+            }, fontSize: 10.6f);
+        ConfigureToolbarAutoSize(_headerMinimapModeBtnText);
+
+        CreateToolbarButton("BtnZoomOut", _headerBarRect, 28f, 32f, "-", out _, () =>
         {
             _modalZoomMeters = MapViewportMath.ApplyZoomStep(_modalZoomMeters, -1f, _modalSemi3DMode);
             if (_modalSemi3DMode) _forceModalRenderNextFrame = true;
         }, fontSize: 15f);
 
-        CreateToolbarButton("BtnZoomIn", _headerBarRect, 32f, 32f, "+", out _, () =>
+        CreateToolbarButton("BtnZoomIn", _headerBarRect, 28f, 32f, "+", out _, () =>
         {
             _modalZoomMeters = MapViewportMath.ApplyZoomStep(_modalZoomMeters, 1f, _modalSemi3DMode);
             if (_modalSemi3DMode) _forceModalRenderNextFrame = true;
         }, fontSize: 15f);
 
-        CreateToolbarButton("BtnCenterPlayer", _headerBarRect, 134f, 32f,
-            "Oyuncuya Odaklan", out _, () =>
+        CreateToolbarButton("BtnCenterPlayer", _headerBarRect, 102f, 32f,
+            "Oyuncuya Odaklan", out TextMeshProUGUI centerPlayerLbl, () =>
             {
                 Network_Player? local = ResolveLocalPlayer();
                 if (local != null)
@@ -2599,18 +2924,21 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
                     SeaChartWorldStore.ActiveState.Coordinates.UnityToAbsolute(p.x, p.z, out _panOffsetAbsX, out _panOffsetAbsZ);
                     if (_modalSemi3DMode) _forceModalRenderNextFrame = true;
                 }
-            });
+            }, fontSize: 10.4f);
+        ConfigureToolbarAutoSize(centerPlayerLbl);
 
-        CreateToolbarButton("BtnCenterRaft", _headerBarRect, 108f, 32f,
-            "Sala Odaklan", out _, () =>
+        CreateToolbarButton("BtnCenterRaft", _headerBarRect, 86f, 32f,
+            "Sala Odaklan", out TextMeshProUGUI centerRaftLbl, () =>
             {
                 Vector3 c = _footprintScanner.GetCachedRaftCenterOrTransform();
                 SeaChartWorldStore.ActiveState.Coordinates.UnityToAbsolute(c.x, c.z, out _panOffsetAbsX, out _panOffsetAbsZ);
                 if (_modalSemi3DMode) _forceModalRenderNextFrame = true;
-            });
+            }, fontSize: 10.4f);
+        ConfigureToolbarAutoSize(centerRaftLbl);
 
-        Button closeBtn = CreateToolbarButton("BtnCloseMap", _headerBarRect, 88f, 32f,
-            "Kapat [M]", out _, () => SetModalOpen(false));
+        Button closeBtn = CreateToolbarButton("BtnCloseMap", _headerBarRect, 82f, 32f,
+            "Kapat [M]", out TextMeshProUGUI closeLbl, () => SetModalOpen(false), fontSize: 10.6f);
+        ConfigureToolbarAutoSize(closeLbl);
         if (closeBtn.targetGraphic is Image closeImg && ParchmentProceduralArt.TerracottaButtonSprite != null)
         {
             closeImg.sprite = ParchmentProceduralArt.TerracottaButtonSprite;
@@ -2755,12 +3083,115 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         _modalRaftStatsText.rectTransform.offsetMin = new Vector2(14f, -86f);
         _modalRaftStatsText.rectTransform.offsetMax = new Vector2(-14f, -12f);
 
+        BuildMinimapModeSwitcher(_sidePanelRect);
         BuildLayerToggleStrip(_sidePanelRect);
         BuildPinCreatorControls(_sidePanelRect);
         BuildPinListRows(_sidePanelRect);
 
         ApplyResponsiveSheetLayout();
         _modalRoot.SetActive(false);
+    }
+
+    private static void ConfigureToolbarAutoSize(TextMeshProUGUI? lbl)
+    {
+        if (lbl == null)
+        {
+            return;
+        }
+
+        lbl.enableAutoSizing = true;
+        lbl.fontSizeMin = 8.8f;
+        lbl.fontSizeMax = 11.2f;
+    }
+
+    private void BuildMinimapModeSwitcher(RectTransform sideRt)
+    {
+        TextMeshProUGUI lbl = CreateTmp("MiniMapModeLbl", sideRt, 10.6f, FontStyles.Bold,
+            new Color(0.98f, 0.84f, 0.48f, 1f), TextAlignmentOptions.MidlineLeft, useUnderlay: true);
+        lbl.rectTransform.anchorMin = new Vector2(0f, 1f);
+        lbl.rectTransform.anchorMax = new Vector2(0f, 1f);
+        lbl.rectTransform.pivot = new Vector2(0f, 1f);
+        lbl.rectTransform.anchoredPosition = new Vector2(12f, -88f);
+        lbl.rectTransform.sizeDelta = new Vector2(82f, 24f);
+        lbl.text = "Mini Harita:";
+
+        Button stratBtn = CreateUiButton(
+            "BtnSideMinimapStrategic",
+            sideRt,
+            new Vector2(0f, 1f),
+            new Vector2(98f, -88f),
+            new Vector2(104f, 24f),
+            "Stratejik",
+            out _sideMinimapStrategicLabel,
+            () => SetMinimapDisplayMode(MinimapDisplayMode.Strategic),
+            pivot: new Vector2(0f, 1f),
+            fontSize: 10.2f);
+        _sideMinimapStrategicBg = stratBtn.targetGraphic as Image;
+
+        Button semiBtn = CreateUiButton(
+            "BtnSideMinimapSemi3D",
+            sideRt,
+            new Vector2(0f, 1f),
+            new Vector2(206f, -88f),
+            new Vector2(108f, 24f),
+            "Yarı-3D",
+            out _sideMinimapSemi3DLabel,
+            () => SetMinimapDisplayMode(MinimapDisplayMode.Semi3D),
+            pivot: new Vector2(0f, 1f),
+            fontSize: 10.2f);
+        _sideMinimapSemi3DBg = semiBtn.targetGraphic as Image;
+
+        RefreshMinimapModeVisuals();
+    }
+
+    private void SetMinimapDisplayMode(MinimapDisplayMode mode)
+    {
+        SeaChartConfig? cfg = Plugin.Settings;
+        if (cfg == null)
+        {
+            return;
+        }
+
+        cfg.MinimapDisplayModeEntry.Value = mode;
+        if (mode == MinimapDisplayMode.Semi3D && !cfg.EnableSemi3DRelief.Value)
+        {
+            cfg.EnableSemi3DRelief.Value = true;
+        }
+
+        cfg.RefreshCache();
+        _semi3DDirector.Reset();
+        _forceMinimapRenderNextFrame = true;
+        _hasZoomPillCache = false;
+        RefreshMinimapModeVisuals();
+        RefreshLayerToggleVisuals();
+        ComponentManager<SoundManager>.Value?.PlayUI_Click();
+    }
+
+    private void RefreshMinimapModeVisuals()
+    {
+        SeaChartConfig? cfgObj = Plugin.Settings;
+        if (cfgObj == null)
+        {
+            return;
+        }
+
+        CachedSeaChartSettings cfg = cfgObj.Cached;
+        bool isSemi3D = cfg.MinimapMode == MinimapDisplayMode.Semi3D && cfg.EnableSemi3DRelief;
+
+        if (_headerMinimapModeBtnText != null)
+        {
+            _headerMinimapModeBtnText.text = isSemi3D ? "Minimap: Yarı-3D" : "Minimap: Stratejik";
+        }
+
+        Color activeBg = new(1.00f, 0.88f, 0.56f, 1.0f);
+        Color inactiveBg = new(0.54f, 0.46f, 0.38f, 0.80f);
+        Color activeTxt = new(1.00f, 0.98f, 0.90f, 1.0f);
+        Color inactiveTxt = new(0.80f, 0.75f, 0.66f, 0.82f);
+
+        if (_sideMinimapStrategicBg != null) _sideMinimapStrategicBg.color = !isSemi3D ? activeBg : inactiveBg;
+        if (_sideMinimapStrategicLabel != null) _sideMinimapStrategicLabel.color = !isSemi3D ? activeTxt : inactiveTxt;
+        if (_sideMinimapSemi3DBg != null) _sideMinimapSemi3DBg.color = isSemi3D ? activeBg : inactiveBg;
+        if (_sideMinimapSemi3DLabel != null) _sideMinimapSemi3DLabel.color = isSemi3D ? activeTxt : inactiveTxt;
     }
 
     private void BuildLayerToggleStrip(RectTransform sideRt)
@@ -2777,7 +3208,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             int col = i % 3;
             int row = i / 3;
             float x = startX + (col * (btnW + gapX));
-            float y = -90f - (row * (btnH + gapY));
+            float y = -118f - (row * (btnH + gapY));
 
             Button btn = CreateUiButton(
                 $"LayerToggle_{i}",
@@ -2839,7 +3270,9 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         cfg.RefreshCache();
         _forceMinimapRenderNextFrame = true;
         _forceModalRenderNextFrame = true;
+        _hasZoomPillCache = false;
         RefreshLayerToggleVisuals();
+        RefreshMinimapModeVisuals();
     }
 
     private void RefreshLayerToggleVisuals()
@@ -2886,12 +3319,12 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             new Color(0.98f, 0.84f, 0.48f, 1f), TextAlignmentOptions.MidlineLeft, useUnderlay: true);
         hdr.rectTransform.anchorMin = new Vector2(0f, 1f);
         hdr.rectTransform.anchorMax = new Vector2(1f, 1f);
-        hdr.rectTransform.offsetMin = new Vector2(14f, -172f);
-        hdr.rectTransform.offsetMax = new Vector2(-14f, -148f);
+        hdr.rectTransform.offsetMin = new Vector2(14f, -200f);
+        hdr.rectTransform.offsetMax = new Vector2(-14f, -176f);
         hdr.text = "Yeni İşaret (Sol Tıkla)";
 
         var inputBg = CreatePanel("PinNameBox", sideRt, ParchmentProceduralArt.WoodWellSprite,
-            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -176f), new Vector2(-28f, 30f), raycastTarget: true);
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -204f), new Vector2(-28f, 30f), raycastTarget: true);
         var textGo = new GameObject("InputText");
         textGo.transform.SetParent(inputBg.transform, false);
         var textRt = textGo.AddComponent<RectTransform>();
@@ -2929,7 +3362,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             rt.anchorMin = new Vector2(0f, 1f);
             rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(16f + (i * 48f), -214f);
+            rt.anchoredPosition = new Vector2(16f + (i * 48f), -242f);
             rt.sizeDelta = new Vector2(36f, 24f);
             var img = btnGo.AddComponent<Image>();
             img.sprite = ParchmentProceduralArt.ColorSwatchSprite ?? ParchmentProceduralArt.WoodButtonSprite;
@@ -2955,7 +3388,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
             irt.anchorMin = new Vector2(0f, 1f);
             irt.anchorMax = new Vector2(0f, 1f);
             irt.pivot = new Vector2(0f, 1f);
-            irt.anchoredPosition = new Vector2(16f + (i * 48f), -246f);
+            irt.anchoredPosition = new Vector2(16f + (i * 48f), -274f);
             irt.sizeDelta = new Vector2(36f, 28f);
             var ibg = iconGo.AddComponent<Image>();
             ibg.sprite = ParchmentProceduralArt.WoodButtonSprite;
@@ -3013,7 +3446,7 @@ internal sealed class SeaChartHudAndModalController : MonoBehaviour
         scrollRt.anchorMin = new Vector2(0f, 0f);
         scrollRt.anchorMax = new Vector2(1f, 1f);
         scrollRt.offsetMin = new Vector2(10f, 10f);
-        scrollRt.offsetMax = new Vector2(-10f, -282f);
+        scrollRt.offsetMax = new Vector2(-10f, -312f);
         var scrollImg = scrollGo.AddComponent<Image>();
         scrollImg.color = new Color(0.06f, 0.04f, 0.02f, 0.25f);
         scrollImg.raycastTarget = true;

@@ -1,4 +1,5 @@
 using BepInEx.Configuration;
+using RaftSimplified.SeaChart.Core;
 using UnityEngine;
 
 namespace RaftSimplified.SeaChart.Configuration;
@@ -19,6 +20,7 @@ internal readonly struct CachedSeaChartSettings
         bool requireResearchAndCraft,
         bool shareCraftWithCrew,
         MinimapAnchorCorner minimapAnchor,
+        MinimapDisplayMode minimapMode,
         float minimapSize,
         float minimapOpacity,
         float semi3DPitchDegrees,
@@ -38,6 +40,7 @@ internal readonly struct CachedSeaChartSettings
         RequireResearchAndCraft = requireResearchAndCraft;
         ShareCraftWithCrew = shareCraftWithCrew;
         MinimapAnchor = minimapAnchor;
+        MinimapMode = minimapMode;
         MinimapSize = minimapSize;
         MinimapOpacity = minimapOpacity;
         Semi3DPitchDegrees = semi3DPitchDegrees;
@@ -58,6 +61,7 @@ internal readonly struct CachedSeaChartSettings
     public bool RequireResearchAndCraft { get; }
     public bool ShareCraftWithCrew { get; }
     public MinimapAnchorCorner MinimapAnchor { get; }
+    public MinimapDisplayMode MinimapMode { get; }
     public float MinimapSize { get; }
     public float MinimapOpacity { get; }
     public float Semi3DPitchDegrees { get; }
@@ -80,6 +84,7 @@ internal sealed class SeaChartConfig
     public ConfigEntry<bool> RequireResearchAndCraft { get; }
     public ConfigEntry<bool> ShareCraftWithCrew { get; }
     public ConfigEntry<MinimapAnchorCorner> MinimapAnchor { get; }
+    public ConfigEntry<MinimapDisplayMode> MinimapDisplayModeEntry { get; }
     public ConfigEntry<float> MinimapSize { get; }
     public ConfigEntry<float> MinimapOpacity { get; }
     public ConfigEntry<float> Semi3DPitchDegrees { get; }
@@ -132,6 +137,12 @@ internal sealed class SeaChartConfig
             "MinimapAnchor",
             MinimapAnchorCorner.TopLeft,
             "HUD Minimap ekran köşesi (TopLeft sol üst önerilir; sol alttaki hayati stat barları ve sağ üst bildirimlerle çakışmaz).");
+
+        MinimapDisplayModeEntry = config.Bind(
+            "03. Minimap Gorunumu",
+            "MinimapDisplayMode",
+            MinimapDisplayMode.Strategic,
+            "Küçük HUD minimap varsayılan görünüm kipi: Strategic (Stratejik 2.5D harita, varsayılan) veya Semi3D (Dinamik Yarı-3D otopilot kabartma). [M] Deniz Haritası ekranından anında değiştirilebilir.");
 
         MinimapSize = config.Bind(
             "03. Minimap Gorunumu",
@@ -227,6 +238,7 @@ internal sealed class SeaChartConfig
             requireResearchAndCraft: RequireResearchAndCraft.Value,
             shareCraftWithCrew: ShareCraftWithCrew.Value,
             minimapAnchor: MinimapAnchor.Value,
+            minimapMode: MinimapDisplayModeEntry.Value,
             minimapSize: Mathf.Clamp(MinimapSize.Value, 140f, 300f),
             minimapOpacity: Mathf.Clamp(MinimapOpacity.Value, 0.45f, 1.0f),
             semi3DPitchDegrees: Mathf.Clamp(Semi3DPitchDegrees.Value, 35f, 88f),
