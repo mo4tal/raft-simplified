@@ -1,0 +1,340 @@
+using System.Collections.Generic;
+
+namespace RaftSimplified.TurkishLocalization.Core.TranslationDictionary;
+
+internal static class ItemTerms
+{
+    public static void Populate(Dictionary<string, string> d)
+    {
+        // === Temel Ham Maddeler, Boyalar, Çiçekler ve Tohumlar ===
+        d["Item/Brick_Dry"] = "Kuru tuğla@Güneşte kurumuş bir tuğla. Tek başına pek heyecan verici değil.";
+        d["Item/Color_Black"] = "Siyah boya@Boya fırçasıyla birlikte kullanılır.";
+        d["Item/Color_White"] = "Beyaz boya@Boya fırçasıyla birlikte kullanılır.";
+        d["Item/Color_Red"] = "Kırmızı boya@Boya fırçasıyla birlikte kullanılır.";
+        d["Item/Color_Yellow"] = "Sarı boya@Boya fırçasıyla birlikte kullanılır.";
+        d["Item/Color_Blue"] = "Mavi boya@Boya fırçasıyla birlikte kullanılır.";
+
+        d["Item/Flower_Black"] = "Siyah çiçek@Öğütülerek boyaya dönüştürülebilir.";
+        d["Item/Flower_White"] = "Beyaz çiçek@Öğütülerek boyaya dönüştürülebilir.";
+        d["Item/Flower_Red"] = "Kırmızı çiçek@Öğütülerek boyaya dönüştürülebilir.";
+        d["Item/Flower_Yellow"] = "Sarı çiçek@Öğütülerek boyaya dönüştürülebilir.";
+        d["Item/Flower_Blue"] = "Mavi çiçek@Öğütülerek boyaya dönüştürülebilir.";
+
+        d["Item/Seed_Black"] = "Siyah çiçek tohumu@Çiçek yetiştirmek için sulayın. Küçük ekin saksısına ekilir.";
+        d["Item/Seed_White"] = "Beyaz çiçek tohumu@Çiçek yetiştirmek için sulayın. Küçük ekin saksısına ekilir.";
+        d["Item/Seed_Red"] = "Kırmızı çiçek tohumu@Çiçek yetiştirmek için sulayın. Küçük ekin saksısına ekilir.";
+        d["Item/Seed_Yellow"] = "Sarı çiçek tohumu@Çiçek yetiştirmek için sulayın. Küçük ekin saksısına ekilir.";
+        d["Item/Seed_Blue"] = "Mavi çiçek tohumu@Çiçek yetiştirmek için sulayın. Küçük ekin saksısına ekilir.";
+        d["Item/Seed_Palm"] = "Palmiye tohumu@Palmiye ağacı yetiştirmek için sulayın. Büyük ekin saksısına ekilir.";
+        d["Item/Seed_Watermelon"] = "Karpuz tohumu@Karpuz yetiştirmek için sulayın. Orta boy ekin saksısına ekilir.";
+        d["Item/Seed_Pineapple"] = "Ananas tohumu@Ananas yetiştirmek için sulayın. Orta boy ekin saksısına ekilir.";
+        d["Item/Seed_Mango"] = "Mango tohumu@Mango ağacı yetiştirmek için sulayın. Büyük ekin saksısına ekilir.";
+        d["Item/Seed_Pine"] = "Çam kozalağı@Çam ağacı yetiştirmek için sulayın. Büyük ekin saksısına ekilir.";
+        d["Item/Seed_Birch"] = "Huş ağacı tohumu@Huş ağacı yetiştirmek için sulayın. Büyük ekin saksısına ekilir.";
+        d["Item/Seed_Strawberry"] = "Çilek tohumu@Çilek yetiştirmek için sulayın. Küçük ekin saksısına ekilir.";
+        d["Item/Seed_Banana"] = "Muz tohumu@Muz ağacı yetiştirmek için sulayın. Büyük ekin saksısına ekilir.";
+
+        d["Item/Clay"] = "Kil@Bildiğimiz sade kil.";
+        d["Item/Feather"] = "Tüy@Bir kuştan düşmüş.";
+        d["Item/Glass"] = "Cam@Saydam ve kırılgan.";
+        d["Item/MetalIngot"] = "Metal külçe@Parıl parıl parlıyor.";
+        d["Item/MetalOre"] = "Metal cevheri@Fırında eritilerek çok daha işe yarar hale getirilebilir.";
+        d["Item/Nail"] = "Çivi@Parçaları birbirine tutturmak için birebir.";
+        d["Item/Plank"] = "Kalas@Basit bir ahşap kalas.";
+        d["Item/Plastic"] = "Plastik@Evet, bildiğimiz plastik.";
+        d["Item/Rope"] = "Halat@Sağlam düğüm atmaya yarar. Palmiye yapraklarından örülür.";
+        d["Item/Sand"] = "Kum@Görünüşe göre fırında eritildiğinde cama dönüşüyor.";
+        d["Item/Scrap"] = "Hurda@Eski bir şeylerden kopmuş metal parçalar.";
+        d["Item/SeaVine"] = "Deniz yosunu@Eritme fırınında kaynatılarak yapışkana dönüştürülebilir.";
+        d["Item/Stone"] = "Taş@Oldukça ağır...";
+        d["Item/Pebbles"] = "Çakıl taşı@Fırlatmak için biçilmiş kaftan olan küçük taş.";
+        d["Item/Thatch"] = "Palmiye yaprağı@İşe yarayabilir; belki halat örmek için?";
+        d["Item/GiantClam"] = "Dev istiridye@Kocaman bir deniz kabuğu.";
+        d["Item/VineGoo"] = "Yosun yapışkanı@Tutkala benzeyen esnek bir madde.";
+        d["Item/Hinge"] = "Menteşe@Birbirine bağlı, bükülebilen iki metal plaka.";
+        d["Item/Bolt"] = "Cıvata@Kalın bir vida gibi.";
+        d["Item/ExplosiveGoo"] = "Patlayıcı salgı@Eritme fırınında kurutularak baruta dönüştürülebilir.";
+        d["Item/ExplosivePowder"] = "Patlayıcı barut@Dikkatli taşıyın.";
+        d["Item/Wool"] = "Yün@Vay canına... yumuşacık.";
+        d["Item/Leather"] = "Deri@İşlenmiş sağlam hayvan derisi.";
+        d["Item/Dirt"] = "Toprak@Epey kirli görünüyor.";
+        d["Item/Titanium"] = "Titanyum@";
+        d["Item/TitaniumIngot"] = "Titanyum külçe@İnanılmaz ağır ve dayanıklı.";
+        d["Item/TitaniumOre"] = "Titanyum cevheri@Eritilerek titanyum külçeye dönüştürülebilir.";
+        d["Item/TitaniumTools"] = "Titanyum aletler@";
+        d["Item/HoneyComb"] = "Bal peteği@Kavanoz bal üretmek için kullanılabilir.";
+        d["Item/Honey"] = "Bal@Tadı harika; ayrıca biyoyakıt üretiminde kullanılır.";
+        d["Item/Biofuel"] = "Biyoyakıt@Belirli makineleri çalıştırmak için yakıt olarak kullanılır.";
+        d["Item/CopperIngot"] = "Bakır külçe@Elektrikli bileşenlerin üretiminde sıkça kullanılır.";
+        d["Item/CopperOre"] = "Bakır cevheri@Eritilerek bakır külçeye dönüştürülebilir.";
+        d["Item/CircuitBoard"] = "Devre kartı@Elektrikli makinelerin temel elektronik bileşeni.";
+        d["Item/TrashCube"] = "Çöp küpü@Ticaret noktasında takas birimi olarak kullanılır.";
+        d["Item/TradeToken"] = "Ticaret sikkesi@Ticaret noktasında para birimi olarak kullanılır.";
+        d["Item/Package"] = "Dekorasyon paketi@Önemli olan içinden ne çıkacağı.";
+        d["Item/OxygenBubble"] = "Oksijen kabarcığı@Derinlerde taze bir nefes.";
+
+        // === Aletler, Silahlar ve Ekipman ===
+        d["Item/SweepNet"] = "Böcek filesi@Arı ve böcek yakalamak için kullanışlıdır.";
+        d["Item/Bee"] = "Arı kavanozu@Vızz! Vızz!";
+        d["Item/MetalDetector"] = "Metal dedektörü@Gömülü değerli metalleri bulmaya yarar. Yanınıza kürek almayı unutmayın!";
+        d["Item/ZiplineTool"] = "Zipline makarası@Kuşanıldığında halat hatlarından kaymanızı sağlar.";
+        d["Item/ZiplineToolElectric"] = "Elektrikli zipline makarası@Kuşanıldığında halat hatlarında yukarı veya aşağı kaymanızı sağlar.";
+        d["Item/Axe"] = "Metal balta@Taş baltaya kıyasla çok daha dayanıklı ve hızlı.";
+        d["Item/Axe_Stone"] = "Taş balta@Ağaç kesmek ve sal parçalarını sökmek için kullanışlıdır.";
+        d["Item/Axe_Titanium"] = "Titanyum balta@Çok daha fazla ağacı devirebilen son derece sağlam bir balta.";
+        d["Item/FishingRod"] = "Olta@Biraz balık tutmaya ne dersin!";
+        d["Item/FishingRod_Metal"] = "Metal olta@Daha sağlam ve biraz daha profesyonel.";
+        d["Item/Binoculars"] = "Dürbün@Uzakları yakına getirir!";
+        d["Item/Hammer"] = "İnşa çekici@Salınızı genişletmek ve yapı kurmak için kullanılır.";
+        d["Item/Hook_Plastic"] = "Plastik kanca@Okyanusta sürüklenen ganimetleri yakalamak için vazgeçilmez bir alet!";
+        d["Item/Hook_Scrap"] = "Hurda kanca@Plastik kancanın çok daha gelişmiş hali. Daha hızlıdır, daha dayanıklıdır ve daha uzağa fırlatılabilir.";
+        d["Item/Hook_Titanium"] = "Titanyum kanca@Her salcının hayalindeki nihai kanca.";
+        d["Item/Paddle"] = "Kürek@Salınız karaya mı oturdu? Bu kürek işinizi çözer!";
+        d["Item/PaintBrush"] = "Boya fırçası@Salınızı rengârenk bir yuvaya dönüştürün!";
+        d["Item/SharkBait"] = "Köpekbalığı yemi@Köpekbalığını bir süreliğine oyalar!";
+        d["Item/Machete"] = "Pala@Sık sarmaşıkları ve çalıları kesebilecek kadar keskin.";
+        d["Item/Spear_Wood"] = "Ahşap mızrak@Bir şeyleri dürtmek ve savuşturmak için harika bir silah.";
+        d["Item/Spear_Scrap"] = "Metal mızrak@Tehlikeleri dürtmek için çok daha etkili bir silah.";
+        d["Item/Sword_Titanium"] = "Titanyum kılıç@Kesmek ve savunmak için üretilmiş en güçlü silah.";
+        d["Item/DevSpear"] = "Geliştirici silahı@Suşiyi bile usta gibi dilimler.";
+        d["Item/Bow"] = "Basit yay@Okları aşağı yukarı nişan aldığınız yöne fırlatır.";
+        d["Item/Arrow_Plastic"] = "Plastik ok@Çok basit bir ok.";
+        d["Item/Arrow_Stone"] = "Taş ok@Taş uçlu standart bir ahşap ok.";
+        d["Item/Arrow_Metal"] = "Metal ok@Sivri, hafif ve dengeli.";
+        d["Item/Arrow_Titanium"] = "Titanyum ok@Maksimum delici güç için özenle üretildi.";
+        d["Item/NetGun"] = "Ağ fırlatıcı@Hayvanları canlı yakalamak için nişan alıp ateşleyin.";
+        d["Item/NetCanister"] = "Ağ kapsülü@Ağ fırlatıcı ile birlikte mühimmat olarak kullanılır.";
+        d["Item/Shovel"] = "Kürek@Toprak ve gömülü hazine kazmak için kullanışlıdır.";
+        d["Item/Shovel_Titanium"] = "Titanyum kürek@Standart kürekten çok daha dayanıklıdır.";
+        d["Item/Shear"] = "Kırkım makası@Yün kırkmak için birebir.";
+        d["Item/Bucket"] = "Kova@Süt sağmak için kullanışlıdır.";
+        d["Item/Bucket_Milk"] = "Süt dolu kova@Ağzına kadar taze sütle dolu bir kova.";
+        d["Item/AirBottle"] = "Oksijen tüpü@Su altında fazladan nefes süresi sağlar.";
+        d["Item/Flipper"] = "Palet@Su altındaki yüzme hızınızı artırır.";
+        d["Item/Backpack"] = "Sırt çantası@Şık görünmesinin yanı sıra envanter kapasitenizi genişletir.";
+        d["Item/BackpackAdvanced"] = "Büyük sırt çantası@Şıklığının ötesinde envanter kapasitenizi büyük ölçüde genişletir.";
+        d["Item/LeatherHelmet"] = "Deri miğfer@Değerli başınızı darbelere karşı korur.";
+        d["Item/LeatherChest"] = "Deri göğüs zırhı@Üst gövdenizi saldırılara karşı korur.";
+        d["Item/LeatherLegs"] = "Deri dizlik@Tahta kıymıklarına ve darbelere karşı koruma sağlar.";
+        d["Item/HeadLight"] = "Kafa lambası@Karanlık yerleri keşfederken ellerinizi serbest bırakır.";
+        d["Item/HeadLight_Advanced"] = "Gelişmiş kafa lambası@Güvenilir ışık ve mükemmel pil ömrü.";
+        d["Item/Battery"] = "Pil@Elektrikli makineleri çalıştırmak için kullanılır.";
+        d["Item/Simple_Battery"] = "Basit pil@Elektrikli makineleri çalıştırmak için kullanılır.";
+        d["Item/Advanced_Battery"] = "Gelişmiş pil@Elektrikli makineleri çok daha uzun süre çalıştırır.";
+        d["Item/Compass"] = "Pusula@Yaklaşık olarak kuzeyi gösterir.";
+        d["Item/Calendar"] = "Takvim@Kaç gündür hayatta kaldığınızı takip etmenizi sağlar.";
+        d["Item/Sign"] = "Tabela@Üzerine dilediğiniz yazıyı yazabilirsiniz.";
+        d["Item/BeachBall"] = "Plaj topu@Okyanus ortasında eğlenceli bir mola!";
+        d["Item/Nametag"] = "İsim etiketi@Hayvanlarınıza isim vermek için...";
+        d["Item/Note"] = "Not@";
+        d["Item/Briefcase"] = "Evrak çantası@";
+
+        // === Yiyecek, İçecek, Meyveler ve Balıklar ===
+        d["Item/HealingSalve"] = "Şifalı merhem@Yaralarınızı yatıştırır ve canınızı yeniler.";
+        d["Item/HealingSalve_Good"] = "Güçlü şifalı merhem@Yaralarınızı hızla iyileştirir ve bol can yeniler.";
+        d["Item/Coconut"] = "Hindistan cevizi@Susuzluğu ve biraz da açlığı giderir.";
+        d["Item/Watermelon"] = "Karpuz@Susuzluğu dindirir ve açlığı bastırır.";
+        d["Item/Pineapple"] = "Ananas@Susuzluğu dindirir ve açlığı bastırır.";
+        d["Item/Mango"] = "Mango@Susuzluğu dindirir ve açlığı bastırır.";
+        d["Item/Banana"] = "Muz@Sapsarı ve çok lezzetli.";
+        d["Item/Strawberry"] = "Çilek@Harika bir C vitamini kaynağı.";
+        d["Item/Berries_Red"] = "Kırmızı yaban mersini@Kıpkırmızı olmalarına rağmen zehirli değiller.";
+        d["Item/CaveMushroom"] = "Mağara mantarı@Pek çok yemeğe harika lezzet katar.";
+        d["Item/SilverAlgae"] = "Gümüş alg@Oldukça acımsı bir tadı var.";
+        d["Item/Juniper"] = "Ardıç meyvesi@Hayat değiştiren aromatik bir meyve.";
+        d["Item/Chili"] = "Acı biber@Yemeklerinize ateşli bir lezzet katın.";
+        d["Item/Turmeric"] = "Zerdeçal@Yemeklerinize hoş bir baharat aroması katın.";
+        d["Item/Egg"] = "Yumurta@Genellikle yemek tariflerinde kullanılır.";
+
+        d["Item/Cooked_Beet"] = "Pişmiş pancar@Sağlıklı küçük bir öğün.";
+        d["Item/Cooked_Drumstick"] = "Pişmiş baget@Protein deposu.";
+        d["Item/Cooked_Potato"] = "Pişmiş patates@Güzel küçük bir atıştırmalık.";
+        d["Item/Cooked_Shark"] = "Pişmiş köpekbalığı eti@Doyurucu ve sağlam bir öğün.";
+        d["Item/Cooked_Salmon"] = "Pişmiş somon@Doyurucu ve sağlam bir öğün.";
+        d["Item/Cooked_Catfish"] = "Pişmiş yayın balığı@Doyurucu ve sağlam bir öğün.";
+        d["Item/Cooked_Pomfret"] = "Pişmiş çipura@Güzel küçük bir atıştırmalık.";
+        d["Item/Cooked_Mackerel"] = "Pişmiş uskumru@Balık her sağlıklı beslenmenin parçasıdır.";
+        d["Item/Cooked_Herring"] = "Pişmiş ringa balığı@Güzel küçük bir atıştırmalık.";
+        d["Item/Cooked_Tilapia"] = "Pişmiş tilapya@Balık her sağlıklı beslenmenin parçasıdır.";
+        d["Item/Cooked_GenericMeat"] = "Pişmiş et@Yumuşacık ve sulu et.";
+
+        d["Item/Raw_Beet"] = "Çiğ pancar@Pişirilebilir veya çoğaltmak için küçük saksıya ekilebilir.";
+        d["Item/Raw_Drumstick"] = "Çiğ baget@Görünüşe göre kuşlardan elde ediliyor.";
+        d["Item/Raw_Potato"] = "Çiğ patates@Pişirilebilir veya çoğaltmak için küçük saksıya ekilebilir.";
+        d["Item/Raw_Shark"] = "Çiğ köpekbalığı eti@Biraz bumeranga benziyor.";
+        d["Item/Raw_Salmon"] = "Çiğ somon@Bunu pişirmek için büyük bir ızgara gerekecek...";
+        d["Item/Raw_Catfish"] = "Çiğ yayın balığı@Bunu pişirmek için büyük bir ızgara gerekecek...";
+        d["Item/Raw_Pomfret"] = "Çiğ çipura@Neden bu kadar küçük ki?";
+        d["Item/Raw_Mackerel"] = "Çiğ uskumru@Okyanustan taptaze.";
+        d["Item/Raw_Herring"] = "Çiğ ringa balığı@Biraz daha büyük olabilirdi.";
+        d["Item/Raw_Tilapia"] = "Çiğ tilapya@Oldukça komik bir görüntüsü var.";
+        d["Item/Raw_GenericMeat"] = "Çiğ et@Pişirildiğinde tadı çok daha güzel olur.";
+
+        // === Su Kapları, Bardaklar ve Mataralar ===
+        d["Item/PlasticCup_Empty"] = "Boş bardak@Bir miktar su ile doldurulabilir.";
+        d["Item/PlasticCup_Water"] = "Tatlı su dolu bardak@Okyanusta tatlı su hayati önem taşır.";
+        d["Item/PlasticCup_SaltWater"] = "Tuzlu su dolu bardak@Tuzlu su içmek iyi bir fikir değil. Arıtılarak tatlı suya dönüştürülebilir.";
+        d["Item/PlasticBottle_Empty"] = "Boş şişe@Bol miktarda su ile doldurulabilir.";
+        d["Item/PlasticBottle_Water"] = "Tatlı su şişesi@Okyanusta tatlı su hayati önem taşır.";
+        d["Item/PlasticBottle_SaltWater"] = "Tuzlu su şişesi@Tuzlu su içmek sağlığa zararlıdır. Arıtılarak tatlı suya dönüştürülebilir.";
+        d["Item/Canteen_Empty"] = "Boş matara@Bol miktarda su taşımak için doldurulabilir.";
+        d["Item/Canteen_Water"] = "Tatlı su matarası@Okyanusta tatlı su hayati önem taşır.";
+        d["Item/Canteen_SaltWater"] = "Tuzlu su matarası@Tuzlu su içmek sağlığa zararlıdır. Arıtılarak tatlı suya dönüştürülebilir.";
+        d["Item/ClayBowl"] = "Kil kâse@Yemek servisi için çok kullanışlı bir kâse.";
+        d["Item/DrinkingGlass"] = "İçecek bardağı@Meyve suları ve karışımlar için birebir!";
+        d["Item/Leftover"] = "Yanmış yemek artığı@Bu yemek pek planlandığı gibi gitmedi.";
+
+        // === Yemek ve Meyve Sıkacağı Tarifleri + Pişmiş Gurme Yemekler ===
+        d["Item/Recipe_SimpleFishStew"] = "Tarif: Basit balık yahnisi@Tencerede pişirilebilen bir yemek tarifi.";
+        d["Item/Recipe_VegetableSoup"] = "Tarif: Sebze çorbası@Tencerede pişirilebilen bir yemek tarifi.";
+        d["Item/Recipe_CatfishDeluxe"] = "Tarif: Özel yayın balığı@Tencerede pişirilebilen bir tarif. Daha hızlı koşmanızı sağlar.";
+        d["Item/Recipe_CoconutChicken"] = "Tarif: Hindistan cevizli tavuk@Tencerede pişirilebilen bir yemek tarifi.";
+        d["Item/Recipe_DrumstickWithJam"] = "Tarif: Reçelli baget@Tencerede pişirilebilen bir yemek tarifi.";
+        d["Item/Recipe_HeadBroth"] = "Tarif: Kelle çorbası@Tencerede pişirilebilen bir yemek tarifi.";
+        d["Item/Recipe_MushroomOmelette"] = "Tarif: Mantarlı omlet@Tencerede pişirilebilen bir yemek tarifi.";
+        d["Item/Recipe_SalmonSalad"] = "Tarif: Somon salatası@Tencerede hazırlanabilen bir tarif. Akciğer kapasitenizi artıran sağlıklı bir salata.";
+        d["Item/Recipe_SharkDinner"] = "Tarif: Köpekbalığı ziyafeti@Tencerede pişirilebilen bir yemek tarifi.";
+        d["Item/Recipe_FishStew"] = "Tarif: Zengin balık yahnisi@Tencerede pişirilebilen bir yemek tarifi.";
+        d["Item/Recipe_FruitCompot"] = "Tarif: Meyve kompostosu@Tencerede pişirilebilen bir yemek tarifi.";
+        d["Item/Recipe_HeartyStew"] = "Tarif: Doyurucu güveç@Tencerede pişirilebilen bir tarif. Sizi ölümden bir kez kurtaran gizemli bir güveç.";
+        d["Item/Recipe_SteakWithJam"] = "Tarif: Reçelli biftek@Tencerede pişirilebilen bir yemek tarifi.";
+        d["Item/Recipe_Sushi"] = "Tarif: Suşi@Tencerede hazırlanabilen bir yemek tarifi.";
+        d["Item/Recipe_BBQ"] = "Tarif: Barbekü tabağı@Tencerede pişirilebilen bir yemek tarifi.";
+        d["Item/Recipe_SimpleSmoothie"] = "Tarif: Sade smoothie@Meyve sıkacağında hazırlanabilen bir içecek tarifi.";
+        d["Item/Recipe_SpicyPineberry"] = "Tarif: Baharatlı ananas-çilek@Meyve sıkacağında hazırlanabilen bir tarif. Daha hızlı yüzmenizi sağlar.";
+        d["Item/Recipe_RedbeetShot"] = "Tarif: Redbeet iksiri@Meyve sıkacağında hazırlanabilen bir tarif. Maksimum canınıza ek kalpler kazandırır.";
+        d["Item/Recipe_Mangonana"] = "Tarif: Mangonana@Meyve sıkacağında hazırlanabilen bir içecek tarifi.";
+        d["Item/Recipe_RedMelon"] = "Tarif: Kırmızı kavun suyu@Meyve sıkacağında hazırlanabilen bir içecek tarifi.";
+        d["Item/Recipe_SilverSmoothie"] = "Tarif: Gümüş smoothie@Meyve sıkacağında hazırlanabilen bir içecek tarifi.";
+        d["Item/Recipe_StrawberryColada"] = "Tarif: Çilekli kolada@Meyve sıkacağında hazırlanabilen bir içecek tarifi.";
+        d["Item/Recipe_CoconutBeat"] = "Tarif: Hindistan cevizli pancar@Meyve sıkacağında hazırlanabilen bir içecek tarifi.";
+
+        d["Item/SimpleFishStew"] = "Basit balık yahnisi@Biraz ağır balık kokuyor ama tadı fena değil.";
+        d["Item/VegetableSoup"] = "Sebze çorbası@İçinizi ısıtacak besleyici bir sebze karışımı.";
+        d["Item/CatfishDeluxe"] = "Özel yayın balığı@Daha hızlı koşmanızı sağlar.";
+        d["Item/CoconutChicken"] = "Hindistan cevizli tavuk@Hindistan cevizi sütünde pişmiş nefis tavuk.";
+        d["Item/DrumstickWithJam"] = "Reçelli baget@... bu tarifi kim icat etti acaba?";
+        d["Item/HeadBroth"] = "Kelle çorbası@Biraz ürkütücü ama son derece besleyici bir et suyu.";
+        d["Item/MushroomOmelette"] = "Mantarlı omlet@Kahvaltı tutkunlarının vazgeçilmezi.";
+        d["Item/SalmonSalad"] = "Somon salatası@Akciğer kapasitenizi artıran sağlıklı bir salata.";
+        d["Item/SharkDinner"] = "Köpekbalığı ziyafeti@Üç kişiyi doyuracak kadar büyük. Tek başına bitirebilir misin?";
+        d["Item/FishStew"] = "Zengin balık yahnisi@Daha yoğun ve çok daha lezzetli bir balık yahnisi.";
+        d["Item/FruitCompot"] = "Meyve kompostosu@Sürekli et çiğnemekten sıkıldığınızda ilaç gibi gelir.";
+        d["Item/HeartyStew"] = "Doyurucu güveç@Sizi ölümden bir defalığına koruyan gizemli bir güveç.";
+        d["Item/SteakWithJam"] = "Reçelli biftek@Sade ama güçlü bir öğün.";
+        d["Item/Sushi"] = "Suşi@Peki bu pirinç nereden çıktı?";
+        d["Item/BBQ"] = "Barbekü tabağı@Meyve yemekten sıkılanlar için.";
+        d["Item/SimpleSmoothie"] = "Sade smoothie@Standart ama çok lezzetli bir meyve karışımı.";
+        d["Item/RedbeetShot"] = "Redbeet iksiri@Maksimum canınıza fazladan kalp ekler.";
+        d["Item/Mangonana"] = "Mangonana@Mango mu muz mu? İkisini birden al!";
+        d["Item/RedMelon"] = "Kırmızı kavun suyu@Sıcak bir yaz günü için ferahlatıcı içecek.";
+        d["Item/SilverSmoothie"] = "Gümüş smoothie@Sağlıklı ve dinç tutan bir içecek.";
+        d["Item/StrawberryColada"] = "Çilekli kolada@Kumsalda huzurlu bir tatil günü tadında.";
+        d["Item/SpicyPineberry"] = "Baharatlı ananas-çilek@Daha hızlı yüzmenizi sağlar.";
+        d["Item/CoconutBeat"] = "Hindistan cevizli pancar@İçinizdeki çocuk için tatlı bir karışım.";
+
+        // === Yaratıklar, Av Başlıkları ve Trofeler ===
+        d["Item/Item"] = "Eşya";
+        d["Item/Barrel"] = "Varil";
+        d["Item/Crate"] = "Kasa";
+        d["Item/Seagull"] = "Martı";
+        d["Item/Boar"] = "Yaban domuzu";
+        d["Item/PoisonPuffer"] = "Zehirli balon balığı";
+        d["Item/Screecher"] = "Çığlıkçı kuş";
+
+        d["Item/TrophyBoard_Small"] = "Küçük av panosu@Avladığınız trofeleri bunun üzerine asabilirsiniz!";
+        d["Item/TrophyBoard_Medium"] = "Orta av panosu@Avladığınız trofeleri bunun üzerine asabilirsiniz!";
+        d["Item/TrophyBoard_Large"] = "Büyük av panosu@Avladığınız trofeleri bunun üzerine asabilirsiniz!";
+        d["Item/SharkHead"] = "Köpekbalığı başı@Köpekbalığının geri kalanı nereye gitti?";
+        d["Item/BoarHead"] = "Yaban domuzu başı@Av panosunda harika durur.";
+        d["Item/BearHead"] = "Ayı başı@Av panosunda harika durur.";
+        d["Item/MamaBearHead"] = "Anne ayı başı@Çok çetindi ama ölümsüz değilmiş!";
+        d["Item/PoisonPufferHead"] = "Balon balığı başı@Sadece bir zehirli balon balığı başı.";
+        d["Item/ScreecherHead"] = "Çığlıkçı kuş başı@Zorlu mücadelenin hatırası.";
+        d["Item/ScreecherHead_Caravan"] = "Beyaz çığlıkçı kuş başı@Çığlıkçı kuşların nadir bir alt türü.";
+        d["Item/RhinoSharkTrophy"] = "Gergedan köpekbalığı trofesi@Av panosuna sığmayacak kadar devasa.";
+        d["Item/AnglerFishHead"] = "Fener balığı başı@Karanlık bir odayı aydınlatmak için başa takılabilir.";
+        d["Item/PolarBearHead"] = "Kutup ayısı başı@Av panosunda harika durur.";
+        d["Item/HyenaHead"] = "Sırtlan başı@Av panosunda harika durur.";
+        d["Item/HyenaBossHead"] = "Alfa sırtlan başı@Çetin cevizdi ama onu alt ettin!";
+
+        // === Ticaret Noktası Yemleri ve Nadir Balıklar ===
+        d["Item/FishingBait_Simple"] = "Basit balık yemi@Sade ve etkili! Acemi balıkçılar tarafından kullanılır.";
+        d["Item/FishingBait_Advanced"] = "Gelişmiş balık yemi@İlginç bir görünümü var! Deneyimli balıkçılar tarafından kullanılır.";
+        d["Item/FishingBait_Expert"] = "Uzman balık yemi@Göz alıcı bir parlaklık! Usta balıkçıların tercihi.";
+        d["Item/GlowShrimp"] = "Parlak karides@Kademe 1. Düşündüğünüzden daha az parlıyor.";
+        d["Item/NetNibbler"] = "Ağ kemiren@Kademe 1. Ağların üzerinde olmasındansa burada olması daha iyi.";
+        d["Item/SharpCarp"] = "Keskin sazan@Kademe 1. Dikkat, çok sivri!";
+        d["Item/Foamspitter"] = "Köpük tüküren@Kademe 2. Baloncuk zamanı.";
+        d["Item/Pufferlisk"] = "Şişengil@Kademe 2. Başka bir deniz canlısını andırıyor.";
+        d["Item/TrapSnapper"] = "Kapan levrek@Kademe 2. Dikkat etmezseniz bir parmağınız eksilebilir.";
+        d["Item/LionFish"] = "Aslan balığı@Kademe 3. Zehirli ve dikenli.";
+        d["Item/Lunarfish"] = "Ay balığı@Kademe 3. Ay ışığını andırıyor.";
+        d["Item/Pentapus"] = "Beşkol@Kademe 3. İki tanesini yan yana koyarsanız Onkol eder.";
+        d["Item/PinkPike"] = "Pembe turna@Kademe 3. Vay canına, pespembe!";
+        d["Item/RainbowLobster"] = "Gökkuşağı ıstakozu@Kademe 3. Muhteşem renkler!";
+        d["Item/SharkEater"] = "Köpekbalığı yutan@Kademe 3. Neyse ki Bruce pek umursamıyor gibi.";
+
+        // === Kasetler ve Şapkalar ===
+        d["Item/Cassette_EDM"] = "EDM kaseti@#1 Susuz Kalmış\n#2 Bu Bir Dalga\n#3 Denizde Rave";
+        d["Item/Cassette_Pop"] = "Pop kaseti@#1 Neşeli Sörfçü\n#2 Romantik Gün Batımı\n#3 Yaz Esintisi";
+        d["Item/Cassette_Rock"] = "Rock kaseti@#1 Daha Fazla Metal!\n#2 Martı Patatesimi Çaldı\n#3 Salımın Üstünde Duman";
+        d["Item/Cassette_Classical"] = "Klasik müzik kaseti@#1 Yapayalnız\n#2 Lama Valsi\n#3 İstenmeyen Macera";
+        d["Item/Cassette_Elevator"] = "Asansör kaseti@#1 İnen Katlar";
+        d["Item/Cassette_TradingPost"] = "Ticaret noktası kaseti@#1 Pazarlık Bossa";
+
+        d["Item/Hat_Pilot"] = "Pilot kaskı@Eski ama havalı bir pilot kaskı.";
+        d["Item/Hat_Mayor"] = "Başkan şapkası@Karavan Kasabası'nın belediye başkanına aitti.";
+        d["Item/Hat_Dev"] = "Geliştirici şapkası@";
+        d["Item/Hat_Tiki"] = "Tiki maskesi@Gizemli ahşap bir maske.";
+        d["Item/Hat_Captain"] = "Kaptan şapkası@Bir zamanlar büyük bir kaptana aitti.";
+        d["Item/Hat_Construction"] = "İnşaat bareti@Bir inşaat işçisinden geriye kalmış.";
+        d["Item/Hat_Chef"] = "Aşçı şapkası@Yelken açmaktan çok yemek pişirmeyi sevenlere.";
+        d["Item/Hat_Glasses_Disguise"] = "Kılık değiştirme gözlüğü@Arkadaşlarınızı kandırabilir ama köpekbalığını asla.";
+        d["Item/Hat_Glasses_Aviator"] = "Güneş gözlüğü@Güneşli okyanus günleri için.";
+        d["Item/Hat_Sailor"] = "Denizci şapkası@Gerçek bir denizciye yakışır şapka.";
+        d["Item/Hat_Fishing"] = "Balıkçı şapkası@Her duruma uygun oltalar iliştirilmiş.";
+        d["Item/Hat_Diving"] = "Dalgıç başlığı@Bir dereceye kadar hava geçirmez.";
+        d["Item/Hat_Pirate"] = "Korsan şapkası@Ahoy, yelkenler fora!";
+
+        // === Taslaklar (Blueprints) ===
+        d["Item/BlueprintReciever"] = "Taslak: Alıcı@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintBattery"] = "Taslak: Pil@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintAntenna"] = "Taslak: Anten@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintHeadLight"] = "Taslak: Kafa lambası@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintHeadLighAdvanced"] = "Taslak: Gelişmiş kafa lambası@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintMotorWheel"] = "Taslak: Motor@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintSteeringWheel"] = "Taslak: Dümen@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintMachete"] = "Taslak: Pala@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintFuelTank"] = "Taslak: Yakıt tankı@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintBiofuelExtractor"] = "Taslak: Biyoyakıt arıtıcı@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintBiofuelExtractorAdvanced"] = "Taslak: Gelişmiş biyoyakıt arıtıcı@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintFirework"] = "Taslak: Havai fişek@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintStorageLarge"] = "Taslak: Büyük depo@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintMetalDetector"] = "Taslak: Metal dedektörü@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintBatteryCharger"] = "Taslak: Pil şarj cihazı@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintZiplineTool"] = "Taslak: Zipline aleti@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintZiplineToolElectric"] = "Taslak: Elektrikli zipline aleti@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintZiplineBase"] = "Taslak: Zipline direği@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintElectricPurifier"] = "Taslak: Elektrikli su arıtıcı@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintPipe_Water"] = "Taslak: Su borusu@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintWatertank"] = "Taslak: Su tankı@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintPipe_Fuel"] = "Taslak: Yakıt borusu@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintJuicer"] = "Taslak: Meyve sıkacağı@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintRecycler"] = "Taslak: Geri dönüştürücü@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintEngineControls"] = "Taslak: Motor kontrol paneli@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintWindTurbine"] = "Taslak: Rüzgâr türbini@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintDrinkingGlass"] = "Taslak: İçecek bardağı@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintAnchorStationaryAdvanced"] = "Taslak: Gelişmiş sabit çapa@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintBatteryAdvanced"] = "Taslak: Gelişmiş pil@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintSmelterElectric"] = "Taslak: Elektrikli eritme fırını@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintBackpackAdvanced"] = "Taslak: Büyük sırt çantası@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintTitaniumTools"] = "Taslak: Titanyum aletler@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintCanteen"] = "Taslak: Matara@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintDetailPlank"] = "Taslak: Detay kalası@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintCropplot_Small_Tier3"] = "Taslak: Gelişmiş küçük ekin saksısı@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintCropplot_Medium_Tier3"] = "Taslak: Gelişmiş orta ekin saksısı@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintCropplot_Large_Tier3"] = "Taslak: Gelişmiş büyük ekin saksısı@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintElectricGrill"] = "Taslak: Elektrikli ızgara@Araştırma masasında öğrenilebilir.";
+    }
+}

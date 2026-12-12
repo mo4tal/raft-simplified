@@ -5,7 +5,7 @@ namespace RaftSimplified.BarrelLootBoost.Core;
 
 public static class ProgressionEvaluator
 {
-    // 15 seviye (5 Evre x 3 Derece) icin kumulatif Kurtarma XP esikleri:
+    // 15 seviye (5 Evre x 3 Derece) için kümülatif Kurtarma XP eşikleri:
     // Evre 0: Sv1=0, Sv2=12, Sv3=28
     // Evre 1: Sv4=42, Sv5=65, Sv6=90
     // Evre 2: Sv7=120, Sv8=155, Sv9=195
@@ -32,20 +32,20 @@ public static class ProgressionEvaluator
 
     private static readonly string[] LevelTitles =
     {
-        "Kazazede Toplayici",        // 1
-        "Akinti Gozcusu",            // 2
-        "Acik Deniz Kancacisi",      // 3
-        "Pota Ciragi",               // 4
-        "Demir Omurga Ustasi",       // 5
-        "Fener Kulesi Kaptani",      // 6
-        "Frekans Avcisi",            // 7
-        "Bakir Rota Rehberi",        // 8
-        "Acik Okyanus Seyyahi",      // 9
-        "Biyoyakit Teknisyeni",      // 10
-        "Kubbe Konvoyu Tedarikcisi", // 11
-        "Derin Su Kurtaricisi",      // 12
-        "Titanyum Donanma Mimar",    // 13
-        "Buzul Firtinasi Oncusu",    // 14
+        "Kazazede Toplayıcı",        // 1
+        "Akıntı Gözcüsü",            // 2
+        "Açık Deniz Kancacısı",      // 3
+        "Pota Çırağı",               // 4
+        "Demir Omurga Ustası",       // 5
+        "Fener Kulesi Kaptanı",      // 6
+        "Frekans Avcısı",            // 7
+        "Bakır Rota Rehberi",        // 8
+        "Açık Okyanus Seyyahı",      // 9
+        "Biyoyakıt Teknisyeni",      // 10
+        "Kubbe Konvoyu Tedarikçisi", // 11
+        "Derin Su Kurtarıcısı",      // 12
+        "Titanyum Donanma Mimarı",   // 13
+        "Buzul Fırtınası Öncüsü",    // 14
         "Utopia Ufuk Amirali",       // 15
     };
 
@@ -192,9 +192,9 @@ public static class ProgressionEvaluator
         return stage switch
         {
             ProgressionStage.Stage0_EarlyRaft => "Evre 0: Erken Sal",
-            ProgressionStage.Stage1_SmelterMetal => "Evre 1: Firin ve Metal",
-            ProgressionStage.Stage2_NavigationCopper => "Evre 2: Navigasyon ve Bakir",
-            ProgressionStage.Stage3_BiofuelIndustry => "Evre 3: Biyoyakit ve Endustri",
+            ProgressionStage.Stage1_SmelterMetal => "Evre 1: Fırın ve Metal",
+            ProgressionStage.Stage2_NavigationCopper => "Evre 2: Navigasyon ve Bakır",
+            ProgressionStage.Stage3_BiofuelIndustry => "Evre 3: Biyoyakıt ve Endüstri",
             ProgressionStage.Stage4_TitaniumElectric => "Evre 4: Titanyum ve Elektrik",
             _ => $"Evre {(int)stage}",
         };
@@ -206,28 +206,28 @@ public static class ProgressionEvaluator
         return currentStage switch
         {
             ProgressionStage.Stage0_EarlyRaft => mode == ProgressionMode.StoryOnly
-                ? "Radyo Kulesi veya Vasagatan koordinatini NoteBook ile ac."
-                : "Arastirma Masasinda Eritme Firini (Smelter), Pisirme Tenceresi veya Metal Kulce ogren.",
+                ? "Radyo Kulesi veya Vasagatan koordinatını Not Defteri ile aç."
+                : "Araştırma Masasında Eritme Fırını (Smelter), Pişirme Tenceresi veya Metal Külçe öğren.",
             ProgressionStage.Stage1_SmelterMetal => mode switch
             {
-                ProgressionMode.ResearchOnly => "Alici (Receiver), Anten, Dumen veya Bakir Kulce / Devre Karti arastir.",
-                ProgressionMode.StoryOnly => "Vasagatan veya Balboa Adasi frekansini NoteBook'ta ac.",
-                _ => "Alici (Receiver), Anten veya Bakir Kulce arastir ya da Vasagatan'a ulas.",
+                ProgressionMode.ResearchOnly => "Alıcı (Receiver), Anten, Dümen veya Bakır Külçe / Devre Kartı araştır.",
+                ProgressionMode.StoryOnly => "Vasagatan veya Balboa Adası frekansını Not Defterinde aç.",
+                _ => "Alıcı (Receiver), Anten veya Bakır Külçe araştır ya da Vasagatan'a ulaş.",
             },
             ProgressionStage.Stage2_NavigationCopper => mode switch
             {
-                ProgressionMode.ResearchOnly => "Biyoyakit Aritici, Geri Donusturucu (Recycler), Bal Petegi veya Biyoyakit arastir.",
-                ProgressionMode.StoryOnly => "Karavan Adasi veya Tangaroa frekansini NoteBook'ta ac.",
-                _ => "Biyoyakit Aritici / Geri Donusturucu arastir ya da Karavan Adasi / Tangaroa'ya ulas.",
+                ProgressionMode.ResearchOnly => "Biyoyakıt Arıtıcı, Geri Dönüştürücü (Recycler), Bal Peteği veya Biyoyakıt araştır.",
+                ProgressionMode.StoryOnly => "Karavan Adası veya Tangaroa frekansını Not Defterinde aç.",
+                _ => "Biyoyakıt Arıtıcı veya Geri Dönüştürücü araştır ya da Karavan Adası / Tangaroa'ya ulaş.",
             },
             ProgressionStage.Stage3_BiofuelIndustry => mode switch
             {
-                ProgressionMode.ResearchOnly => "Elektrikli Firin, Pil Sarj Cihazi, Ruzgar Turbini veya Titanyum Kulce arastir.",
-                ProgressionMode.StoryOnly => "Varuna Point, Temperance veya Utopia frekansini NoteBook'ta ac.",
-                _ => "Elektrikli Firin / Sarj Cihazi / Titanyum arastir ya da Varuna Point'e ulas.",
+                ProgressionMode.ResearchOnly => "Elektrikli Fırın, Pil Şarj Cihazı, Rüzgâr Türbini veya Titanyum Külçe araştır.",
+                ProgressionMode.StoryOnly => "Varuna Point, Temperance veya Utopia frekansını Not Defterinde aç.",
+                _ => "Elektrikli Fırın, Şarj Cihazı veya Titanyum araştır ya da Varuna Point'e ulaş.",
             },
             ProgressionStage.Stage4_TitaniumElectric =>
-                "En ust teknoloji evresindesin! Konvoy kayitlarini ve Sv.15 ustaligini tamamla.",
+                "En üst teknoloji evresindesin! Konvoy kayıtlarını ve Sv. 15 ustalığını tamamla.",
             _ => string.Empty,
         };
     }
@@ -293,7 +293,7 @@ public static class ProgressionEvaluator
         }
         else if (resolvedLevel == maxLevelForStage && stageIndex < 4)
         {
-            int nextStageFirstThreshold = LevelXpThresholds[resolvedLevel]; // lv + 1
+            int nextStageFirstThreshold = LevelXpThresholds[resolvedLevel];
             nextTargetXp = nextStageFirstThreshold;
             waitingForNextStage = safeXp >= nextStageFirstThreshold;
         }
@@ -302,9 +302,9 @@ public static class ProgressionEvaluator
             nextTargetXp = LevelXpThresholds[resolvedLevel];
         }
 
-        // Her seviye basina +%1.5 goreceli olasilik bereketi (Sv.1 = %0, Sv.15 = +%21)
+        // Her seviye başına +%1.5 göreceli olasılık bereketi (Sv. 1 = %0, Sv. 15 = +%21)
         float relativeBonus = (resolvedLevel - 1) * 0.015f;
-        string levelTitle = AsciiTurkish.Sanitize(LevelTitles[resolvedLevel - 1]);
+        string levelTitle = LevelTitles[resolvedLevel - 1];
         string howToUpgrade = GetNextStageGuidance(currentStage, options);
         string degreeRoman = subDegree switch
         {
@@ -316,19 +316,19 @@ public static class ProgressionEvaluator
         string summaryLine;
         if (isMaxLevel)
         {
-            summaryLine = $"Sv.{resolvedLevel}/15 (Derece {degreeRoman} - {levelTitle}) | XP: {safeXp} (MAKS) | Bereket: +%{relativeBonus * 100f:0.#}";
+            summaryLine = $"Sv. {resolvedLevel}/15 (Derece {degreeRoman} — {levelTitle}) • XP: {safeXp} (MAKS) • Bereket: +%{relativeBonus * 100f:0.#}";
         }
         else if (waitingForNextStage)
         {
             summaryLine =
-                $"Sv.{resolvedLevel}/15 (Derece {degreeRoman} - Evre Tavani) | Biriken XP: {safeXp} | " +
-                $"Sonraki Evre Icin Arastirma/Ada Bekleniyor";
+                $"Sv. {resolvedLevel}/15 (Derece {degreeRoman} — Evre Tavanı) • Biriken XP: {safeXp} • " +
+                "Sonraki Evre İçin Araştırma/Ada Bekleniyor";
         }
         else
         {
             int remaining = Math.Max(0, nextTargetXp - safeXp);
             summaryLine =
-                $"Sv.{resolvedLevel}/15 (Derece {degreeRoman} - {levelTitle}) | XP: {safeXp}/{nextTargetXp} ({remaining} kaldi) | " +
+                $"Sv. {resolvedLevel}/15 (Derece {degreeRoman} — {levelTitle}) • XP: {safeXp}/{nextTargetXp} ({remaining} kaldı) • " +
                 $"Bereket: +%{relativeBonus * 100f:0.#}";
         }
 
@@ -358,7 +358,7 @@ public static class ProgressionEvaluator
             return new ProgressionEvaluation(
                 forcedStage,
                 GetStageDisplayName(forcedStage),
-                $"Manuel evre secimi ({(int)forcedStage})",
+                $"Manuel evre seçimi ({(int)forcedStage})",
                 safeSnapshot,
                 GetNextStageGuidance(forcedStage, safeOptions));
         }
@@ -369,7 +369,7 @@ public static class ProgressionEvaluator
             return new ProgressionEvaluation(
                 creativeStage,
                 GetStageDisplayName(creativeStage),
-                "Creative / Tum tarifler acik",
+                "Yaratıcı mod / Tüm tarifler açık",
                 safeSnapshot,
                 GetNextStageGuidance(creativeStage, safeOptions));
         }
@@ -442,7 +442,7 @@ public static class ProgressionEvaluator
             return new ProgressionEvaluation(
                 ProgressionStage.Stage1_SmelterMetal,
                 GetStageDisplayName(ProgressionStage.Stage1_SmelterMetal),
-                $"Ogrenilen tarif sayisi ({safeSnapshot.TotalLearnedCount} >= 10)",
+                $"Öğrenilen tarif sayısı ({safeSnapshot.TotalLearnedCount} >= 10)",
                 safeSnapshot,
                 GetNextStageGuidance(ProgressionStage.Stage1_SmelterMetal, safeOptions));
         }
@@ -450,7 +450,7 @@ public static class ProgressionEvaluator
         return new ProgressionEvaluation(
             ProgressionStage.Stage0_EarlyRaft,
             GetStageDisplayName(ProgressionStage.Stage0_EarlyRaft),
-            "Baslangic seviyesi",
+            "Başlangıç seviyesi",
             safeSnapshot,
             GetNextStageGuidance(ProgressionStage.Stage0_EarlyRaft, safeOptions));
     }
@@ -533,7 +533,7 @@ public static class ProgressionEvaluator
             string recipe = learnedMilestones[i];
             if (snapshot.HasLearned(recipe))
             {
-                matchedReason = $"Tarif ogrenildi: {recipe}";
+                matchedReason = $"Tarif öğrenildi: {recipe}";
                 return true;
             }
         }
@@ -543,7 +543,7 @@ public static class ProgressionEvaluator
             string item = researchedMilestones[i];
             if (snapshot.HasResearched(item))
             {
-                matchedReason = $"Oge arastirildi: {item}";
+                matchedReason = $"Öğe araştırıldı: {item}";
                 return true;
             }
         }
@@ -553,7 +553,7 @@ public static class ProgressionEvaluator
             string story = storyMilestones[i];
             if (snapshot.HasStoryLocation(story))
             {
-                matchedReason = $"Hikaye konumu acildi: {story}";
+                matchedReason = $"Hikâye konumu açıldı: {story}";
                 return true;
             }
         }

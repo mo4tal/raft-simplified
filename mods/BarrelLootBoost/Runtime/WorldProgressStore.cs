@@ -24,19 +24,42 @@ internal static class WorldProgressStore
     private static readonly Dictionary<string, WorldRecord> Records = new(StringComparer.OrdinalIgnoreCase);
     private static bool _loadedFromDisk;
     private static string _activeWorldKey = string.Empty;
+    private static Guid _cachedWorldGuid = Guid.Empty;
+    private static string _cachedWorldGuidKey = string.Empty;
+    private static string _cachedRawFileName = string.Empty;
+    private static string _cachedSanitizedFileName = string.Empty;
 
     public static string ResolveCurrentWorldKey()
     {
         try
         {
-            if (SaveAndLoad.WorldGuid != Guid.Empty)
+            Guid currentGuid = SaveAndLoad.WorldGuid;
+            if (currentGuid != Guid.Empty)
             {
-                return SaveAndLoad.WorldGuid.ToString("N");
+                if (currentGuid == _cachedWorldGuid && _cachedWorldGuidKey.Length > 0)
+                {
+                    return _cachedWorldGuidKey;
+                }
+
+                string formatted = currentGuid.ToString("N");
+                _cachedWorldGuid = currentGuid;
+                _cachedWorldGuidKey = formatted;
+                return formatted;
             }
 
-            if (!string.IsNullOrWhiteSpace(SaveAndLoad.CurrentGameFileName))
+            string rawName = SaveAndLoad.CurrentGameFileName;
+            if (!string.IsNullOrWhiteSpace(rawName))
             {
-                return SanitizeKey(SaveAndLoad.CurrentGameFileName);
+                if (string.Equals(rawName, _cachedRawFileName, StringComparison.Ordinal) &&
+                    _cachedSanitizedFileName.Length > 0)
+                {
+                    return _cachedSanitizedFileName;
+                }
+
+                string clean = SanitizeKey(rawName);
+                _cachedRawFileName = rawName;
+                _cachedSanitizedFileName = clean;
+                return clean;
             }
         }
         catch
@@ -50,14 +73,20 @@ internal static class WorldProgressStore
     public static void EnsureActiveWorldLoaded(BarrelRollTracker tracker)
     {
         string key = ResolveCurrentWorldKey();
+        if (_loadedFromDisk && string.Equals(_activeWorldKey, key, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         lock (Sync)
         {
             EnsureDiskLoadedLocked();
-            if (!string.Equals(_activeWorldKey, key, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(_activeWorldKey, key, StringComparison.OrdinalIgnoreCase))
             {
-                _activeWorldKey = key;
+                return;
             }
 
+            _activeWorldKey = key;
             if (Records.TryGetValue(key, out WorldRecord? rec) && rec != null)
             {
                 tracker.RestorePersistentProgress(rec.TotalBarrels, rec.SalvageXp, rec.LoreMask);
@@ -106,6 +135,10 @@ internal static class WorldProgressStore
         lock (Sync)
         {
             _activeWorldKey = string.Empty;
+            _cachedWorldGuid = Guid.Empty;
+            _cachedWorldGuidKey = string.Empty;
+            _cachedRawFileName = string.Empty;
+            _cachedSanitizedFileName = string.Empty;
         }
     }
 

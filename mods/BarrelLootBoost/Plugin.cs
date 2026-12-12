@@ -14,7 +14,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.barrel-loot-boost";
     public const string PluginName = "BarrelLootBoost";
-    public const string PluginVersion = "2.0.0";
+    public const string PluginVersion = "3.0.0";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static BarrelLootConfig Settings { get; private set; } = null!;
@@ -38,7 +38,7 @@ public sealed class Plugin : BaseUnityPlugin
 
         if (!Settings.Enabled.Value)
         {
-            Log.LogInfo($"{PluginName} v{PluginVersion} yapilandirma ile devre disi birakildi.");
+            Log.LogInfo($"{PluginName} v{PluginVersion} yapılandırma ile devre dışı bırakıldı.");
             return;
         }
 
@@ -90,17 +90,17 @@ public sealed class Plugin : BaseUnityPlugin
         ProgressionOptions prog = Settings.BuildProgressionOptions();
 
         Log.LogInfo(
-            $"{PluginName} v{PluginVersion} yuklendi (Saf ADD + 15 Seviye + Konvoy Lore). " +
-            $"Olasiliklar -> Yapi:{prob.BaseSupplyChance:P0}, Bilesen:{prob.ComponentChance:P0}, Erzak:{prob.ProvisionChance:P0}, Nadir:{prob.RareSalvageChance:P1} | " +
-            $"Kademe -> 5x:{built.Tier1.Chance:P1}, 7x:{built.Tier2.Chance:P1}, 10x:{built.Tier3.Chance:P1} (Soguma={built.MinBarrelsBetweenTriggers}, Pity={prob.SoftPityThreshold}) | " +
-            $"Ilerleme={(prog.EnableProgressionScaling ? $"Acik ({prog.Mode})" : "Klasik")}");
+            $"{PluginName} v{PluginVersion} yüklendi (Saf ADD + 15 Seviye + Konvoy Seyir Defteri). " +
+            $"Olasılıklar -> Yapı:{prob.BaseSupplyChance:P0}, Bileşen:{prob.ComponentChance:P0}, Erzak:{prob.ProvisionChance:P0}, Nadir:{prob.RareSalvageChance:P1} | " +
+            $"Kademe -> 5x:{built.Tier1.Chance:P1}, 7x:{built.Tier2.Chance:P1}, 10x:{built.Tier3.Chance:P1} (Soğuma={built.MinBarrelsBetweenTriggers}, Pity={prob.SoftPityThreshold}) | " +
+            $"İlerleme={(prog.EnableProgressionScaling ? $"Açık ({prog.Mode})" : "Klasik")}");
     }
 
     private void OnDestroy()
     {
         if (!GameManager.IsQuittingApplication)
         {
-            Log.LogDebug("Plugin GameObject OnDestroy tetiklendi (uygulama kapanmiyor); Harmony yamalari aktif tutuluyor.");
+            Log.LogDebug("Plugin GameObject OnDestroy tetiklendi (uygulama kapanmıyor); Harmony yamaları aktif tutuluyor.");
             return;
         }
 

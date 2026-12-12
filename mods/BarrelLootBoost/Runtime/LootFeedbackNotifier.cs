@@ -1,13 +1,18 @@
 using System;
 using System.Collections.Generic;
+using BepInEx.Bootstrap;
 using HarmonyLib;
 using RaftSimplified.BarrelLootBoost.Configuration;
 using RaftSimplified.BarrelLootBoost.Core;
+using UnityEngine;
+using UnityEngine.UI;
 
 namespace RaftSimplified.BarrelLootBoost.Runtime;
 
 internal static class LootFeedbackNotifier
 {
+    private const string TurkishLocalizationGuid = "com.mo4tal.raft.turkish-localization";
+
     private static readonly AccessTools.FieldRef<ChatTextFieldController, Network_Player?> ChatLocalPlayerRef =
         AccessTools.FieldRefAccess<ChatTextFieldController, Network_Player?>("localPlayer");
 
@@ -21,7 +26,7 @@ internal static class LootFeedbackNotifier
             BarrelStatusUiController.RequestImmediateRefresh(
                 focusLoreChapterId: plan.UnlockedLoreChapter?.Id ?? 0);
 
-            // 1) Yeni Konvoy Lore Kaydi kesfedildiyse -> Global (veya yerel) ozel hikaye duyurusu
+            // 1) Yeni Konvoy Seyir Kaydı keşfedildiyse -> Global (veya yerel) özel hikâye duyurusu
             if (plan.UnlockedLoreChapter != null)
             {
                 var lorePayload = new GlobalSyncPayload(
@@ -36,13 +41,13 @@ internal static class LootFeedbackNotifier
             }
             else if (plan.LevelUpgraded && Plugin.Settings.ResolveChatMode() != ChatNotificationMode.None)
             {
-                // Kisisel 15'li ustalik seviyesi artisi: yalnizca oyuncunun kendisine tek satirlik temiz bilgi
+                // Kişisel 15'li ustalık seviyesi artışı: yalnızca oyuncunun kendisine tek satırlık temiz bilgi
                 SendLocalSystemMessage(
-                    $"<color=#A9E59B>[Kurtarma Seviyesi]</color> Ustalik yukseldi -> <b>Sv.{plan.MasteryAfter.Level}/15 ({plan.MasteryAfter.LevelTitle})</b> " +
-                    $"| Bereket: +%{plan.MasteryAfter.RelativeLuckBonus * 100f:0.#}");
+                    $"<color=#A9E59B>[Kurtarma Seviyesi]</color> Ustalık yükseldi -> <b>Sv. {plan.MasteryAfter.Level}/15 ({plan.MasteryAfter.LevelTitle})</b> " +
+                    $"• Bereket: +%{plan.MasteryAfter.RelativeLuckBonus * 100f:0.#}");
             }
 
-            // 2) Normal varillerde ve siradan olasilikli ek esyalarda ASLA chat spam yapilmaz!
+            // 2) Normal varillerde ve sıradan olasılıklı ek eşyalarda ASLA sohbet spam yapılmaz!
             LootTierDefinition? tier = plan.SurgeRoll.Tier;
             if (tier == null)
             {
@@ -79,7 +84,7 @@ internal static class LootFeedbackNotifier
                 return;
             }
 
-            // Tier 1 ve Tier 2 yalnizca kullanici ozellikle AllTiers sectiyse yerel sohbette yazilir
+            // Tier 1 ve Tier 2 yalnızca kullanıcı özellikle AllTiers seçtiyse yerel sohbette yazılır
             if (chatMode == ChatNotificationMode.AllTiers)
             {
                 string color = tier.Id == "Tier2" ? "#C98CFF" : "#7CFF8A";
@@ -89,7 +94,7 @@ internal static class LootFeedbackNotifier
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"Ganimet bildirimi gonderilemedi: {ex.Message}");
+            Plugin.Log.LogDebug($"Ganimet bildirimi gönderilemedi: {ex.Message}");
         }
     }
 
@@ -117,7 +122,7 @@ internal static class LootFeedbackNotifier
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"Sohbet evre bildirimi gonderilemedi: {ex.Message}");
+            Plugin.Log.LogDebug($"Sohbet evre bildirimi gönderilemedi: {ex.Message}");
         }
     }
 
@@ -147,7 +152,7 @@ internal static class LootFeedbackNotifier
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"Dunya senkron paketi gonderilemedi: {ex.Message}");
+            Plugin.Log.LogDebug($"Dünya senkron paketi gönderilemedi: {ex.Message}");
         }
     }
 
@@ -182,7 +187,7 @@ internal static class LootFeedbackNotifier
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"Global senkron mesaji islenemedi: {ex.Message}");
+            Plugin.Log.LogDebug($"Global senkron mesajı işlenemedi: {ex.Message}");
         }
     }
 
@@ -198,16 +203,16 @@ internal static class LootFeedbackNotifier
             int loreCount = LoreCatalog.CountUnlocked(stats.UnlockedLoreMask);
 
             string msg =
-                $"<color=#6BE3FF>[BarrelLoot v{Plugin.PluginVersion}]</color> {eval.StageDisplayName} | " +
-                $"{mastery.ProgressSummaryLine} | Konvoy Kaydi: {loreCount}/{LoreCatalog.TotalChapters} | " +
-                $"Varil: {stats.TotalBarrels}, EkEsya: {stats.EverydayBonusCount}, Nadir: {stats.RareSalvageCount}, " +
+                $"<color=#6BE3FF>[BarrelLoot v{Plugin.PluginVersion}]</color> {eval.StageDisplayName} • " +
+                $"{mastery.ProgressSummaryLine} • Konvoy Kaydı: {loreCount}/{LoreCatalog.TotalChapters} • " +
+                $"Varil: {stats.TotalBarrels}, Ek Eşya: {stats.EverydayBonusCount}, Nadir: {stats.RareSalvageCount}, " +
                 $"Kademe: {stats.TriggeredCount} (5x:{stats.Tier1Count}, 7x:{stats.Tier2Count}, 10x:{stats.Tier3Count})";
 
             SendLocalSystemMessage(msg);
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"Sohbet istatistik mesaji gonderilemedi: {ex.Message}");
+            Plugin.Log.LogDebug($"Sohbet istatistik mesajı gönderilemedi: {ex.Message}");
         }
     }
 
@@ -223,21 +228,21 @@ internal static class LootFeedbackNotifier
             if (latest == null)
             {
                 SendLocalSystemMessage(
-                    "<color=#FFD27D>[Konvoy Gunlugu]</color> Henuz acilmis kayit yok. Varil toplayarak ilk muhurlu kaydi kesfet (3 XP).");
+                    "<color=#FFD27D>[Konvoy Seyir Defteri]</color> Henüz açılmış kayıt yok. Varil toplayarak ilk mühürlü kaydı keşfet (3 XP).");
                 return;
             }
 
             string nextInfo = next != null
-                ? $" | Siradaki (#{next.Id}): Sv.{next.RequiredLevel}, {next.RequiredSalvageXp} XP"
-                : " | Tum bolumler tamamlandi!";
+                ? $" • Sıradaki (#{next.Id}): Sv. {next.RequiredLevel}, {next.RequiredSalvageXp} XP"
+                : " • Tüm bölümler tamamlandı!";
 
             SendLocalSystemMessage(
-                $"<color=#FFD27D>[Konvoy Kaydi #{latest.Id}/{LoreCatalog.TotalChapters} - {latest.Title}]</color> " +
+                $"<color=#FFD27D>[Konvoy Kaydı #{latest.Id}/{LoreCatalog.TotalChapters} — {latest.Title}]</color> " +
                 $"\"{latest.StoryText}\"{nextInfo}");
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"Lore ozeti gonderilemedi: {ex.Message}");
+            Plugin.Log.LogDebug($"Seyir defteri özeti gönderilemedi: {ex.Message}");
         }
     }
 
@@ -276,18 +281,18 @@ internal static class LootFeedbackNotifier
             }
 
             RollStatsSnapshot simStats = simTracker.GetSnapshot();
-            string plainSummary = AsciiTurkish.Sanitize(
-                $"[BarrelLoot Test ({count} varil | {progEval.StageDisplayName})] " +
-                $"Olasilikli Ek: {simStats.EverydayBonusCount}/{count} | Nadir: {simStats.RareSalvageCount} | " +
+            string summary =
+                $"[BarrelLoot Test ({count} varil • {progEval.StageDisplayName})] " +
+                $"Olasılıklı Ek: {simStats.EverydayBonusCount}/{count} • Nadir: {simStats.RareSalvageCount} • " +
                 $"Kademe: {simStats.TriggeredCount}/{count} ({simStats.ObservedTriggerRate:P1}) " +
-                $"[5x:{simStats.Tier1Count}, 7x:{simStats.Tier2Count}, 10x:{simStats.Tier3Count}]");
+                $"[5x:{simStats.Tier1Count}, 7x:{simStats.Tier2Count}, 10x:{simStats.Tier3Count}]";
 
-            Plugin.Log.LogInfo(plainSummary);
-            SendLocalSystemMessage($"<color=#6BE3FF>{plainSummary}</color>");
+            Plugin.Log.LogInfo(summary);
+            SendLocalSystemMessage($"<color=#6BE3FF>{summary}</color>");
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"Sohbet simulasyon raporu gonderilemedi: {ex.Message}");
+            Plugin.Log.LogDebug($"Sohbet simülasyon raporu gönderilemedi: {ex.Message}");
         }
     }
 
@@ -299,7 +304,43 @@ internal static class LootFeedbackNotifier
             return;
         }
 
-        chat.chatFieldController!.CreateLocalChatMessage(AsciiTurkish.Sanitize(message));
+        string safeChatText = CanChatRenderTurkishUnicode(chat)
+            ? message
+            : AsciiTurkish.Sanitize(message);
+
+        chat.chatFieldController!.CreateLocalChatMessage(safeChatText);
+    }
+
+    private static bool CanChatRenderTurkishUnicode(ChatManager chat)
+    {
+        try
+        {
+            if (Chainloader.PluginInfos != null && Chainloader.PluginInfos.ContainsKey(TurkishLocalizationGuid))
+            {
+                return true;
+            }
+
+            Text? sampleChatText = chat.chatFieldController != null
+                ? chat.chatFieldController.GetComponentInChildren<Text>(includeInactive: true)
+                : null;
+
+            if (sampleChatText != null && sampleChatText.font != null)
+            {
+                Font f = sampleChatText.font;
+                if (f.dynamic)
+                {
+                    f.RequestCharactersInTexture("ğşİı", 14, FontStyle.Normal);
+                }
+
+                return f.HasCharacter('ğ') && f.HasCharacter('ş') && f.HasCharacter('İ');
+            }
+        }
+        catch
+        {
+            // Güvenli ASCII yedeğine düş
+        }
+
+        return false;
     }
 
     private static void BroadcastOrShowMilestone(GlobalSyncPayload payload)
@@ -346,7 +387,7 @@ internal static class LootFeedbackNotifier
             Network_Player? player = chat?.network?.GetPlayerFromID(steamId);
             if (player != null && player.characterSettings != null && !string.IsNullOrWhiteSpace(player.characterSettings.Name))
             {
-                return AsciiTurkish.Sanitize(player.characterSettings.Name);
+                return player.characterSettings.Name.Trim();
             }
         }
         catch

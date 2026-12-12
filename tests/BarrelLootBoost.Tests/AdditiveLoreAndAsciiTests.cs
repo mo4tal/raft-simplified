@@ -8,9 +8,6 @@ public class AdditiveLoreAndAsciiTests
     [Fact]
     public void PureAddGuarantee_VanillaFivePlanksPlusBonusNeverSetsToFive_AlwaysAddsOnTop()
     {
-        // Kullanicinin birebir senaryosu:
-        // Vanilla varilden zaten 5 tahta (Plank) geliyorken mod +5 veya katmanli bonus verdiginde
-        // sonuc ASLA 5'e sabitlenmez ("set"), 5'in USTUNE eklenir ("add").
         var observedVanilla = new[]
         {
             new VanillaLootEntry("Plank", 5, isStackable: true),
@@ -29,8 +26,6 @@ public class AdditiveLoreAndAsciiTests
             rareSalvageChance: 0f,
             enableLoreDrops: false);
 
-        // Normal varil (kademe yok, yalnizca +5 Plank olasilikli ek esya):
-        // surge roll = 0.80 (miss), baseSupply roll = 0.80 < 1.0 (hit), min==max==5 (kuyruk harcamaz), index=0 (Plank)
         var tracker = new BarrelRollTracker();
         var rng = new ScriptedRandomSource(0.80f, 0);
 
@@ -48,7 +43,6 @@ public class AdditiveLoreAndAsciiTests
         int addedPlank = plan.TotalAdditiveGrants.Where(g => g.ItemName == "Plank").Sum(g => g.Amount);
         Assert.Equal(5, addedPlank);
 
-        // Vanilla 5 zaten envantere girdi + mod 5 ekledi => Toplam = 10 Plank!
         int finalInventoryPlank = observedVanilla.Single(v => v.ItemName == "Plank").Amount + addedPlank;
         Assert.Equal(10, finalInventoryPlank);
         Assert.DoesNotContain(plan.TotalAdditiveGrants, g => g.ItemName == "Blueprint_Reciever");
@@ -63,7 +57,6 @@ public class AdditiveLoreAndAsciiTests
             new VanillaLootEntry("Blueprint_Antenna", 1, isStackable: false),
         };
 
-        // Multiplier = 5 => Vanilla 5 Plank zaten eklendi, uzerine +(5-1)*5 = +20 Plank eklenmeli
         IReadOnlyList<ItemGrant> surgeAdditives = BarrelLootEngine.ComputeAdditiveVanillaSurgeGrants(
             observedVanilla,
             multiplier: 5,
@@ -119,7 +112,6 @@ public class AdditiveLoreAndAsciiTests
             }
         }
 
-        // Soft Pity aktifken 5.000 denemede asla 40+ varillik kuraklik yasanamaz
         Assert.InRange(maxDryStreak, 1, 35);
     }
 
@@ -128,7 +120,6 @@ public class AdditiveLoreAndAsciiTests
     {
         ProgressionOptions opts = ProgressionOptions.CreateDefault();
 
-        // Evre 0'da 100 XP birikse bile seviye Sv.3 (Evre 0 Tavani) olur ama XP kaybolmaz
         DetailedMasteryInfo cappedAtStage0 = ProgressionEvaluator.EvaluateMastery(
             ProgressionStage.Stage0_EarlyRaft,
             salvageXp: 100,
@@ -140,7 +131,6 @@ public class AdditiveLoreAndAsciiTests
         Assert.Equal(100, cappedAtStage0.SalvageXp);
         Assert.Contains("Smelter", cappedAtStage0.NextStageHowToUpgrade);
 
-        // Oyuncu Eritme Firini'ni arastirdigi anda (Evre 1) birikmis 100 XP ile dogrudan Sv.6'ya sicrar!
         DetailedMasteryInfo unlockedStage1 = ProgressionEvaluator.EvaluateMastery(
             ProgressionStage.Stage1_SmelterMetal,
             salvageXp: 100,
@@ -149,7 +139,6 @@ public class AdditiveLoreAndAsciiTests
         Assert.Equal(6, unlockedStage1.Level);
         Assert.Equal(3, unlockedStage1.SubDegree);
 
-        // Evre 4 + 600 XP => Sv.15 Maksimum seviye
         DetailedMasteryInfo maxMastery = ProgressionEvaluator.EvaluateMastery(
             ProgressionStage.Stage4_TitaniumElectric,
             salvageXp: 600,
@@ -217,7 +206,7 @@ public class AdditiveLoreAndAsciiTests
     }
 
     [Fact]
-    public void GlobalSyncProtocol_RoundTripsAllEventsAndSanitizesDelimiters()
+    public void GlobalSyncProtocol_KeepsWirePureAsciiWhileSupportingNaturalTurkishAndAsciiFallbackChat()
     {
         var cases = new[]
         {
@@ -242,8 +231,15 @@ public class AdditiveLoreAndAsciiTests
             Assert.Equal(original.IsArmoredBlock, decoded.IsArmoredBlock);
             Assert.Equal(original.BlockHealthPercent, decoded.BlockHealthPercent);
 
-            string announcement = GlobalSyncProtocol.FormatGlobalChatAnnouncement(decoded, "Çağrı_Şahin");
-            Assert.True(AsciiTurkish.IsPureAsciiPrintable(announcement));
+            string naturalTurkish = GlobalSyncProtocol.FormatGlobalChatAnnouncement(decoded, "Çağrı_Şahin", asciiFallback: false);
+            string asciiFallback = GlobalSyncProtocol.FormatGlobalChatAnnouncement(decoded, "Çağrı_Şahin", asciiFallback: true);
+            Assert.True(AsciiTurkish.IsPureAsciiPrintable(asciiFallback));
+
+            if (original.Kind != GlobalSyncEventKind.StateSync)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(naturalTurkish));
+                Assert.False(AsciiTurkish.IsPureAsciiPrintable(naturalTurkish));
+            }
         }
 
         Assert.False(GlobalSyncProtocol.TryDecode("merhaba arkadaslar", out _));
@@ -251,33 +247,90 @@ public class AdditiveLoreAndAsciiTests
     }
 
     [Fact]
-    public void AsciiTurkish_AllInGameCatalogAndGuidanceStringsArePurePrintableAscii()
+    public void ProperTurkishTextsAndAsciiFallback_AreNaturalWellFormedAndGracefullySanitizable()
     {
         string dirty = "Türkçe karakter testi: ğĞüÜşŞıİöÖçÇ → — • … “Örnek” ✓";
         string clean = AsciiTurkish.Sanitize(dirty);
         Assert.True(AsciiTurkish.IsPureAsciiPrintable(clean));
         Assert.Contains("Turkce karakter testi: gGuUsSiIoOcC -> - * ... \"Ornek\" OK", clean);
 
-        foreach (ProgressionStage stage in Enum.GetValues<ProgressionStage>())
-        {
-            Assert.True(AsciiTurkish.IsPureAsciiPrintable(ProgressionEvaluator.GetStageDisplayName(stage)));
-            Assert.True(AsciiTurkish.IsPureAsciiPrintable(ProgressionEvaluator.GetNextStageGuidance(stage)));
-
-            for (int xp = 0; xp <= 600; xp += 25)
-            {
-                DetailedMasteryInfo m = ProgressionEvaluator.EvaluateMastery(stage, xp);
-                Assert.True(AsciiTurkish.IsPureAsciiPrintable(m.LevelTitle));
-                Assert.True(AsciiTurkish.IsPureAsciiPrintable(m.NextStageHowToUpgrade));
-                Assert.True(AsciiTurkish.IsPureAsciiPrintable(m.ProgressSummaryLine));
-            }
-        }
-
         foreach (LoreChapter ch in LoreCatalog.All)
         {
             Assert.True(AsciiTurkish.IsPureAsciiPrintable(ch.CodeName));
-            Assert.True(AsciiTurkish.IsPureAsciiPrintable(ch.Title));
-            Assert.True(AsciiTurkish.IsPureAsciiPrintable(ch.StoryText));
-            Assert.True(AsciiTurkish.IsPureAsciiPrintable(ch.NextHint));
+            Assert.False(string.IsNullOrWhiteSpace(ch.Title));
+            Assert.False(string.IsNullOrWhiteSpace(ch.StoryText));
+            Assert.False(string.IsNullOrWhiteSpace(ch.NextHint));
+
+            // Doğal Türkçe metinler ASCII'ye zorlanmamış olmalı ve zarifçe ASCII'ye dönüştürülebilmeli
+            Assert.True(AsciiTurkish.IsPureAsciiPrintable(AsciiTurkish.Sanitize(ch.Title)));
+            Assert.True(AsciiTurkish.IsPureAsciiPrintable(AsciiTurkish.Sanitize(ch.StoryText)));
         }
+
+        Assert.Contains("ç", LoreCatalog.GetById(1)!.Title);
+        Assert.Contains("ı", ProgressionEvaluator.EvaluateMastery(ProgressionStage.Stage0_EarlyRaft, 0).LevelTitle);
+        Assert.Contains("ş", ProgressionEvaluator.GetNextStageGuidance(ProgressionStage.Stage0_EarlyRaft));
+    }
+
+    [Fact]
+    public void BarrelUiFormatter_BuildsCleanSentenceCaseModelsAndAccuratePaginationStates()
+    {
+        Assert.Equal("‹", BarrelUiFormatter.PrevButtonGlyph);
+        Assert.Equal("›", BarrelUiFormatter.NextButtonGlyph);
+
+        DetailedMasteryInfo m0 = ProgressionEvaluator.EvaluateMastery(ProgressionStage.Stage0_EarlyRaft, salvageXp: 3);
+
+        // 0 kayıt açıkken: 0 / 15, her iki yön kapalı, sarkık '|' yok
+        BarrelGuideViewModel emptyGuide = BarrelUiFormatter.BuildGuideModel(
+            ProgressionStage.Stage0_EarlyRaft,
+            m0,
+            totalBarrels: 4,
+            sharedLoreMask: 0u,
+            requestedLoreChapterId: 0);
+
+        Assert.Equal("Sal İlerlemesi ve Ufuk Konvoyu", emptyGuide.HeaderTitle);
+        Assert.Equal("0 / 15", emptyGuide.LorePageIndicator);
+        Assert.False(emptyGuide.CanNavigatePreviousLore);
+        Assert.False(emptyGuide.CanNavigateNextLore);
+        Assert.DoesNotContain("|", emptyGuide.PersonalSummaryLine);
+        Assert.DoesNotContain("|", emptyGuide.GlobalSummaryLine);
+        Assert.InRange(emptyGuide.XpFillRatio, 0.24f, 0.26f);
+
+        // Kayıt 1, 2 ve 3 açıkken sayfalama: 1 -> ileri açık / geri kapalı; 2 -> her ikisi açık; 3 -> geri açık / ileri kapalı
+        uint mask123 = LoreCatalog.MarkUnlocked(LoreCatalog.MarkUnlocked(LoreCatalog.MarkUnlocked(0u, 1), 2), 3);
+
+        BarrelGuideViewModel onChapter1 = BarrelUiFormatter.BuildGuideModel(
+            ProgressionStage.Stage0_EarlyRaft,
+            m0,
+            totalBarrels: 30,
+            sharedLoreMask: mask123,
+            requestedLoreChapterId: 1);
+        Assert.Equal(1, onChapter1.ResolvedLoreChapterId);
+        Assert.Equal("1 / 15", onChapter1.LorePageIndicator);
+        Assert.False(onChapter1.CanNavigatePreviousLore);
+        Assert.True(onChapter1.CanNavigateNextLore);
+
+        int nextId = BarrelUiFormatter.FindAdjacentUnlockedChapter(mask123, onChapter1.ResolvedLoreChapterId, +1);
+        Assert.Equal(2, nextId);
+
+        BarrelGuideViewModel onChapter2 = BarrelUiFormatter.BuildGuideModel(
+            ProgressionStage.Stage0_EarlyRaft,
+            m0,
+            totalBarrels: 30,
+            sharedLoreMask: mask123,
+            requestedLoreChapterId: nextId);
+        Assert.Equal("2 / 15", onChapter2.LorePageIndicator);
+        Assert.True(onChapter2.CanNavigatePreviousLore);
+        Assert.True(onChapter2.CanNavigateNextLore);
+
+        BarrelGuideViewModel onLatestDefault = BarrelUiFormatter.BuildGuideModel(
+            ProgressionStage.Stage0_EarlyRaft,
+            m0,
+            totalBarrels: 30,
+            sharedLoreMask: mask123,
+            requestedLoreChapterId: 0);
+        Assert.Equal(3, onLatestDefault.ResolvedLoreChapterId);
+        Assert.Equal("3 / 15", onLatestDefault.LorePageIndicator);
+        Assert.True(onLatestDefault.CanNavigatePreviousLore);
+        Assert.False(onLatestDefault.CanNavigateNextLore);
     }
 }

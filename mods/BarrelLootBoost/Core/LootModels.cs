@@ -78,7 +78,7 @@ public sealed class LootTierDefinition
         int plasticAmount)
     {
         Id = id;
-        DisplayName = AsciiTurkish.Sanitize(displayName);
+        DisplayName = (displayName ?? string.Empty).Trim();
         Chance = chance;
         Multiplier = multiplier;
         CookedVegetableAmount = cookedVegetableAmount;
@@ -225,7 +225,7 @@ public sealed class BarrelLootSettings
         return new BarrelLootSettings(
             tier1: new LootTierDefinition(
                 id: "Tier1",
-                displayName: "Bereketli Akinti (+5x)",
+                displayName: "Bereketli Akıntı (+5x)",
                 chance: 0.05f,
                 multiplier: 5,
                 cookedVegetableAmount: 5,
@@ -237,7 +237,7 @@ public sealed class BarrelLootSettings
                 plasticAmount: 3),
             tier2: new LootTierDefinition(
                 id: "Tier2",
-                displayName: "Konvoy Zulasi (+7x)",
+                displayName: "Konvoy Zulası (+7x)",
                 chance: 0.03f,
                 multiplier: 7,
                 cookedVegetableAmount: 5,
@@ -249,7 +249,7 @@ public sealed class BarrelLootSettings
                 plasticAmount: 5),
             tier3: new LootTierDefinition(
                 id: "Tier3",
-                displayName: "Efsanevi Tufan Kasasi (+10x)",
+                displayName: "Efsanevi Tufan Kasası (+10x)",
                 chance: 0.01f,
                 multiplier: 10,
                 cookedVegetableAmount: 8,

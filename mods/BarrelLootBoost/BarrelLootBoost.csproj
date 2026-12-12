@@ -2,7 +2,22 @@
   <PropertyGroup>
     <AssemblyName>BarrelLootBoost</AssemblyName>
     <RootNamespace>RaftSimplified.BarrelLootBoost</RootNamespace>
-    <Version>2.0.0</Version>
-    <Description>Saf ADD varil/kasa ganimet motoru, katmanli olasilik + soft-pity, 15 seviyeli komutsuz ilerleme rehberi ve 15 bolumluk Ufuk Konvoyu Lore hikayesi.</Description>
+    <Version>3.0.0</Version>
+    <Description>Saf ADD varil/kasa ganimet motoru, katmanlı olasılık + soft-pity, keskin SDF Türkçe ilerleme arayüzü ve 15 bölümlük Ufuk Konvoyu seyir defteri.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>$(RaftManagedDir)/Unity.TextMeshPro.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextCoreFontEngineModule">
+      <HintPath>$(RaftManagedDir)/UnityEngine.TextCoreFontEngineModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextCoreTextEngineModule">
+      <HintPath>$(RaftManagedDir)/UnityEngine.TextCoreTextEngineModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
 </Project>

@@ -1,15 +1,17 @@
 using System;
 using RaftSimplified.BarrelLootBoost.Core;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace RaftSimplified.BarrelLootBoost.Runtime;
 
 /// <summary>
-/// Vanilla Raft gorunumune uyumlu, ekrani bogmayan iki katmanli bilgi arayuzu:
-/// 1) Oyun sirasinda sag ustte cok sade 2 satirlik Global Sal + Kisisel Seviye rozeti (F8 ile gizlenebilir).
-/// 2) Envanter (Tab, sandik kapali) acildiginda komutsuz "Nasil Gelistirilir?" rehberi + Konvoy Lore okuyucu.
-/// Tum metinler %100 ASCII Turkce olarak cizilir (kutu karakter cikmaz).
+/// Vanilya Raft'in ahsap/parsomen estetigiyle %100 uyumlu, sifir bulaniklik (SDF TextMeshProUGUI)
+/// ve sifir kare-basi GC tahsisati (0 B/frame) ile calisan iki katmanli bilgi arayuzu:
+/// 1) Oyun sirasinda sag ustte hafif, dikkat dagitmayan 2 satirlik Sal &amp; Ustalik rozeti (F8 ile gizlenebilir).
+/// 2) Envanter (Tab, sandik kapali) acildiginda envanter izgarasi ve Sort butonuyla asla cakismayan
+///    ferah "Sal Ilerlemesi ve Ufuk Konvoyu" rehber karti + etkilesimli Seyir Defteri okuyucusu.
 /// </summary>
 internal sealed class BarrelStatusUiController : MonoBehaviour
 {
@@ -17,32 +19,51 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
 
     private Canvas? _canvas;
     private GraphicRaycaster? _raycaster;
-    private Font? _raftFont;
+    private TMP_FontAsset? _sdfFont;
 
+    // 1) Sag ust kompakt F8 HUD rozeti
     private GameObject? _hudBadgeRoot;
-    private Text? _hudGlobalLine;
-    private Text? _hudPersonalLine;
+    private TextMeshProUGUI? _hudGlobalLine;
+    private TextMeshProUGUI? _hudPersonalLine;
 
+    // 2) Envanter (Tab) Ilerleme Rehberi & Konvoy Seyir Defteri karti
     private GameObject? _guideCardRoot;
-    private Text? _guideHeaderText;
-    private Text? _guideGlobalText;
-    private Text? _guidePersonalText;
+    private TextMeshProUGUI? _guideHeaderText;
+    private TextMeshProUGUI? _guideHotkeyHintText;
+    private TextMeshProUGUI? _guideGlobalText;
+    private TextMeshProUGUI? _guidePersonalText;
     private Image? _xpFillBar;
-    private Text? _guideHowToText;
-    private Text? _loreTitleText;
-    private Text? _loreBodyText;
+    private TextMeshProUGUI? _xpBarLabelText;
+    private TextMeshProUGUI? _guideHowToText;
+    private TextMeshProUGUI? _loreTitleText;
+    private TextMeshProUGUI? _lorePageText;
+    private TextMeshProUGUI? _loreBodyText;
     private Button? _prevLoreBtn;
+    private TextMeshProUGUI? _prevLoreBtnLabel;
     private Button? _nextLoreBtn;
+    private TextMeshProUGUI? _nextLoreBtnLabel;
 
     private bool _hudUserHidden;
     private int _selectedLoreChapterId;
-    private float _nextRefreshTime;
+    private bool _forceDirty = true;
+    private float _nextStateCheckTime;
 
     // Ortak (Global) Sal durumu
     private ProgressionStage _globalStage = ProgressionStage.Stage0_EarlyRaft;
     private uint _globalLoreMask;
     private string _activeAttackBanner = string.Empty;
     private float _attackBannerExpiresAt;
+
+    // Sifir-tahsisat (0 B/frame) durum izleme onbellegi: degerler degismedikce string uretilmez
+    private ProgressionStage _renderedStage = (ProgressionStage)(-1);
+    private int _renderedXp = -1;
+    private int _renderedBarrels = -1;
+    private uint _renderedLoreMask = uint.MaxValue;
+    private int _renderedSelectedChapter = -1;
+    private bool _renderedGuideMode;
+    private bool _renderedScalingEnabled;
+    private KeyCode _renderedHotkey = KeyCode.None;
+    private string _renderedAttackBanner = string.Empty;
 
     public static void EnsureInitialized()
     {
@@ -82,12 +103,13 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         if (payload.Kind == GlobalSyncEventKind.RaftAttackAlert)
         {
             _instance._activeAttackBanner = payload.IsArmoredBlock
-                ? $"[!] Saldiri: 2x Zirh (%{payload.BlockHealthPercent})"
-                : $"[!] Saldiri Altinda (%{payload.BlockHealthPercent})";
+                ? $"[!] Saldırı: 2x Zırh (%{payload.BlockHealthPercent})"
+                : $"[!] Saldırı Altında (%{payload.BlockHealthPercent})";
             _instance._attackBannerExpiresAt = Time.unscaledTime + 7.5f;
         }
 
-        _instance._nextRefreshTime = 0f;
+        _instance._forceDirty = true;
+        _instance._nextStateCheckTime = 0f;
     }
 
     public static void RequestImmediateRefresh(int focusLoreChapterId = 0)
@@ -102,7 +124,8 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
             _instance._selectedLoreChapterId = focusLoreChapterId;
         }
 
-        _instance._nextRefreshTime = 0f;
+        _instance._forceDirty = true;
+        _instance._nextStateCheckTime = 0f;
     }
 
     public static void ResetSessionState()
@@ -117,13 +140,23 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         _instance._activeAttackBanner = string.Empty;
         _instance._attackBannerExpiresAt = 0f;
         _instance._selectedLoreChapterId = 0;
-        _instance._nextRefreshTime = 0f;
+        _instance._forceDirty = true;
+        _instance._nextStateCheckTime = 0f;
     }
 
     private void Awake()
     {
         gameObject.hideFlags |= HideFlags.HideAndDontSave;
+        hideFlags |= HideFlags.HideAndDontSave;
         BuildCanvasHierarchy();
+    }
+
+    private void OnDestroy()
+    {
+        if (ReferenceEquals(_instance, this))
+        {
+            _instance = null;
+        }
     }
 
     private void Update()
@@ -149,14 +182,17 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
             KeyCode toggleKey = Plugin.Settings.ToggleHudKey.Value;
             if (toggleKey != KeyCode.None &&
                 !ChatTextFieldController.IsChatWindowSelected &&
+                !KeybindInterface.AssigningKey &&
                 Input.GetKeyDown(toggleKey))
             {
                 _hudUserHidden = !_hudUserHidden;
-                _nextRefreshTime = 0f;
+                _forceDirty = true;
+                _nextStateCheckTime = 0f;
             }
 
             PlayerInventory? playerInv = ComponentManager<PlayerInventory>.Value;
-            AdoptVanillaFontIfAvailable(playerInv);
+            CanvasHelper? canvasHelper = ComponentManager<CanvasHelper>.Value;
+            bool vanillaHudVisible = canvasHelper == null || canvasHelper.UIState;
 
             bool inventoryAloneOpen =
                 CanvasHelper.ActiveMenu == MenuType.Inventory &&
@@ -170,22 +206,38 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
                              inventoryAloneOpen &&
                              Plugin.Settings.ShowInventoryGuidePanel.Value;
 
-            bool showHud = !pauseOrOtherBlockingMenu &&
+            bool showHud = vanillaHudVisible &&
+                           !pauseOrOtherBlockingMenu &&
                            !showGuide &&
                            !_hudUserHidden &&
                            Plugin.Settings.ShowCompactHudStatus.Value;
 
             SetAllVisible(hudVisible: showHud, guideVisible: showGuide);
 
-            if ((showHud || showGuide) && Time.unscaledTime >= _nextRefreshTime)
+            if (!showHud && !showGuide)
             {
-                _nextRefreshTime = Time.unscaledTime + 0.45f;
-                RefreshContent(showGuide);
+                return;
             }
+
+            // Envanter rehberi ilk kez acildiginda aninda taze cizim zorla
+            if (showGuide && !_renderedGuideMode)
+            {
+                _forceDirty = true;
+                _nextStateCheckTime = 0f;
+            }
+
+            float now = Time.unscaledTime;
+            if (!_forceDirty && now < _nextStateCheckTime)
+            {
+                return;
+            }
+
+            _nextStateCheckTime = now + 0.45f;
+            RefreshContentIfChanged(showGuide, now);
         }
         catch (Exception ex)
         {
-            Plugin.Log?.LogDebug($"Durum UI guncellenirken hata: {ex.Message}");
+            Plugin.Log?.LogDebug($"Durum UI güncellenirken hata: {ex.Message}");
         }
     }
 
@@ -207,223 +259,207 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         }
     }
 
-    private void RefreshContent(bool refreshFullGuide)
+    private void RefreshContentIfChanged(bool showFullGuide, float now)
     {
+        EnsureFontReady();
         WorldProgressStore.EnsureActiveWorldLoaded(Plugin.RollTracker);
 
         ProgressionOptions progOpts = Plugin.Settings.BuildProgressionOptions();
-        ProgressionEvaluation eval = progOpts.EnableProgressionScaling
-            ? RaftProgressionReader.EvaluateCurrent(progOpts, out _)
-            : new ProgressionEvaluation(
-                ProgressionStage.Stage0_EarlyRaft,
-                "Klasik Mod",
-                "Seviyelendirme kapali",
-                ProgressionSnapshot.Empty,
-                "Progression ayari acilarak 15 seviye etkinlestirilebilir.");
+        ProgressionStage evalStage = progOpts.EnableProgressionScaling
+            ? RaftProgressionReader.EvaluateCurrent(progOpts, out _).Stage
+            : ProgressionStage.Stage0_EarlyRaft;
 
-        RollStatsSnapshot stats = Plugin.RollTracker.GetSnapshot();
-        ProgressionStage sharedStage = eval.Stage > _globalStage ? eval.Stage : _globalStage;
+        ProgressionStage sharedStage = evalStage > _globalStage ? evalStage : _globalStage;
         _globalStage = sharedStage;
 
-        uint sharedLoreMask = stats.UnlockedLoreMask | _globalLoreMask;
+        int currentXp = Plugin.RollTracker.SalvageXp;
+        int currentBarrels = Plugin.RollTracker.TotalBarrels;
+        uint sharedLoreMask = Plugin.RollTracker.UnlockedLoreMask | _globalLoreMask;
         _globalLoreMask = sharedLoreMask;
 
-        DetailedMasteryInfo mastery = ProgressionEvaluator.EvaluateMastery(sharedStage, stats.SalvageXp, progOpts);
-        int unlockedLoreCount = LoreCatalog.CountUnlocked(sharedLoreMask);
-
-        string attackSuffix = (Time.unscaledTime < _attackBannerExpiresAt && !string.IsNullOrEmpty(_activeAttackBanner))
-            ? $"  <color=#FFB067>{_activeAttackBanner}</color>"
+        string effectiveBanner = (now < _attackBannerExpiresAt && !string.IsNullOrEmpty(_activeAttackBanner))
+            ? _activeAttackBanner
             : string.Empty;
 
-        string stageShort = ProgressionEvaluator.GetStageDisplayName(sharedStage);
+        KeyCode currentHotkey = Plugin.Settings.ToggleHudKey.Value;
+
+        // Sifir-tahsisat kapisi: tum durum degerleri ayniysa HICBIR string bicimlendirmesi yapma!
+        if (!_forceDirty &&
+            _renderedStage == sharedStage &&
+            _renderedXp == currentXp &&
+            _renderedBarrels == currentBarrels &&
+            _renderedLoreMask == sharedLoreMask &&
+            _renderedSelectedChapter == _selectedLoreChapterId &&
+            _renderedGuideMode == showFullGuide &&
+            _renderedScalingEnabled == progOpts.EnableProgressionScaling &&
+            _renderedHotkey == currentHotkey &&
+            string.Equals(_renderedAttackBanner, effectiveBanner, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        DetailedMasteryInfo mastery = ProgressionEvaluator.EvaluateMastery(sharedStage, currentXp, progOpts);
+
+        BarrelHudViewModel hudVm = BarrelUiFormatter.BuildHudModel(
+            sharedStage,
+            mastery,
+            sharedLoreMask,
+            effectiveBanner);
+
         if (_hudGlobalLine != null)
         {
-            _hudGlobalLine.text = AsciiTurkish.Sanitize(
-                $"<color=#DFC08E>SAL:</color> {stageShort}  |  <color=#8ED8F8>Konvoy:</color> {unlockedLoreCount}/{LoreCatalog.TotalChapters}{attackSuffix}");
+            _hudGlobalLine.text = hudVm.GlobalLine;
         }
 
         if (_hudPersonalLine != null)
         {
-            string xpPart = mastery.IsMaxLevel
-                ? $"XP {mastery.SalvageXp} (MAKS)"
-                : (mastery.IsWaitingForNextStage
-                    ? $"XP {mastery.SalvageXp} (Evre Bekliyor)"
-                    : $"XP {mastery.SalvageXp}/{mastery.NextDegreeTargetXp}");
-
-            _hudPersonalLine.text = AsciiTurkish.Sanitize(
-                $"<color=#A9E59B>SEN:</color> Sv.{mastery.Level}/15 ({mastery.LevelTitle})  |  {xpPart}  |  +{mastery.RelativeLuckBonus * 100f:0.#}% Bereket");
+            _hudPersonalLine.text = hudVm.PersonalLine;
         }
 
-        if (!refreshFullGuide)
+        if (showFullGuide)
         {
-            return;
-        }
+            BarrelGuideViewModel guideVm = BarrelUiFormatter.BuildGuideModel(
+                sharedStage: sharedStage,
+                mastery: mastery,
+                totalBarrels: currentBarrels,
+                sharedLoreMask: sharedLoreMask,
+                requestedLoreChapterId: _selectedLoreChapterId,
+                hotkeyLabel: currentHotkey.ToString(),
+                activeAttackBanner: effectiveBanner);
 
-        if (_guideHeaderText != null)
-        {
-            _guideHeaderText.text = AsciiTurkish.Sanitize("SAL SEVIYESI VE UFUK KONVOYU REHBERI");
-        }
+            _selectedLoreChapterId = guideVm.ResolvedLoreChapterId;
 
-        if (_guideGlobalText != null)
-        {
-            string globalAttackLine = (Time.unscaledTime < _attackBannerExpiresAt && !string.IsNullOrEmpty(_activeAttackBanner))
-                ? $"\n<color=#FFB067>Ortak Uyari: {_activeAttackBanner}</color>"
-                : string.Empty;
-
-            _guideGlobalText.text = AsciiTurkish.Sanitize(
-                $"<color=#E6C58E>Ortak Sal Evresi:</color> {stageShort}  |  <color=#8ED8F8>Acilan Kayit:</color> {unlockedLoreCount}/{LoreCatalog.TotalChapters}{globalAttackLine}");
-        }
-
-        if (_guidePersonalText != null)
-        {
-            _guidePersonalText.text = AsciiTurkish.Sanitize(
-                $"<color=#A9E59B>Kisisel Ustalik:</color> {mastery.ProgressSummaryLine}  |  Varil: {stats.TotalBarrels}");
-        }
-
-        if (_xpFillBar != null)
-        {
-            float ratio;
-            if (mastery.IsMaxLevel || mastery.IsWaitingForNextStage)
+            if (_guideHeaderText != null)
             {
-                ratio = 1f;
-            }
-            else
-            {
-                int span = Math.Max(1, mastery.NextDegreeTargetXp - mastery.CurrentDegreeStartXp);
-                ratio = Mathf.Clamp01((float)(mastery.SalvageXp - mastery.CurrentDegreeStartXp) / span);
+                _guideHeaderText.text = guideVm.HeaderTitle;
             }
 
-            _xpFillBar.rectTransform.anchorMax = new Vector2(ratio, 1f);
+            if (_guideHotkeyHintText != null)
+            {
+                _guideHotkeyHintText.text = guideVm.HotkeyHint;
+            }
+
+            if (_guideGlobalText != null)
+            {
+                _guideGlobalText.text = guideVm.GlobalSummaryLine;
+            }
+
+            if (_guidePersonalText != null)
+            {
+                _guidePersonalText.text = guideVm.PersonalSummaryLine;
+            }
+
+            if (_xpFillBar != null)
+            {
+                _xpFillBar.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(guideVm.XpFillRatio), 1f);
+            }
+
+            if (_xpBarLabelText != null)
+            {
+                _xpBarLabelText.text = guideVm.XpBarLabel;
+            }
+
+            if (_guideHowToText != null)
+            {
+                _guideHowToText.text = guideVm.GuidanceBlockText;
+            }
+
+            if (_loreTitleText != null)
+            {
+                _loreTitleText.text = guideVm.LoreHeaderText;
+            }
+
+            if (_lorePageText != null)
+            {
+                _lorePageText.text = guideVm.LorePageIndicator;
+            }
+
+            if (_loreBodyText != null)
+            {
+                _loreBodyText.text = guideVm.LoreBodyText;
+            }
+
+            SetLoreButtonsState(guideVm.CanNavigatePreviousLore, guideVm.CanNavigateNextLore);
         }
 
-        if (_guideHowToText != null)
-        {
-            LoreChapter? nextLore = LoreCatalog.GetNextLocked(sharedLoreMask);
-            string nextLoreHint = nextLore != null
-                ? $"Siradaki Konvoy Kaydi (#{nextLore.Id}): Sv.{nextLore.RequiredLevel} ve {nextLore.RequiredSalvageXp} XP ({nextLore.NextHint})"
-                : "Tum 15 Ufuk Konvoyu kaydi acildi!";
-
-            _guideHowToText.text = AsciiTurkish.Sanitize(
-                $"<color=#FFD27D>Nasil Gelistirilir?</color> {mastery.NextStageHowToUpgrade}\n" +
-                $"<color=#8ED8F8>Hedef Ipucu:</color> {nextLoreHint}");
-        }
-
-        RefreshLoreReaderSection(sharedLoreMask);
+        _renderedStage = sharedStage;
+        _renderedXp = currentXp;
+        _renderedBarrels = currentBarrels;
+        _renderedLoreMask = sharedLoreMask;
+        _renderedSelectedChapter = _selectedLoreChapterId;
+        _renderedGuideMode = showFullGuide;
+        _renderedScalingEnabled = progOpts.EnableProgressionScaling;
+        _renderedHotkey = currentHotkey;
+        _renderedAttackBanner = effectiveBanner;
+        _forceDirty = false;
     }
 
-    private void RefreshLoreReaderSection(uint sharedLoreMask)
-    {
-        if (_loreTitleText == null || _loreBodyText == null)
-        {
-            return;
-        }
-
-        if (sharedLoreMask == 0u)
-        {
-            _loreTitleText.text = AsciiTurkish.Sanitize("Konvoy Seyir Defteri (Henuz Kayit Acilmadi)");
-            _loreBodyText.text = AsciiTurkish.Sanitize(
-                "Denizdeki varil ve kasalari topladikca (3 XP'den itibaren) Ufuk Konvoyu'nun muhurlu " +
-                "hikaye kayitlari ve ozel ganimetleri burada otomatik acilir.");
-            SetLoreButtonsInteractable(canPrev: false, canNext: false);
-            return;
-        }
-
-        if (_selectedLoreChapterId < 1 || !LoreCatalog.IsUnlocked(sharedLoreMask, _selectedLoreChapterId))
-        {
-            LoreChapter? latest = LoreCatalog.GetLatestUnlocked(sharedLoreMask);
-            _selectedLoreChapterId = latest?.Id ?? 1;
-        }
-
-        LoreChapter? active = LoreCatalog.GetById(_selectedLoreChapterId) ?? LoreCatalog.GetLatestUnlocked(sharedLoreMask);
-        if (active == null)
-        {
-            return;
-        }
-
-        _loreTitleText.text = AsciiTurkish.Sanitize(
-            $"Konvoy Kaydi #{active.Id}/{LoreCatalog.TotalChapters} - {active.Title}");
-        _loreBodyText.text = AsciiTurkish.Sanitize($"\"{active.StoryText}\"");
-
-        bool hasPrev = FindAdjacentUnlocked(sharedLoreMask, active.Id, -1) > 0;
-        bool hasNext = FindAdjacentUnlocked(sharedLoreMask, active.Id, +1) > 0;
-        SetLoreButtonsInteractable(hasPrev, hasNext);
-    }
-
-    private void SetLoreButtonsInteractable(bool canPrev, bool canNext)
+    private void SetLoreButtonsState(bool canPrev, bool canNext)
     {
         if (_prevLoreBtn != null)
         {
             _prevLoreBtn.interactable = canPrev;
         }
 
+        if (_prevLoreBtnLabel != null)
+        {
+            _prevLoreBtnLabel.color = canPrev
+                ? new Color(0.98f, 0.90f, 0.72f, 1f)
+                : new Color(0.62f, 0.56f, 0.46f, 0.45f);
+        }
+
         if (_nextLoreBtn != null)
         {
             _nextLoreBtn.interactable = canNext;
+        }
+
+        if (_nextLoreBtnLabel != null)
+        {
+            _nextLoreBtnLabel.color = canNext
+                ? new Color(0.98f, 0.90f, 0.72f, 1f)
+                : new Color(0.62f, 0.56f, 0.46f, 0.45f);
         }
     }
 
     private void CycleLoreChapter(int direction)
     {
         uint mask = _globalLoreMask | Plugin.RollTracker.UnlockedLoreMask;
-        int target = FindAdjacentUnlocked(mask, _selectedLoreChapterId, direction);
+        int target = BarrelUiFormatter.FindAdjacentUnlockedChapter(mask, _selectedLoreChapterId, direction);
         if (target > 0)
         {
             _selectedLoreChapterId = target;
-            RefreshLoreReaderSection(mask);
+            _forceDirty = true;
+            RefreshContentIfChanged(showFullGuide: true, Time.unscaledTime);
         }
     }
 
-    private static int FindAdjacentUnlocked(uint mask, int currentId, int step)
+    private void EnsureFontReady()
     {
-        int cursor = currentId + step;
-        while (cursor >= 1 && cursor <= LoreCatalog.TotalChapters)
-        {
-            if (LoreCatalog.IsUnlocked(mask, cursor))
-            {
-                return cursor;
-            }
-
-            cursor += step;
-        }
-
-        return 0;
-    }
-
-    private void AdoptVanillaFontIfAvailable(PlayerInventory? playerInv)
-    {
-        if (_raftFont != null && _raftFont.name != "Arial")
+        if (_sdfFont != null)
         {
             return;
         }
 
-        Font? candidate = playerInv != null && playerInv.itemNameText != null
-            ? playerInv.itemNameText.font
-            : null;
-
-        if (candidate == null || candidate == _raftFont)
+        _sdfFont = BarrelUiStyle.GetOrCreateCrispTmpFont();
+        if (_sdfFont == null)
         {
             return;
         }
 
-        _raftFont = candidate;
-        ApplyFontToAll(_raftFont);
-    }
-
-    private void ApplyFontToAll(Font font)
-    {
-        Text[] texts = GetComponentsInChildren<Text>(true);
-        for (int i = 0; i < texts.Length; i++)
+        TextMeshProUGUI[] allLabels = GetComponentsInChildren<TextMeshProUGUI>(includeInactive: true);
+        for (int i = 0; i < allLabels.Length; i++)
         {
-            texts[i].font = font;
+            allLabels[i].font = _sdfFont;
         }
     }
 
     private void BuildCanvasHierarchy()
     {
-        _raftFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        _sdfFont = BarrelUiStyle.GetOrCreateCrispTmpFont();
 
         _canvas = gameObject.AddComponent<Canvas>();
         _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        _canvas.pixelPerfect = false;
         _canvas.sortingOrder = 14;
 
         var scaler = gameObject.AddComponent<CanvasScaler>();
@@ -441,195 +477,311 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
 
     private void BuildCompactHudBadge()
     {
-        _hudBadgeRoot = CreatePanel(
+        _hudBadgeRoot = CreateSlicedPanel(
             "CompactHudBadge",
             transform,
+            sprite: BarrelUiStyle.GetPillSprite(),
             anchorMin: new Vector2(1f, 1f),
             anchorMax: new Vector2(1f, 1f),
             pivot: new Vector2(1f, 1f),
-            anchoredPos: new Vector2(-18f, -14f),
-            size: new Vector2(430f, 48f),
-            bgColor: new Color(0.11f, 0.09f, 0.06f, 0.62f),
-            borderColor: new Color(0.70f, 0.56f, 0.35f, 0.40f));
+            anchoredPos: new Vector2(-18f, -16f),
+            size: new Vector2(384f, 48f),
+            tint: new Color(1f, 1f, 1f, 0.90f));
 
-        _hudGlobalLine = CreateText(
+        _hudGlobalLine = CreateTmpLabel(
             "HudGlobalLine",
             _hudBadgeRoot.transform,
-            fontSize: 13,
-            fontStyle: FontStyle.Bold,
-            color: new Color(0.95f, 0.92f, 0.84f, 0.96f),
-            alignment: TextAnchor.MiddleRight);
-        SetStretchRect(_hudGlobalLine.rectTransform, left: 10f, right: 10f, top: 4f, bottom: 24f);
+            fontSize: 12.8f,
+            fontStyle: FontStyles.Bold,
+            color: new Color(0.96f, 0.93f, 0.86f, 0.98f),
+            alignment: TextAlignmentOptions.MidlineRight,
+            autoSize: true,
+            minFontSize: 10.5f);
+        SetStretchRect(_hudGlobalLine.rectTransform, left: 12f, right: 12f, top: 4f, bottom: 24f);
 
-        _hudPersonalLine = CreateText(
+        _hudPersonalLine = CreateTmpLabel(
             "HudPersonalLine",
             _hudBadgeRoot.transform,
-            fontSize: 12,
-            fontStyle: FontStyle.Normal,
-            color: new Color(0.88f, 0.85f, 0.78f, 0.92f),
-            alignment: TextAnchor.MiddleRight);
-        SetStretchRect(_hudPersonalLine.rectTransform, left: 10f, right: 10f, top: 24f, bottom: 4f);
+            fontSize: 11.8f,
+            fontStyle: FontStyles.Normal,
+            color: new Color(0.90f, 0.87f, 0.80f, 0.95f),
+            alignment: TextAlignmentOptions.MidlineRight,
+            autoSize: true,
+            minFontSize: 10f);
+        SetStretchRect(_hudPersonalLine.rectTransform, left: 12f, right: 12f, top: 24f, bottom: 4f);
     }
 
     private void BuildInventoryGuideCard()
     {
-        _guideCardRoot = CreatePanel(
+        // 416px genislik ile sag ust kosede zarif durur; ortadaki PlayerInventory ve Sort butonuna ASLA degmez!
+        _guideCardRoot = CreateSlicedPanel(
             "InventoryConvoyGuideCard",
             transform,
+            sprite: BarrelUiStyle.GetCardFrameSprite(),
             anchorMin: new Vector2(1f, 1f),
             anchorMax: new Vector2(1f, 1f),
             pivot: new Vector2(1f, 1f),
-            anchoredPos: new Vector2(-22f, -20f),
-            size: new Vector2(450f, 250f),
-            bgColor: new Color(0.14f, 0.10f, 0.07f, 0.91f),
-            borderColor: new Color(0.74f, 0.59f, 0.37f, 0.70f));
+            anchoredPos: new Vector2(-20f, -22f),
+            size: new Vector2(416f, 306f),
+            tint: Color.white);
 
-        _guideHeaderText = CreateText(
-            "Header",
+        // Ust Baslik + F8 Ipucu Rozeti
+        _guideHeaderText = CreateTmpLabel(
+            "HeaderTitle",
             _guideCardRoot.transform,
-            fontSize: 14,
-            fontStyle: FontStyle.Bold,
-            color: new Color(1.00f, 0.83f, 0.47f, 1f),
-            alignment: TextAnchor.MiddleLeft);
-        SetTopBox(_guideHeaderText.rectTransform, top: 10f, height: 20f, sidePadding: 14f);
+            fontSize: 15f,
+            fontStyle: FontStyles.Bold,
+            color: new Color(0.98f, 0.84f, 0.52f, 1f),
+            alignment: TextAlignmentOptions.MidlineLeft,
+            autoSize: true,
+            minFontSize: 12.5f);
+        _guideHeaderText.rectTransform.anchorMin = new Vector2(0f, 1f);
+        _guideHeaderText.rectTransform.anchorMax = new Vector2(1f, 1f);
+        _guideHeaderText.rectTransform.pivot = new Vector2(0f, 1f);
+        _guideHeaderText.rectTransform.offsetMin = new Vector2(16f, -34f);
+        _guideHeaderText.rectTransform.offsetMax = new Vector2(-92f, -10f);
 
-        _guideGlobalText = CreateText(
-            "GlobalRow",
+        GameObject hotkeyPill = CreateSlicedPanel(
+            "HotkeyPill",
             _guideCardRoot.transform,
-            fontSize: 12,
-            fontStyle: FontStyle.Normal,
+            sprite: BarrelUiStyle.GetInsetBoxSprite(),
+            anchorMin: new Vector2(1f, 1f),
+            anchorMax: new Vector2(1f, 1f),
+            pivot: new Vector2(1f, 1f),
+            anchoredPos: new Vector2(-14f, -11f),
+            size: new Vector2(72f, 22f),
+            tint: new Color(1f, 1f, 1f, 0.88f));
+
+        _guideHotkeyHintText = CreateTmpLabel(
+            "HotkeyLabel",
+            hotkeyPill.transform,
+            fontSize: 10.5f,
+            fontStyle: FontStyles.Normal,
+            color: new Color(0.84f, 0.78f, 0.66f, 0.95f),
+            alignment: TextAlignmentOptions.Center,
+            autoSize: true,
+            minFontSize: 9f);
+        SetStretchRect(_guideHotkeyHintText.rectTransform, 4f, 4f, 1f, 1f);
+
+        // Sicak ahsap ayirici cizgi
+        var dividerGo = new GameObject("HeaderDivider");
+        dividerGo.transform.SetParent(_guideCardRoot.transform, false);
+        var divRt = dividerGo.AddComponent<RectTransform>();
+        divRt.anchorMin = new Vector2(0f, 1f);
+        divRt.anchorMax = new Vector2(1f, 1f);
+        divRt.pivot = new Vector2(0.5f, 1f);
+        divRt.anchoredPosition = new Vector2(0f, -39f);
+        divRt.sizeDelta = new Vector2(-30f, 1f);
+        var divImg = dividerGo.AddComponent<Image>();
+        divImg.color = new Color(0.68f, 0.54f, 0.34f, 0.32f);
+        divImg.raycastTarget = false;
+
+        // Satir 1: Ortak Sal Evresi + Kayit + Varil
+        _guideGlobalText = CreateTmpLabel(
+            "GlobalSummaryRow",
+            _guideCardRoot.transform,
+            fontSize: 12.2f,
+            fontStyle: FontStyles.Normal,
             color: new Color(0.95f, 0.92f, 0.85f, 1f),
-            alignment: TextAnchor.UpperLeft);
-        SetTopBox(_guideGlobalText.rectTransform, top: 33f, height: 30f, sidePadding: 14f);
+            alignment: TextAlignmentOptions.MidlineLeft,
+            autoSize: true,
+            minFontSize: 10.5f);
+        SetTopBox(_guideGlobalText.rectTransform, top: 45f, height: 20f, sidePadding: 16f);
 
-        _guidePersonalText = CreateText(
-            "PersonalRow",
+        // Satir 2: Kisisel Ustalik + Bereket
+        _guidePersonalText = CreateTmpLabel(
+            "PersonalSummaryRow",
             _guideCardRoot.transform,
-            fontSize: 12,
-            fontStyle: FontStyle.Normal,
-            color: new Color(0.92f, 0.90f, 0.82f, 1f),
-            alignment: TextAnchor.MiddleLeft);
-        SetTopBox(_guidePersonalText.rectTransform, top: 64f, height: 18f, sidePadding: 14f);
+            fontSize: 12.2f,
+            fontStyle: FontStyles.Normal,
+            color: new Color(0.93f, 0.90f, 0.83f, 1f),
+            alignment: TextAlignmentOptions.MidlineLeft,
+            autoSize: true,
+            minFontSize: 10.5f);
+        SetTopBox(_guidePersonalText.rectTransform, top: 67f, height: 20f, sidePadding: 16f);
 
-        // Vanilla ahsap tonlu ince XP cubugu
-        GameObject xpBg = CreatePanel(
-            "XpBarBg",
+        // Yumusak koseli altin-kehribar XP ilerleme cubugu + uzerinde okunakli XP sayaci
+        GameObject xpTrack = CreateSlicedPanel(
+            "XpBarTrack",
             _guideCardRoot.transform,
+            sprite: BarrelUiStyle.GetInsetBoxSprite(),
             anchorMin: new Vector2(0f, 1f),
             anchorMax: new Vector2(1f, 1f),
             pivot: new Vector2(0.5f, 1f),
-            anchoredPos: new Vector2(0f, -86f),
-            size: new Vector2(-28f, 7f),
-            bgColor: new Color(0.06f, 0.05f, 0.04f, 0.85f),
-            borderColor: new Color(0.50f, 0.40f, 0.26f, 0.45f));
+            anchoredPos: new Vector2(0f, -92f),
+            size: new Vector2(-32f, 18f),
+            tint: Color.white);
 
         var fillGo = new GameObject("XpBarFill");
-        fillGo.transform.SetParent(xpBg.transform, false);
-        var fillRect = fillGo.AddComponent<RectTransform>();
-        fillRect.anchorMin = new Vector2(0f, 0f);
-        fillRect.anchorMax = new Vector2(0.35f, 1f);
-        fillRect.offsetMin = Vector2.zero;
-        fillRect.offsetMax = Vector2.zero;
+        fillGo.transform.SetParent(xpTrack.transform, false);
+        var fillRt = fillGo.AddComponent<RectTransform>();
+        fillRt.anchorMin = new Vector2(0f, 0f);
+        fillRt.anchorMax = new Vector2(0.1f, 1f);
+        fillRt.offsetMin = new Vector2(2f, 2f);
+        fillRt.offsetMax = new Vector2(-2f, -2f);
         _xpFillBar = fillGo.AddComponent<Image>();
-        _xpFillBar.color = new Color(0.85f, 0.65f, 0.28f, 0.95f);
+        _xpFillBar.sprite = BarrelUiStyle.GetPillSprite();
+        _xpFillBar.type = Image.Type.Sliced;
+        _xpFillBar.color = new Color(0.84f, 0.60f, 0.22f, 0.92f);
         _xpFillBar.raycastTarget = false;
 
-        _guideHowToText = CreateText(
-            "HowToUpgrade",
-            _guideCardRoot.transform,
-            fontSize: 12,
-            fontStyle: FontStyle.Normal,
-            color: new Color(0.93f, 0.90f, 0.82f, 1f),
-            alignment: TextAnchor.UpperLeft);
-        SetTopBox(_guideHowToText.rectTransform, top: 99f, height: 52f, sidePadding: 14f);
+        _xpBarLabelText = CreateTmpLabel(
+            "XpBarLabel",
+            xpTrack.transform,
+            fontSize: 10.8f,
+            fontStyle: FontStyles.Bold,
+            color: new Color(0.98f, 0.95f, 0.88f, 0.98f),
+            alignment: TextAlignmentOptions.Center,
+            autoSize: true,
+            minFontSize: 9.5f);
+        SetStretchRect(_xpBarLabelText.rectTransform, 8f, 8f, 0f, 0f);
 
-        // Alt bolum: Konvoy Lore defteri
-        GameObject loreBox = CreatePanel(
-            "LoreInnerBox",
+        // Nasil Gelistirilir & Siradaki Hedef Kutusu (genis yukseklik + kelime sarma + otomatik boylandirma => KESILME IMKANSIZ)
+        _guideHowToText = CreateTmpLabel(
+            "HowToUpgradeBlock",
             _guideCardRoot.transform,
+            fontSize: 11.8f,
+            fontStyle: FontStyles.Normal,
+            color: new Color(0.92f, 0.89f, 0.81f, 0.98f),
+            alignment: TextAlignmentOptions.TopLeft,
+            autoSize: true,
+            minFontSize: 10f,
+            wordWrap: true);
+        _guideHowToText.lineSpacing = 6f;
+        SetTopBox(_guideHowToText.rectTransform, top: 117f, height: 66f, sidePadding: 16f);
+
+        // Alt Bolum: Konvoy Seyir Defteri ic karti + gorunur [ ‹ ] 1/15 [ › ] sayfalama kumesi
+        GameObject loreBox = CreateSlicedPanel(
+            "LoreJournalBox",
+            _guideCardRoot.transform,
+            sprite: BarrelUiStyle.GetInsetBoxSprite(),
             anchorMin: new Vector2(0f, 0f),
             anchorMax: new Vector2(1f, 0f),
             pivot: new Vector2(0.5f, 0f),
-            anchoredPos: new Vector2(0f, 10f),
-            size: new Vector2(-24f, 84f),
-            bgColor: new Color(0.09f, 0.07f, 0.05f, 0.72f),
-            borderColor: new Color(0.60f, 0.48f, 0.30f, 0.40f));
+            anchoredPos: new Vector2(0f, 13f),
+            size: new Vector2(-28f, 104f),
+            tint: Color.white);
 
-        _loreTitleText = CreateText(
+        _loreTitleText = CreateTmpLabel(
             "LoreTitle",
             loreBox.transform,
-            fontSize: 12,
-            fontStyle: FontStyle.Bold,
-            color: new Color(1.00f, 0.84f, 0.50f, 1f),
-            alignment: TextAnchor.MiddleLeft);
+            fontSize: 12.5f,
+            fontStyle: FontStyles.Bold,
+            color: new Color(0.98f, 0.84f, 0.50f, 1f),
+            alignment: TextAlignmentOptions.MidlineLeft,
+            autoSize: true,
+            minFontSize: 10.5f);
         _loreTitleText.rectTransform.anchorMin = new Vector2(0f, 1f);
         _loreTitleText.rectTransform.anchorMax = new Vector2(1f, 1f);
         _loreTitleText.rectTransform.pivot = new Vector2(0f, 1f);
-        _loreTitleText.rectTransform.offsetMin = new Vector2(10f, -24f);
-        _loreTitleText.rectTransform.offsetMax = new Vector2(-68f, -4f);
+        _loreTitleText.rectTransform.offsetMin = new Vector2(12f, -29f);
+        _loreTitleText.rectTransform.offsetMax = new Vector2(-124f, -5f);
 
-        _loreBodyText = CreateText(
+        // Sayfalama kumesi: [ ‹ ]  0 / 15  [ › ]
+        _prevLoreBtn = CreateNavButton(
+            "PrevLoreBtn",
+            loreBox.transform,
+            BarrelUiFormatter.PrevButtonGlyph,
+            new Vector2(-88f, -5f),
+            () => CycleLoreChapter(-1),
+            out _prevLoreBtnLabel);
+
+        _lorePageText = CreateTmpLabel(
+            "LorePageIndicator",
+            loreBox.transform,
+            fontSize: 11f,
+            fontStyle: FontStyles.Bold,
+            color: new Color(0.87f, 0.81f, 0.70f, 0.96f),
+            alignment: TextAlignmentOptions.Center,
+            autoSize: false,
+            minFontSize: 10f);
+        _lorePageText.rectTransform.anchorMin = new Vector2(1f, 1f);
+        _lorePageText.rectTransform.anchorMax = new Vector2(1f, 1f);
+        _lorePageText.rectTransform.pivot = new Vector2(1f, 1f);
+        _lorePageText.rectTransform.anchoredPosition = new Vector2(-38f, -5f);
+        _lorePageText.rectTransform.sizeDelta = new Vector2(48f, 22f);
+
+        _nextLoreBtn = CreateNavButton(
+            "NextLoreBtn",
+            loreBox.transform,
+            BarrelUiFormatter.NextButtonGlyph,
+            new Vector2(-8f, -5f),
+            () => CycleLoreChapter(+1),
+            out _nextLoreBtnLabel);
+
+        _loreBodyText = CreateTmpLabel(
             "LoreBody",
             loreBox.transform,
-            fontSize: 11,
-            fontStyle: FontStyle.Italic,
-            color: new Color(0.90f, 0.87f, 0.79f, 0.96f),
-            alignment: TextAnchor.UpperLeft);
-        SetStretchRect(_loreBodyText.rectTransform, left: 10f, right: 10f, top: 26f, bottom: 6f);
-
-        _prevLoreBtn = CreateMiniNavButton("PrevLoreBtn", loreBox.transform, "<", new Vector2(-38f, -4f), () => CycleLoreChapter(-1));
-        _nextLoreBtn = CreateMiniNavButton("NextLoreBtn", loreBox.transform, ">", new Vector2(-8f, -4f), () => CycleLoreChapter(+1));
+            fontSize: 11.6f,
+            fontStyle: FontStyles.Italic,
+            color: new Color(0.91f, 0.88f, 0.80f, 0.96f),
+            alignment: TextAlignmentOptions.TopLeft,
+            autoSize: true,
+            minFontSize: 9.8f,
+            wordWrap: true);
+        _loreBodyText.lineSpacing = 5f;
+        SetStretchRect(_loreBodyText.rectTransform, left: 12f, right: 12f, top: 33f, bottom: 8f);
     }
 
-    private Button CreateMiniNavButton(
+    private Button CreateNavButton(
         string name,
         Transform parent,
-        string label,
+        string glyphText,
         Vector2 topRightOffset,
-        UnityEngine.Events.UnityAction onClick)
+        UnityEngine.Events.UnityAction onClick,
+        out TextMeshProUGUI labelOut)
     {
-        GameObject btnGo = CreatePanel(
+        GameObject btnGo = CreateSlicedPanel(
             name,
             parent,
+            sprite: BarrelUiStyle.GetNavButtonSprite(),
             anchorMin: new Vector2(1f, 1f),
             anchorMax: new Vector2(1f, 1f),
             pivot: new Vector2(1f, 1f),
             anchoredPos: topRightOffset,
-            size: new Vector2(26f, 20f),
-            bgColor: new Color(0.24f, 0.18f, 0.12f, 0.95f),
-            borderColor: new Color(0.78f, 0.62f, 0.38f, 0.70f),
+            size: new Vector2(28f, 22f),
+            tint: Color.white,
             raycastTarget: true);
 
+        var bgImage = btnGo.GetComponent<Image>();
         var btn = btnGo.AddComponent<Button>();
+        btn.targetGraphic = bgImage;
+
         ColorBlock cb = btn.colors;
         cb.normalColor = Color.white;
-        cb.highlightedColor = new Color(1.15f, 1.10f, 0.95f, 1f);
-        cb.pressedColor = new Color(0.85f, 0.78f, 0.65f, 1f);
-        cb.disabledColor = new Color(0.55f, 0.55f, 0.55f, 0.45f);
+        cb.highlightedColor = new Color(1.18f, 1.12f, 0.96f, 1f);
+        cb.pressedColor = new Color(0.82f, 0.74f, 0.62f, 1f);
+        cb.selectedColor = Color.white;
+        cb.disabledColor = new Color(0.55f, 0.50f, 0.44f, 0.42f);
+        cb.colorMultiplier = 1f;
+        cb.fadeDuration = 0.08f;
         btn.colors = cb;
         btn.onClick.AddListener(onClick);
 
-        Text txt = CreateText(
-            "Label",
+        labelOut = CreateTmpLabel(
+            "Glyph",
             btnGo.transform,
-            fontSize: 12,
-            fontStyle: FontStyle.Bold,
+            fontSize: 15f,
+            fontStyle: FontStyles.Bold,
             color: new Color(0.98f, 0.90f, 0.72f, 1f),
-            alignment: TextAnchor.MiddleCenter);
-        SetStretchRect(txt.rectTransform, 0f, 0f, 0f, 0f);
+            alignment: TextAlignmentOptions.Center,
+            autoSize: false,
+            minFontSize: 12f);
+        labelOut.text = glyphText;
+        SetStretchRect(labelOut.rectTransform, 0f, 0f, 0f, 1f);
         return btn;
     }
 
-    private static GameObject CreatePanel(
+    private static GameObject CreateSlicedPanel(
         string name,
         Transform parent,
+        Sprite sprite,
         Vector2 anchorMin,
         Vector2 anchorMax,
         Vector2 pivot,
         Vector2 anchoredPos,
         Vector2 size,
-        Color bgColor,
-        Color borderColor,
+        Color tint,
         bool raycastTarget = false)
     {
         var go = new GameObject(name);
@@ -642,42 +794,51 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         rt.sizeDelta = size;
 
         var img = go.AddComponent<Image>();
-        img.color = bgColor;
+        img.sprite = sprite;
+        img.type = Image.Type.Sliced;
+        img.color = tint;
         img.raycastTarget = raycastTarget;
-
-        var outline = go.AddComponent<Outline>();
-        outline.effectColor = borderColor;
-        outline.effectDistance = new Vector2(1f, -1f);
         return go;
     }
 
-    private Text CreateText(
+    private TextMeshProUGUI CreateTmpLabel(
         string name,
         Transform parent,
-        int fontSize,
-        FontStyle fontStyle,
+        float fontSize,
+        FontStyles fontStyle,
         Color color,
-        TextAnchor alignment)
+        TextAlignmentOptions alignment,
+        bool autoSize,
+        float minFontSize,
+        bool wordWrap = false)
     {
         var go = new GameObject(name);
         go.transform.SetParent(parent, false);
         go.AddComponent<RectTransform>();
 
-        var txt = go.AddComponent<Text>();
-        txt.font = _raftFont;
-        txt.fontSize = fontSize;
-        txt.fontStyle = fontStyle;
-        txt.color = color;
-        txt.alignment = alignment;
-        txt.horizontalOverflow = HorizontalWrapMode.Wrap;
-        txt.verticalOverflow = VerticalWrapMode.Truncate;
-        txt.supportRichText = true;
-        txt.raycastTarget = false;
+        var tmp = go.AddComponent<TextMeshProUGUI>();
+        if (_sdfFont != null)
+        {
+            tmp.font = _sdfFont;
+        }
 
-        var shadow = go.AddComponent<Shadow>();
-        shadow.effectColor = new Color(0f, 0f, 0f, 0.80f);
-        shadow.effectDistance = new Vector2(1f, -1f);
-        return txt;
+        tmp.fontSize = fontSize;
+        tmp.fontStyle = fontStyle;
+        tmp.color = color;
+        tmp.alignment = alignment;
+        tmp.enableWordWrapping = wordWrap;
+        tmp.overflowMode = TextOverflowModes.Ellipsis;
+        tmp.enableAutoSizing = autoSize;
+        if (autoSize)
+        {
+            tmp.fontSizeMin = minFontSize;
+            tmp.fontSizeMax = fontSize;
+        }
+
+        tmp.richText = true;
+        tmp.raycastTarget = false;
+        tmp.extraPadding = true;
+        return tmp;
     }
 
     private static void SetStretchRect(RectTransform rt, float left, float right, float top, float bottom)

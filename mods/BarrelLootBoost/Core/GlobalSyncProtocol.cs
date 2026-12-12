@@ -40,23 +40,24 @@ public sealed class GlobalSyncPayload
         ChapterId = Math.Max(0, chapterId);
         IsArmoredBlock = isArmoredBlock;
         BlockHealthPercent = Math.Clamp(blockHealthPercent, 0, 100);
-        DetailText = CleanField(detailText);
+        DetailText = CleanWireField(detailText);
     }
 
-    private static string CleanField(string? raw)
+    private static string CleanWireField(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
             return string.Empty;
         }
 
+        // Ağ paketi (wire) her zaman kompakt ve saf yazdırılabilir ASCII kalır.
         return AsciiTurkish.Sanitize(raw!.Replace('|', '/').Replace(']', ')').Replace('\n', ' ').Replace('\r', ' ').Trim());
     }
 }
 
 /// <summary>
-/// Vanilla Message_IngameChat uzerinden güvenli, desync yaratmayan cok oyunculu
-/// ortak sal durumu, lore ve saldiri uyarisi senkronizasyon protokolu.
+/// Vanilla Message_IngameChat üzerinden güvenli, desync yaratmayan çok oyunculu
+/// ortak sal durumu, konvoy seyir kaydı ve saldırı uyarısı senkronizasyon protokolü.
 /// </summary>
 public static class GlobalSyncProtocol
 {
@@ -163,14 +164,18 @@ public static class GlobalSyncProtocol
         return true;
     }
 
-    public static string FormatGlobalChatAnnouncement(GlobalSyncPayload payload, string? senderName = null)
+    public static string FormatGlobalChatAnnouncement(
+        GlobalSyncPayload payload,
+        string? senderName = null,
+        bool asciiFallback = false)
     {
         if (payload == null)
         {
             return string.Empty;
         }
 
-        string who = string.IsNullOrWhiteSpace(senderName) ? "Ekip" : AsciiTurkish.Sanitize(senderName!.Trim());
+        string who = string.IsNullOrWhiteSpace(senderName) ? "Ekip" : senderName!.Trim();
+        string formatted;
 
         switch (payload.Kind)
         {
@@ -178,8 +183,8 @@ public static class GlobalSyncProtocol
             {
                 string stageName = ProgressionEvaluator.GetStageDisplayName(payload.Stage);
                 string reason = string.IsNullOrEmpty(payload.DetailText) ? string.Empty : $" ({payload.DetailText})";
-                return AsciiTurkish.Sanitize(
-                    $"<color=#6BE3FF>[Sal Seviyesi]</color> Ekip yeni asamaya gecti -> <b>{stageName}</b>{reason}");
+                formatted = $"<color=#6BE3FF>[Sal Seviyesi]</color> Ekip yeni aşamaya geçti -> <b>{stageName}</b>{reason}";
+                break;
             }
 
             case GlobalSyncEventKind.LoreUnlocked:
@@ -187,33 +192,36 @@ public static class GlobalSyncProtocol
                 LoreChapter? ch = LoreCatalog.GetById(payload.ChapterId);
                 if (ch != null)
                 {
-                    return AsciiTurkish.Sanitize(
-                        $"<color=#FFD27D>[Konvoy Kaydi #{ch.Id}/{LoreCatalog.TotalChapters}]</color> {who} muhurlu kayit buldu: " +
-                        $"<b>{ch.Title}</b> - \"{ch.StoryText}\"");
+                    formatted =
+                        $"<color=#FFD27D>[Konvoy Kaydı #{ch.Id}/{LoreCatalog.TotalChapters}]</color> {who} mühürlü kayıt buldu: " +
+                        $"<b>{ch.Title}</b> — \"{ch.StoryText}\"";
                 }
-
-                return AsciiTurkish.Sanitize(
-                    $"<color=#FFD27D>[Konvoy Kaydi #{payload.ChapterId}]</color> {who} yeni bir konvoy sisesi kesfetti!");
+                else
+                {
+                    formatted = $"<color=#FFD27D>[Konvoy Kaydı #{payload.ChapterId}]</color> {who} yeni bir konvoy şişesi keşfetti!";
+                }
+                break;
             }
 
             case GlobalSyncEventKind.LegendaryLoot:
             {
-                string summary = string.IsNullOrEmpty(payload.DetailText) ? "Buyuk ikmal paketi" : payload.DetailText;
-                return AsciiTurkish.Sanitize(
-                    $"<color=#FFB84D>[Okyanus Ganimeti]</color> {who} Efsanevi Tufan Kasasi cikardi! ({summary})");
+                string summary = string.IsNullOrEmpty(payload.DetailText) ? "Büyük ikmal paketi" : payload.DetailText;
+                formatted = $"<color=#FFB84D>[Okyanus Ganimeti]</color> {who} Efsanevi Tufan Kasası çıkardı! ({summary})";
+                break;
             }
 
             case GlobalSyncEventKind.RaftAttackAlert:
             {
-                return payload.IsArmoredBlock
-                    ? AsciiTurkish.Sanitize(
-                        $"<color=#FF9E64>[Sal Savunma]</color> Kopekbaligi guclendirilmis zemine saldiriyor! (2x Zirh Korumasi | Can: %{payload.BlockHealthPercent})")
-                    : AsciiTurkish.Sanitize(
-                        $"<color=#FF7A7A>[Sal Savunma]</color> Dikkat: Kopekbaligi sal temelini isiriyor! (Can: %{payload.BlockHealthPercent})");
+                formatted = payload.IsArmoredBlock
+                    ? $"<color=#FF9E64>[Sal Savunma]</color> Köpekbalığı güçlendirilmiş zemine saldırıyor! (2x Zırh Koruması • Can: %{payload.BlockHealthPercent})"
+                    : $"<color=#FF7A7A>[Sal Savunma]</color> Dikkat: Köpekbalığı sal temelini ısırıyor! (Can: %{payload.BlockHealthPercent})";
+                break;
             }
 
             default:
                 return string.Empty;
         }
+
+        return asciiFallback ? AsciiTurkish.Sanitize(formatted) : formatted;
     }
 }

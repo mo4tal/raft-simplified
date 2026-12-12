@@ -644,9 +644,9 @@ internal sealed class BarrelLootConfig
         }
 
         var built = new BarrelLootSettings(
-            tier1: Tier1.ToDefinition("Tier1", "Bereketli Akinti (+5x)", out _),
-            tier2: Tier2.ToDefinition("Tier2", "Konvoy Zulasi (+7x)", out _),
-            tier3: Tier3.ToDefinition("Tier3", "Efsanevi Tufan Kasasi (+10x)", out _),
+            tier1: Tier1.ToDefinition("Tier1", "Bereketli Akıntı (+5x)", out _),
+            tier2: Tier2.ToDefinition("Tier2", "Konvoy Zulası (+7x)", out _),
+            tier3: Tier3.ToDefinition("Tier3", "Efsanevi Tufan Kasası (+10x)", out _),
             cookedVegetablePool: vegPool,
             leatherMeatPairs: pairs,
             metalIngotItem: MetalIngotItem.Value,
@@ -778,9 +778,9 @@ internal sealed class BarrelLootConfig
 
     public void ValidateAndLogWarnings(ManualLogSource log)
     {
-        LootTierDefinition t1 = Tier1.ToDefinition("Tier1", "Bereketli Akinti (+5x)", out bool w1);
-        LootTierDefinition t2 = Tier2.ToDefinition("Tier2", "Konvoy Zulasi (+7x)", out bool w2);
-        LootTierDefinition t3 = Tier3.ToDefinition("Tier3", "Efsanevi Tufan Kasasi (+10x)", out bool w3);
+        LootTierDefinition t1 = Tier1.ToDefinition("Tier1", "Bereketli Akıntı (+5x)", out bool w1);
+        LootTierDefinition t2 = Tier2.ToDefinition("Tier2", "Konvoy Zulası (+7x)", out bool w2);
+        LootTierDefinition t3 = Tier3.ToDefinition("Tier3", "Efsanevi Tufan Kasası (+10x)", out bool w3);
 
         if (w1) log.LogWarning($"[Tier1_5x] ChancePercent ('{Tier1.ChancePercent.Value}') gecersiz veya >100; guvenli degere ({t1.Chance:P1}) cekildi.");
         if (w2) log.LogWarning($"[Tier2_7x] ChancePercent ('{Tier2.ChancePercent.Value}') gecersiz veya >100; guvenli degere ({t2.Chance:P1}) cekildi.");
