@@ -252,6 +252,22 @@ Bu rapor, yerel Steam Raft kurulumu (`~/.local/share/Steam/steamapps/common/Raft
 - **`globalgamemanagers` 32 Katman Haritası (`Semi3DReliefRenderer`):**
   - Gerçek Raft katmanları arasında `BakedBlocks` (birleştirilmiş sal mesh'leri), `Tree` (`15`), `Debris` (`27`), `RaycastInteractable`, `Anchor`, `EverythingRaft`, `Entity`, `LocalPlayer` (`"Players"` değil), `RemotePlayer` ile dışlanması gereken `Water`, `Particles`, `Projectiles`, `MapIgnore`, `BuildQuad`, `HandCamera`, `AzureSkydome` katmanları doğrulanmıştır.
 
+### 2.18. `v3.7.0` `Inventory_Storage_Small` `Sort button` Alt-Nesne Etkileşimi & `PersonController` Bağlam Alanları
+
+- **`Inventory_Storage_Small` `Sort button` → `highlight` (`ButtonSound`) + `Button.m_TargetGraphic` EventSystem Tuzağı (`RaftQoL`):**
+  - `sharedassets0.assets` / `level1` ve `Assembly-CSharp.dll` incelemesine göre vanilla `Storage_Small.inventoryPrefab` içindeki `Sort button` hiyerarşisi iki nesneden oluşur:
+    - Kök `Sort button`: `[RectTransform, CanvasRenderer, Image(raycastTarget = true), Button, ButtonSound, UiMagnet]`
+    - Alt `highlight` (`active = 1`): `[RectTransform, CanvasRenderer, Image(raycastTarget = false), ButtonSound]`
+  - Kritik ayrıntı: `Button.m_TargetGraphic`, kök `Image` yerine alt `highlight` nesnesindeki `Image` bileşenine işaret eder; `ButtonSound` ise doğrudan `UnityEngine.EventSystems.IPointerDownHandler.OnPointerDown` ve `IPointerEnterHandler.OnPointerEnter` uygular.
+  - Eğer klonlanan butonda `uiButton.targetGraphic.raycastTarget = true` atanırsa `GraphicRaycaster` fare tıklamasını önce üstte çizilen alt `highlight` nesnesine verir; `ExecuteEvents.ExecuteHierarchy(highlight, pointerDownHandler)` alt nesnedeki `ButtonSound`'da durur ve `pointerEvent.pointerPress = highlight` olur. Fare bırakıldığında (`PointerUp`) `GetEventHandler<IPointerClickHandler>(highlight)` üst nesnedeki `Button`'u çözdüğünden `pointerPress == pointerClickHandler` koşulu `false` döner ve `uiButton.onClick` **asla tetiklenmez**.
+  - Kalıcı çözüm (`SortButtonHierarchyPolicy`): yalnızca kök `uiButton.gameObject` üzerindeki `Image` için `raycastTarget = true` açılır; `highlight` (`targetGraphic` olsa dahi, çünkü `Selectable.DoStateTransition` renk geçişi için `raycastTarget` gerektirmez) dâhil tüm alt grafikler `raycastTarget = false` yapılır ve kök dışındaki tüm alt nesnelerdeki `ButtonSound`, `EventTrigger`, `UiMagnet`, `Selectable`, `Button` bileşenleri kaldırılır.
+- **`PersonController` Bağlam Özellikleri (`SeaChart v1.4.0` — `Semi3DDynamicDirector`):**
+  - `Assembly-CSharp.dll` içinde doğrulanan `PersonController` üyeleri:
+    - `HasRaftAsParent` (özellik / `get_HasRaftAsParent()`): Oyuncunun sal güvertesine bağlı olup olmadığını bildirir (`RaftDeck` / `OpenSeaSailing` ayrımı).
+    - `controllerType` (`public` alan, `ControllerType.Water` / `Ground`): Oyuncunun suda mı yoksa karada/güvertede mi olduğunu belirler (`SurfaceSwim` / `IslandExploration`).
+    - `SubmersionState` (özellik / `get_SubmersionState()`, destek alanı `submersionState`, `UltimateWater.SubmersionState.Full`): Oyuncunun tamamen su altına daldığı anı bildirir (`UnderwaterDive` su yüzeyi opaklık sönümü + dinamik yakın kırpma kesiti + batimetrik ortam ışığı tabanı).
+    - `sprinting`, `moving` (`public` alanlar): İleri odak kaydırması (`FocusOffsetWorldX/Z`) ve kamera yatış/menzil geçişlerini besler.
+
 ---
 
 ## 3. Hızlı İnceleme Komutları

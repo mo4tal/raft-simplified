@@ -1,8 +1,8 @@
-# Mods Klasörü (`v3.6.0`)
+# Mods Klasörü (`v3.7.0`)
 
 Bu klasör, **Raft** (`Unity 2021.3.45f2 Mono`) için hem **Windows** hem **Linux (Steam Proton / Steam Deck)** üzerinde aynı `.dll` ikilileriyle çalışan **9 bağımsız BepInEx 5 + HarmonyX** modunu içerir.
 
-## Mevcut Modlar (`v3.6.0` Koleksiyonu)
+## Mevcut Modlar (`v3.7.0` Koleksiyonu)
 
 | Mod | Plugin GUID | Sürüm | Kısayol | Özet |
 | :--- | :--- | :---: | :---: | :--- |
@@ -12,8 +12,8 @@ Bu klasör, **Raft** (`Unity 2021.3.45f2 Mono`) için hem **Windows** hem **Linu
 | **[MobHealthBar](MobHealthBar/README.md)** | `com.mo4tal.raft.mob-health-bar` | `1.1.4` | `F6` | Vanilla ahşap (`#6E4E2E`→`#5A3E22`) + terakota/adaçayı kompakt yaratık can barları, `TurkishLocalization v1.2.0` ile eşit yaratık adları (`Çığlıkçı`, `Beyaz Çığlıkçı`, `Balon Balığı`, `Deney Sıçanı`), `Dialogue_UI` / `SeaChart` uyumu ve `0 B/frame`. |
 | **[HarvestEverything](HarvestEverything/README.md)** | `com.mo4tal.raft.harvest-everything` | `1.1.1` | `F9` | Sınırlı `Landmark` taraması, Layer `15/27` (`Tree`/`Debris`), `Shovel.ChannelItem`, `Çevre Hasadı: Kapalı`, tek kelimelik kategori etiketleri, paylaşılan SDF ön ısıtma ve sıfır `.rgd` mutasyonu. |
 | **[PlayerCompass](PlayerCompass/README.md)** | `com.mo4tal.raft.player-compass` | `1.1.5` | `F7` | Üst-orta SDF pusula şeridi; `SeaChart` ile 15/15 eşit konum etiketi (`Enkaz Sal`, `Sahipsiz Tekne`, `Balboa Adası`, `Karavan Kasabası`, `Varuna Noktası`), `Oyuncu` yedek etiketi, temiz `CrewEmergencyBridge` ve `0 B/frame`. |
-| **[SeaChart](SeaChart/README.md)** | `com.mo4tal.raft.sea-chart` | `1.3.1` | `F10`, `M` | `Deniz Haritası` (`Seyir` sekmesi), `WorldGuid` co-op kilit kalıcılığı, `%100` senkron hız, 3B yükseklik + 3D su yüzeyi + tam katman/LOD, 15/15 eşit konum adları, taşmasız `Yarı-3D/Su/Detay/Izgara/Akıntı/Bilgi` ve sabit `Pusula ✓`/`Pusula —` düğmeleri. |
-| **[RaftQoL](RaftQoL/README.md)** | `com.mo4tal.raft.raft-qol` | `1.3.3` | — | Raycaster'lı `Inventory_Player` Sırala (`[↓≡]`) butonu, `2x` zırh savunması (`BarrelLootBoost` ile birebir eşit `SAL SAVUNMASI` / `[Sal Savunması]` & `AsciiText` tam sembol eşleme) ve `+N` birleştirme. |
+| **[SeaChart](SeaChart/README.md)** | `com.mo4tal.raft.sea-chart` | `1.4.0` | `F10`, `M` | `Deniz Haritası` (`Seyir` sekmesi), varsayılan **Stratejik** minimap (128 hücreli 2.5D sal + 24 segment seyir izi, `0` kamera yükü), `M` ekranı anında kip seçicisi, 6 bağlamlı **Dinamik Yarı-3D Otopilot** (`Semi3DDynamicDirector`, sualtı kesit + gece/batimetrik ışık + `320×320` RT) ve `WorldGuid` co-op kalıcılığı. |
+| **[RaftQoL](RaftQoL/README.md)** | `com.mo4tal.raft.raft-qol` | `1.3.4` | — | `SortButtonHierarchyPolicy` ile alt `highlight` raycast & `ButtonSound` tıklama yutma hatası giderilmiş `Inventory_Player` Sırala (`[↓≡]`) butonu, `2x` zırh savunması (`[Sal Savunması]` uyumlu) ve `+N` birleştirme. |
 | **[StackSizeBoost](StackSizeBoost/README.md)** | `com.mo4tal.raft.stack-size-boost` | `1.3.6` | — | Güvenli yığın artışı (`20 → 50`, `2.5x`, tavan `250`), `yığın` / `Eldeki: Yok` terminolojisi, yerelleştirilmiş `DisplayName` önceliği, sıcak `#E6B86A` sohbet etiketi ve `ClearCacheOnQuit`. |
 
 ## Yeni Mod Oluşturma
