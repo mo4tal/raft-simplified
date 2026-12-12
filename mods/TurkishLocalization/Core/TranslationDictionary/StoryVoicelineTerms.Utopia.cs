@@ -11,7 +11,7 @@ internal static partial class StoryVoicelineTerms
         d["Story/Utopia/Voiceline/Captives_2"] = "Olof Wilkstrom'a SAKIN güvenmeyin. Buraya vardığında sözlerine iyi niyetle inandık.";
         d["Story/Utopia/Voiceline/Captives_3"] = "Her fırsatta bizi sömürdü. Şimdi tüm ‘muhalifleri’ demir parmaklıklar ardına kapattı.";
         d["Story/Utopia/Voiceline/Captives_4"] = "Ki saydığım kadarıyla bu herkes demek. Bunu okuyan kişi: Olof yukarıda, pazar meydanında olmalı.";
-        d["Story/Utopia/Voiceline/Captives_5"] = "Kuduz canavarlarına DİKKAT ET! Lütfen ana anahtarı ondan al.";
+        d["Story/Utopia/Voiceline/Captives_5"] = "Kuduz canavarlarına DİKKAT ET! Lütfen baş anahtarı ondan al.";
         d["Story/Utopia/Voiceline/Captives_6"] = "Bizi kurtar! Utopia'yı ÖZGÜR BIRAK!";
 
         d["Story/Utopia/Voiceline/DettoRaft_1"] = "DETTO'NUN UTOPIA GÜNLÜĞÜ -SÜPER GİZLİ-";
@@ -154,7 +154,7 @@ internal static partial class StoryVoicelineTerms
         d["Story/Utopia/Voiceline/HanneDialogue12_1"] = "Sparrow bilmemiz gereken her şeyi anlattı.";
         d["Story/Utopia/Voiceline/HanneDialogue12_2"] = "Hemen ardından ‘Cuckoo’ adında birini aramak için yola çıktı. Ona en iyisini diliyoruz.";
         d["Story/Utopia/Voiceline/HanneDialogue13"] = "Umut. Bu hissettiğim şey umut mu?";
-        d["Story/Utopia/Voiceline/HanneDialogue14"] = "Sadece hayatta kalmaya çalışmayı bırakıp gerçekten yaşamaya başlayacağımız bu anı çok uzun zamandır bekliyordum.";
+        d["Story/Utopia/Voiceline/HanneDialogue14"] = "Hayatta kalmaya çalışmayı bırakıp gerçekten yaşamaya başlayacağımız anı çok uzun zamandır bekledim.";
         d["Story/Utopia/Voiceline/HanneDialogue15"] = "Teşekkür ederim. Çok teşekkür ederim.";
         d["Story/Utopia/Voiceline/HanneDialogue16_1"] = "Ruben bir türlü yerinde duramıyor. Sürekli bir şeyleri onarıyor, geliştiriyor.";
         d["Story/Utopia/Voiceline/HanneDialogue16_2"] = "Beni bu kadar gülümsetmese sinir bozucu olduğunu söylerdim.";
@@ -281,7 +281,7 @@ internal static partial class StoryVoicelineTerms
         d["Story/Utopia/Voiceline/OlofDialogue12_2"] = "Her uzman bana takvime uyduğumuzu söyledi. Bunu nasıl açıklarsın?";
         d["Story/Utopia/Voiceline/OlofDialogue12_3"] = "Tembel işçiler. Tembel, aptal işçiler.";
         d["Story/Utopia/Voiceline/OlofDialogue13_1"] = "Tangaroa Yüzen Şehir Projesi'nin çoğunluk hissedarı bendim.";
-        d["Story/Utopia/Voiceline/OlofDialogue13_2"] = "Diğer şehirler gibi denize açılamasaydık maliyetin ne olacağını hayal edebiliyor musun? Hayır, bu bir seçenek değildi.";
+        d["Story/Utopia/Voiceline/OlofDialogue13_2"] = "Diğer şehirler gibi denize açılamasaydık bedeli ne olurdu düşünebiliyor musun? Hayır, olmazdı.";
         d["Story/Utopia/Voiceline/OlofDialogue14_1"] = "Tangaroa'yı terk etmedim. Özel danışmanlarım bunu açıkça ortaya koydu.";
         d["Story/Utopia/Voiceline/OlofDialogue14_2"] = "Şehir açık denizde bir yıl bile dayanamayacaktı.";
         d["Story/Utopia/Voiceline/OlofDialogue14_3"] = "Vasagatan, birkaç seçkin ruhu o kaderden kurtarma yolumdu.";

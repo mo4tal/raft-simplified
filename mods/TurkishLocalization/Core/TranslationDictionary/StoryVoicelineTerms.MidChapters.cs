@@ -18,7 +18,7 @@ internal static partial class StoryVoicelineTerms
         d["Story/Tangaroa/Voiceline/Ruben2_4"] = "Kaptan Tulley ne derse desin umurumda değil. Burada olmana gerçekten çok ihtiyacım vardı Hanne.";
 
         d["Story/Tangaroa/Voiceline/Ruben3_1"] = "Üst kattan çığlıklar geliyor. Kaptan salcıların üzerine ateş açtıktan sonra tam bir ayaklanma patlak verdi.";
-        d["Story/Tangaroa/Voiceline/Ruben3_2"] = "Bazıları Tulley'nin emirlerini destekledi, bazılarıysa sertçe karşı çıktı.";
+        d["Story/Tangaroa/Voiceline/Ruben3_2"] = "Bazıları Tulley'nin emirlerini destekledi, diğerleri karşı çıktı.";
         d["Story/Tangaroa/Voiceline/Ruben3_3"] = "Küçük bir sal su girişinden içeri süzüldü. Ama üzerinde yalnızca bir çocuk vardı.";
         d["Story/Tangaroa/Voiceline/Ruben3_4"] = "Sanırım anne babası hastaymış. Zavallı çocuk pek konuşmuyor.";
         d["Story/Tangaroa/Voiceline/Ruben3_5"] = "Tangaroa artık kaybedilmiş bir dava. Buradan çıkıyoruz.";
@@ -53,7 +53,7 @@ internal static partial class StoryVoicelineTerms
         d["Story/Tangaroa/Voiceline/RiotLog_3"] = "(Güvenlik) - “Evet efendim, silahlıyım. Ama açık konuşmama izin verirseniz tazyikli su toplarını kullanabiliriz-”";
         d["Story/Tangaroa/Voiceline/RiotLog_4"] = "(Kaptan Tulley) - *Boğuk emir.*";
         d["Story/Tangaroa/Voiceline/RiotLog_5"] = "(Güvenlik) - “Emredersiniz efendim. Hayır efendim.”";
-        d["Story/Tangaroa/Voiceline/RiotLog_6"] = "(Güvenlik) - “Tulley yaralamak için ateş açın mı dedi..?”";
+        d["Story/Tangaroa/Voiceline/RiotLog_6"] = "(Güvenlik) - “Tulley yaralamak için ateş açın mı dedi...?”";
 
         d["Story/Tangaroa/Voiceline/TulleyNote_1"] = "Adım James Tulley. Bu benim son mesajım.";
         d["Story/Tangaroa/Voiceline/TulleyNote_2"] = "Tangaroa Şehri neredeyse hiç test edilmemiş motorlarla, tamamen teorik temeller üzerine inşa edildi ve mürettebatımızın alın teriyle ayakta durdu.";
@@ -96,7 +96,7 @@ internal static partial class StoryVoicelineTerms
         d["Story/Varuna/Voiceline/Grabber5_4"] = "Bebeklerinden birini… çalmış olabilirim. Adı ‘Miranda’ymış.";
         d["Story/Varuna/Voiceline/Grabber5_5"] = "Adam bütün gün çıldırdıktan sonra bir saat önce ayrıldı! Hah! Bugünlerde ne tuhaf insanlar var.";
 
-        d["Story/Varuna/Voiceline/Grabber6_1"] = "Aklımda ‘ana hazine deposu’ olmasa bugünlerde canım çok sıkılırdı.";
+        d["Story/Varuna/Voiceline/Grabber6_1"] = "Aklımda ‘ana depo’ olmasa bugünlerde canım çok sıkılırdı.";
         d["Story/Varuna/Voiceline/Grabber6_2"] = "Yükselen sular onu benden çaldı. Daha erken davranmalıydım.";
         d["Story/Varuna/Voiceline/Grabber6_3"] = "Şimdi yolun ortasında büyük bir bela var. Uğraşmak riskli ama buna değebilir. Düşüncesi bile içimi kemiriyor.";
         d["Story/Varuna/Voiceline/Grabber6_4"] = "Hem alt tarafı tek bir köpekbalığı. Ne kadar zor olabilir ki?";
@@ -196,14 +196,14 @@ internal static partial class StoryVoicelineTerms
 
         d["Story/X/Voiceline/ScientistDialog1"] = "[Şiddetli öksürük ve ardından derin bir nefes.]";
         d["Story/X/Voiceline/ScientistDialog2"] = "Günaydın!";
-        d["Story/X/Voiceline/ScientistDialog3"] = "Bir dakika, sen o değilsin— ah. Anladım. Beni burada bırakmışlar. Vay canına.";
+        d["Story/X/Voiceline/ScientistDialog3"] = "Dur, sen o değilsin— ah, anladım. Beni burada bırakmışlar. Vay be.";
         d["Story/X/Voiceline/ScientistDialog4"] = "Beni uyandırdığın için sağ ol. Uzun süreli kriyo-uyku birtakım yan etkilere yol açabiliyor.";
         d["Story/X/Voiceline/ScientistDialog5"] = "Yani… salında bir biyomühendise yer var mı? Yemin ederim gerçekten işe yarıyor.";
         d["Story/X/Voiceline/ScientistDialog6"] = "Müthiş! Çok naziksin. Elimden gelenin en iyisini yapacağım!";
 
         d["Story/X/Voiceline/ScientistDialogue1"] = "[Şiddetli öksürük ve ardından derin bir nefes.]";
         d["Story/X/Voiceline/ScientistDialogue2"] = "Günaydın!";
-        d["Story/X/Voiceline/ScientistDialogue3"] = "Bir dakika, sen o değilsin— ah. Anladım. Beni burada bırakmışlar. Vay canına.";
+        d["Story/X/Voiceline/ScientistDialogue3"] = "Dur, sen o değilsin— ah, anladım. Beni burada bırakmışlar. Vay be.";
         d["Story/X/Voiceline/ScientistDialogue4"] = "Beni uyandırdığın için sağ ol. Uzun süreli kriyo-uyku birtakım yan etkilere yol açabiliyor.";
         d["Story/X/Voiceline/ScientistDialogue5"] = "Yani… salında bir biyomühendise yer var mı? Yemin ederim gerçekten işe yarıyor.";
         d["Story/X/Voiceline/ScientistDialogue6"] = "Müthiş! Çok naziksin. Elimden gelenin en iyisini yapacağım!";

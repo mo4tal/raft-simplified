@@ -44,6 +44,9 @@ internal static class I2IntegrationManager
     private static bool _isInitializingManager;
     private static bool _isLocalizingItems;
 
+    private static string? _cachedRawLanguageRef;
+    private static bool _cachedIsTurkishActive;
+
     internal static bool IsUpdatingSources => _isUpdatingSources || LifecycleGuard.IsUpdatingSources;
 
     public static string? ReadCurrentLanguageRaw()
@@ -53,8 +56,21 @@ internal static class I2IntegrationManager
 
     public static bool IsTurkishCurrentlyActive()
     {
-        bool enabled = Plugin.Settings != null && Plugin.Settings.CachedEnabled;
-        return LocalizationLifecycleGuard.EvaluateIsTurkishActive(enabled, ReadCurrentLanguageRaw);
+        if (Plugin.Settings == null || !Plugin.Settings.CachedEnabled)
+        {
+            return false;
+        }
+
+        string? raw = ReadCurrentLanguageRaw();
+        if (object.ReferenceEquals(raw, _cachedRawLanguageRef))
+        {
+            return _cachedIsTurkishActive;
+        }
+
+        bool isTurkish = TranslationCatalog.IsTurkishLanguageName(raw);
+        _cachedRawLanguageRef = raw;
+        _cachedIsTurkishActive = isTurkish;
+        return isTurkish;
     }
 
     public static void Initialize()
@@ -103,6 +119,8 @@ internal static class I2IntegrationManager
         _isRegisteringSources = false;
         _isInitializingManager = false;
         _isLocalizingItems = false;
+        _cachedRawLanguageRef = null;
+        _cachedIsTurkishActive = false;
     }
 
     public static void HandleUpdateSourcesPostfix()

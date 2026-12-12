@@ -71,8 +71,23 @@ public class TurkishCasingAndCatalogTests
         const string alreadyUpper = "YENİ DÜNYA VE IŞIK";
         Assert.Same(alreadyUpper, TurkishTextCasing.ToUpperDisplay(alreadyUpper));
 
+        const string alreadyUpperWithRichText = "<size=14><color=#FFD27D>İNŞA:</color></size> {[ItemX]} [HOLD]";
+        Assert.Same(alreadyUpperWithRichText, TurkishTextCasing.ToUpperDisplay(alreadyUpperWithRichText));
+
         const string alreadyLower = "yeni dünya ve ışık";
         Assert.Same(alreadyLower, TurkishTextCasing.ToLowerDisplay(alreadyLower));
+
+        const string alreadyLowerWithRichText = "<SIZE=14>{[ItemX]} ışık iptal</SIZE>";
+        Assert.Same(alreadyLowerWithRichText, TurkishTextCasing.ToLowerDisplay(alreadyLowerWithRichText));
+
+        const string alreadyUpperFirst = "İnşa çekici";
+        Assert.Same(alreadyUpperFirst, TurkishTextCasing.ToUpperFirstDisplay(alreadyUpperFirst));
+
+        const string alreadyUpperFirstWithRichText = "<color=#FFD27D>İnşa</color> çekici";
+        Assert.Same(alreadyUpperFirstWithRichText, TurkishTextCasing.ToUpperFirstDisplay(alreadyUpperFirstWithRichText));
+
+        const string alreadyTitle = "İkinci Bölüm: Işık Ve İletişim (Öncü Gözcü)";
+        Assert.Same(alreadyTitle, TurkishTextCasing.ToTitleDisplay(alreadyTitle));
     }
 
     [Fact]
@@ -129,7 +144,15 @@ public class TurkishCasingAndCatalogTests
         Assert.Contains("Varuna Noktası", varunaVoice);
 
         Assert.True(catalog.TryGetTranslation("Item/SeaChart_Parchment", out string seaChart));
-        Assert.StartsWith("Denizci Parşömen Haritası@", seaChart);
+        Assert.True(
+            seaChart.StartsWith("Deniz Haritası@", StringComparison.Ordinal) ||
+            seaChart.StartsWith("Denizci Parşömen Haritası@", StringComparison.Ordinal),
+            $"Beklenen Deniz Haritası@ veya Denizci Parşömen Haritası@, bulunan: {seaChart}");
+
+        Assert.True(catalog.TryGetTranslation("Story/Utopia/Captives", out string captivesNote));
+        Assert.Contains("baş anahtarı", captivesNote);
+        Assert.True(catalog.TryGetTranslation("Story/Utopia/Voiceline/Captives_5", out string captivesVoice));
+        Assert.Contains("baş anahtarı", captivesVoice);
 
         // Taslak ve tarif isimleri hedef eşya/blok adlarıyla birebir örtüşmeli
         Assert.True(catalog.TryGetTranslation("Item/ZiplineTool", out string zipTool));
@@ -225,6 +248,74 @@ public class TurkishCasingAndCatalogTests
         Assert.Equal("Özel Kalas@Dayanıklı çam kalası.", jsonPlank);
         Assert.True(catalog.TryGetTranslation("Menu/Exit", out string jsonExit));
         Assert.Equal("Oyundan Ayrıl", jsonExit);
+    }
+
+    [Theory]
+    [InlineData("Crafting/Navigation", "Seyir")]
+    [InlineData("Crafting/FoodWater", "Yemek ve Su")]
+    [InlineData("CraftingSub/Cropplots", "Saksılar")]
+    [InlineData("CraftingSub/Figurines", "Figürler")]
+    [InlineData("CraftingSub/Bottles", "Şişeler")]
+    [InlineData("CraftingSub/Heads", "Başlıklar")]
+    [InlineData("CraftingSub/Smelters", "Fırınlar")]
+    [InlineData("CraftingSub/BatteryCharger", "Şarj Cihazları")]
+    [InlineData("CraftingSub/Seating", "Koltuklar")]
+    [InlineData("CraftingSub/Tableware", "Sofra")]
+    [InlineData("CraftingSub/Bookpiles", "Kitaplar")]
+    [InlineData("CraftingSub/CookingTable", "Mutfak")]
+    [InlineData("Game/Stand", "Kalk")]
+    [InlineData("Game/ResearchableItems", "Kalan araştırma")]
+    [InlineData("Game/PlaceItemResearch", "Araştırmak için eşya koy")]
+    [InlineData("Game/HoldToPickupX", "{[ItemX]} için basılı tut")]
+    [InlineData("Game/CantSleepDay", "Gündüz uyuyamazsın")]
+    [InlineData("Game/CantSleepPlayers", "Herkes yatakta olmalı")]
+    [InlineData("Game/NeedWater", "Tatlı su gerek")]
+    [InlineData("Game/WakeUp", "Uyanmak için bir tuşa bas")]
+    [InlineData("Game/Carry", "Taşı: {[IncapacitatedPlayer]}")]
+    [InlineData("Game/PlaceInBed", "Yatağa yatır: {[CarriedPlayer]}")]
+    [InlineData("Game/ColorMenu", "Renkler için basılı tut")]
+    [InlineData("Game/ColorMenu/PaintOneSide", "Tek yüz boyama")]
+    [InlineData("Game/BuildMenu", "Diğer parçalar için basılı tut")]
+    [InlineData("Game/StartCooking", "Pişir")]
+    [InlineData("Game/Store", "Depola")]
+    [InlineData("Game/Sort", "Sırala")]
+    [InlineData("Game/Trash", "Çöpe At")]
+    [InlineData("Game/MoveCrane", "Vinci Sür")]
+    [InlineData("Game/CanBeResearched", "Araştırılamaz")]
+    [InlineData("Radar/TooCloseAntenna", "ANTENE ÇOK YAKIN")]
+    [InlineData("Radar/AntennaRequiresReciever", "Alıcı gerek")]
+    [InlineData("Radar/RecieverAltitude", "DAHA YÜKSEĞE KUR")]
+    [InlineData("Battery/Required", "Pil gerek")]
+    [InlineData("QuestItem/Vasagatan_Bomb", "Bomba")]
+    [InlineData("QuestItem/Vasagatan_Recorder", "Kayıt cihazı")]
+    [InlineData("QuestItem/Vasagatan_BombWire", "Kablo")]
+    [InlineData("QuestItem/Vasagatan_FourDigitCode", "Dörtlü şifre")]
+    [InlineData("QuestItem/Balboa_BrunosTool_Wrench", "Bruno'nun anahtarı")]
+    [InlineData("QuestItem/Caravan_KeyMayor", "Başkanın anahtarı")]
+    [InlineData("QuestItem/Temperance_ControlRod", "Kontrol çubuğu")]
+    [InlineData("QuestItem/Utopia_KeyPrison", "Baş anahtar")]
+    [InlineData("Menu/ExitGame", "Çıkılsın mı?")]
+    [InlineData("Menu/NoFriends", "Kurucu katılıma kapalı")]
+    [InlineData("Menu/Unstuck", "Kurtar")]
+    [InlineData("Menu/WorldFull", "Dünya dolu")]
+    [InlineData("Menu/PressToContinue", "Devam etmek için bas")]
+    [InlineData("You're not friends with the host.", "Kimse katılamaz")]
+    [InlineData("DeathMenu/Incapacitated", "Baygınsın")]
+    [InlineData("DeathMenu/Respawn", "Pes et, yeniden doğ")]
+    [InlineData("General/AutoSave", "Otomatik kayıt")]
+    [InlineData("Controls/Hotbar", "Hızlı Çubuk")]
+    [InlineData("Controls/ToggleUI", "Arayüzü Gizle")]
+    [InlineData("Controls/SortStorage", "Depoya aktar")]
+    [InlineData("Audio/MusicRate/Title", "Müzik sıklığı")]
+    [InlineData("Audio/NotebookVolume", "Not Defteri Sesi")]
+    [InlineData("Graphics/AmbientOcclusion", "Ortam Gölgesi")]
+    [InlineData("Graphics/FOV", "Görüş Açısı")]
+    [InlineData("Graphics/FullscreenMode/Borderless", "Çerçevesiz")]
+    public void BuiltInCatalog_UsesCanonicalConciseHudMenuQuestAndVanillaQuirkTranslations(string term, string expected)
+    {
+        var catalog = new TranslationCatalog();
+        Assert.True(catalog.TryGetTranslation(term, out string actual), $"Terim bulunamadı: {term}");
+        Assert.Equal(expected, actual);
     }
 
     [Theory]

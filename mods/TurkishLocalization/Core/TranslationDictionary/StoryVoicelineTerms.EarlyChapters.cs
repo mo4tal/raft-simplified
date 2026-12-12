@@ -23,7 +23,7 @@ internal static partial class StoryVoicelineTerms
         d["Story/RadioTower/Voiceline/Note3_1"] = "Şey… ŞUBAT(?) Pek çok sinyal yakaladık. Belki birileri gelip bize yardım eder.";
         d["Story/RadioTower/Voiceline/Note3_2"] = "Henüz açlıktan ölmüyoruz... şimdilik.";
         d["Story/RadioTower/Voiceline/Note3_3"] = "Selene'deki reaktör bu uçsuz bucaksız okyanusa karşı tek şansımız olabilir.";
-        d["Story/RadioTower/Voiceline/Note3_4"] = "Ve sen de bunu biliyordun Sparrow. Owl bize ihanet ettiğini düşünüyor.";
+        d["Story/RadioTower/Voiceline/Note3_4"] = "Sen de bunu biliyordun Sparrow. Owl bize ihanet ettiğini düşünüyor.";
         d["Story/RadioTower/Voiceline/Note3_5"] = "Ama bizi burada bırakmak için geçerli bir nedenin olmalı.";
         d["Story/RadioTower/Voiceline/Note3_6"] = "Umarım Selene'ye ulaşırsın. Umarım reaktörü tamamlarsın. Hepimiz için.";
 
@@ -78,7 +78,7 @@ internal static partial class StoryVoicelineTerms
         d["Story/Vasagatan/Voiceline/OlofsLog2_5"] = "Bu gece hangi personelin tasfiye edilmeye daha uygun olduğunu görüşeceğiz.";
 
         d["Story/Vasagatan/Voiceline/OlofsLog3_1"] = "Bu ‘sinsi sıçanlarda’ potansiyel var.";
-        d["Story/Vasagatan/Voiceline/OlofsLog3_2"] = "Bir zamanlar sıradan sıçan oldukları açık; şimdi ise çok daha vahşi ama bir o kadar da zeki yaratıklara dönüşmüşler.";
+        d["Story/Vasagatan/Voiceline/OlofsLog3_2"] = "Eskiden sıradan sıçan oldukları açık; şimdi çok daha vahşi ama bir o kadar da zekileşmişler.";
         d["Story/Vasagatan/Voiceline/OlofsLog3_3"] = "Eğitimlerinde şimdiden ilerleme kaydettim. Ödül olarak yiyecek, ceza olarak acı kullanarak onları hizaya sokabiliyorum.";
         d["Story/Vasagatan/Voiceline/OlofsLog3_4"] = "Kanlarını paylaştıkça mutasyonları hızlanıyor. Acaba başka bir tür de aynı tepkiyi verir mi?";
         d["Story/Vasagatan/Voiceline/OlofsLog3_5"] = "Buradan çok uzak olmayan Karavan Kasabası adlı bir yerden yayın yakaladım.";
@@ -112,7 +112,7 @@ internal static partial class StoryVoicelineTerms
         d["Story/BalboaIsland/Voiceline/CorreasDiary1_4"] = "Astrid ortadan kaybolduktan sonra kendimi bu kadar yalnız hissetmemem için HENRY düşüncelerimi yazmamı önerdi.";
 
         d["Story/BalboaIsland/Voiceline/CorreasDiary2_1"] = "Çocuklar kavga ediyor. Astrid olsa onları nasıl susturacağını bilirdi.";
-        d["Story/BalboaIsland/Voiceline/CorreasDiary2_2"] = "Açıklıkta onun ingiliz anahtarını buldum. Telsizden sürekli sesleniyorum.";
+        d["Story/BalboaIsland/Voiceline/CorreasDiary2_2"] = "Açıklıkta onun İngiliz anahtarını buldum. Telsizden sürekli sesleniyorum.";
         d["Story/BalboaIsland/Voiceline/CorreasDiary2_3"] = "Lütfen. Sadece konuşmak istiyorum kardeşim. MIRANDA dışarıda çığlık atıyor.";
         d["Story/BalboaIsland/Voiceline/CorreasDiary2_4"] = "Umarım HENRY ile yakında barışırlar.";
 
@@ -201,11 +201,11 @@ internal static partial class StoryVoicelineTerms
         d["Story/CaravanIsland/Voiceline/RaftTownArticle1_1"] = "Cakarta'nın sular altında kalması, karaya ulaşmaya çalışan bölge halkının birbirine bağlı dev sal yerleşimleri kurmasına yol açtı.";
         d["Story/CaravanIsland/Voiceline/RaftTownArticle1_2"] = "Bu sal kasabalarının ilk sakinlerinden Putri Reyes, muhabirlerimizin yaşam koşullarına ilişkin sorusuna “Elimizdekilerle idare ediyoruz” yanıtını verdi.";
         d["Story/CaravanIsland/Voiceline/RaftTownArticle1_3"] = "Büyük ölçüde deniz akıntılarıyla sürüklenen bu yerleşimler hızla büyüyerek kıyı yönetimleri arasında ciddi endişe yaratıyor.";
-        d["Story/CaravanIsland/Voiceline/RaftTownArticle1_4"] = "Dışişleri bakanı bu sabah yaptığı açıklamada durumu “yaklaşmakta olan bir denizcilik felaketi” sözleriyle tanımladı.";
+        d["Story/CaravanIsland/Voiceline/RaftTownArticle1_4"] = "Dışişleri bakanı bu sabahki açıklamasında durumu “yaklaşan bir denizcilik felaketi” diye niteledi.";
         d["Story/CaravanIsland/Voiceline/RaftTownArticle1_5"] = "Tüm endişelere karşın pek çok kişi sal kasabalarının geçerli bir alternatif olabileceğine inanıyor.";
         d["Story/CaravanIsland/Voiceline/RaftTownArticle1_6"] = "Güney yarımkürede sığınak kuleleri inşa edildiğine dair söylentiler ise gerilimi daha da artırdı. Yerel yönetimden yorum istedik.";
 
-        d["Story/CaravanIsland/Voiceline/RaftTownArticle2_1"] = "Dışişleri bakanı bu sabah yaptığı açıklamada durumu “yaklaşmakta olan bir denizcilik felaketi” sözleriyle tanımladı.";
+        d["Story/CaravanIsland/Voiceline/RaftTownArticle2_1"] = "Dışişleri bakanı bu sabahki açıklamasında durumu “yaklaşan bir denizcilik felaketi” diye niteledi.";
         d["Story/CaravanIsland/Voiceline/RaftTownArticle2_2"] = "Tüm endişelere karşın pek çok kişi sal kasabalarının geçerli bir alternatif olabileceğine inanıyor.";
         d["Story/CaravanIsland/Voiceline/RaftTownArticle2_3"] = "Güney yarımkürede sığınak kuleleri inşa edildiğine dair söylentiler ise gerilimi daha da artırdı. Yorum almak için ulaştığımız—";
     }
