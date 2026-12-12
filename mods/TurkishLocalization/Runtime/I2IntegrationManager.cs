@@ -35,6 +35,9 @@ internal static class I2IntegrationManager
         EnforceInvariantThreadCultureSafety();
         LoadCustomOverridesFromDisk(logSummary: true);
 
+        LocalizationManager.OnLocalizeEvent -= OnGlobalLocalizeEvent;
+        LocalizationManager.OnLocalizeEvent += OnGlobalLocalizeEvent;
+
         LocalizationManager.InitializeIfNeeded();
         RegisterTurkishIntoAllSources();
         FontFallbackManager.EnsureInitialized();
@@ -49,21 +52,36 @@ internal static class I2IntegrationManager
         }
     }
 
+    public static void ShutdownOnQuit()
+    {
+        LocalizationManager.OnLocalizeEvent -= OnGlobalLocalizeEvent;
+        RegisteredSourceHashes.Clear();
+    }
+
+    private static void OnGlobalLocalizeEvent()
+    {
+        if (Plugin.Settings == null || !Plugin.Settings.Enabled.Value)
+        {
+            return;
+        }
+
+        if (IsTurkishCurrentlyActive())
+        {
+            FontFallbackManager.RefreshAfterSourceUpdate();
+        }
+        else
+        {
+            FontFallbackManager.RestoreOriginalLegacyFonts();
+        }
+    }
+
     public static void EnforceInvariantThreadCultureSafety()
     {
         try
         {
+            // I2.Loc'un dil degisiminde Thread.CurrentThread.CurrentCulture'a yazmasini devre disi birak;
+            // mevcut global CultureInfo.CurrentCulture'a ASLA dokunma!
             LocalizationManager.EnableChangingCultureInfo(bEnable: false);
-
-            // Eger baska bir bilesen kazara CurrentCulture'i tr/tr-TR yaptiysa
-            // Ingilizce enum/asset ToLower()/ToUpper() cagrilarinin ("I" -> "ı") bozulmamasi icin koru.
-            CultureInfo current = CultureInfo.CurrentCulture;
-            if (current != null &&
-                (string.Equals(current.Name, "tr", StringComparison.OrdinalIgnoreCase) ||
-                 current.Name.StartsWith("tr-", StringComparison.OrdinalIgnoreCase)))
-            {
-                CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-            }
         }
         catch (Exception ex)
         {
@@ -128,6 +146,7 @@ internal static class I2IntegrationManager
             }
 
             LocalizationManager.CurrentLanguage = fallbackLang;
+            FontFallbackManager.RestoreOriginalLegacyFonts();
             RefreshAllGameTexts();
             Plugin.Log?.LogInfo($"Oyun dili degistirildi -> {LocalizationManager.CurrentLanguage}");
         }

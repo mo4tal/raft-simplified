@@ -52,8 +52,23 @@ internal static class FontFallbackManager
         "Arial",
     };
 
+    private const int MaxTrackedLegacyTexts = 4096;
+
+    private readonly struct OriginalTextFontEntry
+    {
+        public readonly Text TextComponent;
+        public readonly Font OriginalFont;
+
+        public OriginalTextFontEntry(Text textComponent, Font originalFont)
+        {
+            TextComponent = textComponent;
+            OriginalFont = originalFont;
+        }
+    }
+
     private static readonly HashSet<int> ProcessedTmpFontAssetIds = new();
     private static readonly Dictionary<int, Font?> LegacyFontReplacementById = new();
+    private static readonly Dictionary<int, OriginalTextFontEntry> SwappedLegacyTextsById = new();
 
     private static Font? _regularTurkishFont;
     private static Font? _boldTurkishFont;
@@ -105,16 +120,42 @@ internal static class FontFallbackManager
 
         ProcessedTmpFontAssetIds.Clear();
         LegacyFontReplacementById.Clear();
+        SwappedLegacyTextsById.Clear();
         _initialized = false;
     }
 
     /// <summary>
-    /// Text.OnEnable kancasindan cagrilir. Yalnizca O(1) int InstanceID sozluk aramasi yapar;
-    /// kare basina calismaz ve sifir string tahsisati uretir.
+    /// Aktif dil Türkçe'den baska bir dile cevrildiginde klasik UI.Text bilesenlerinin
+    /// orijinal vanilya fontlarini (orn. ChineseRocks, calibrib) eksiksiz geri yukler.
+    /// </summary>
+    public static void RestoreOriginalLegacyFonts()
+    {
+        if (SwappedLegacyTextsById.Count == 0)
+        {
+            return;
+        }
+
+        foreach (KeyValuePair<int, OriginalTextFontEntry> kv in SwappedLegacyTextsById)
+        {
+            Text txt = kv.Value.TextComponent;
+            Font orig = kv.Value.OriginalFont;
+            if (txt != null && orig != null && !ReferenceEquals(txt.font, orig))
+            {
+                txt.font = orig;
+                txt.SetVerticesDirty();
+            }
+        }
+
+        SwappedLegacyTextsById.Clear();
+    }
+
+    /// <summary>
+    /// Text.OnEnable kancasindan cagrilir. Yalnizca aktif dil Türkçe iken O(1) int InstanceID
+    /// sozluk aramasi yapar; Ingilizce veya diger dillerde vanilya fontlara hic dokunmaz.
     /// </summary>
     public static void UpgradeLegacyTextIfNeeded(Text? text)
     {
-        if (!_initialized || text == null)
+        if (!_initialized || text == null || !I2IntegrationManager.IsTurkishCurrentlyActive())
         {
             return;
         }
@@ -134,8 +175,39 @@ internal static class FontFallbackManager
 
         if (replacement != null && !ReferenceEquals(currentFont, replacement))
         {
+            int textId = text.GetInstanceID();
+            if (!SwappedLegacyTextsById.ContainsKey(textId))
+            {
+                if (SwappedLegacyTextsById.Count >= MaxTrackedLegacyTexts)
+                {
+                    PruneDeadLegacyTextEntries();
+                }
+
+                if (SwappedLegacyTextsById.Count < MaxTrackedLegacyTexts)
+                {
+                    SwappedLegacyTextsById[textId] = new OriginalTextFontEntry(text, currentFont);
+                }
+            }
+
             text.font = replacement;
             text.SetVerticesDirty();
+        }
+    }
+
+    private static void PruneDeadLegacyTextEntries()
+    {
+        var deadKeys = new List<int>(64);
+        foreach (KeyValuePair<int, OriginalTextFontEntry> kv in SwappedLegacyTextsById)
+        {
+            if (kv.Value.TextComponent == null)
+            {
+                deadKeys.Add(kv.Key);
+            }
+        }
+
+        for (int i = 0; i < deadKeys.Count; i++)
+        {
+            SwappedLegacyTextsById.Remove(deadKeys[i]);
         }
     }
 
@@ -298,10 +370,17 @@ internal static class FontFallbackManager
             }
         }
 
-        Text[] allTexts = Resources.FindObjectsOfTypeAll<Text>();
-        for (int i = 0; i < allTexts.Length; i++)
+        if (I2IntegrationManager.IsTurkishCurrentlyActive())
         {
-            UpgradeLegacyTextIfNeeded(allTexts[i]);
+            Text[] allTexts = Resources.FindObjectsOfTypeAll<Text>();
+            for (int i = 0; i < allTexts.Length; i++)
+            {
+                UpgradeLegacyTextIfNeeded(allTexts[i]);
+            }
+        }
+        else
+        {
+            RestoreOriginalLegacyFonts();
         }
     }
 

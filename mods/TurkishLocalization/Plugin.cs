@@ -136,6 +136,7 @@ public sealed class Plugin : BaseUnityPlugin
             return;
         }
 
+        I2IntegrationManager.ShutdownOnQuit();
         FontFallbackManager.ShutdownOnQuit();
 
         if (_isPatched)

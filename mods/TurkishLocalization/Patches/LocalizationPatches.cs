@@ -124,6 +124,8 @@ internal static class LocalizationPatches
     /// <summary>
     /// Localize.OnLocalize icinde PrimaryTermModifier (ToUpper / ToLower / ToUpperFirst / ToTitle)
     /// uygulanmadan hemen once yalnizca goruntu metnine tr-TR harf donusumu uygular (i -> İ, ı -> I).
+    /// Yalnizca root == Localize.CurrentLocalizeComponent.gameObject eslestiginde calisarak
+    /// erken cikis yapan bilesenlerden kalan bayat CurrentLocalizeComponent etkisini engeller.
     /// </summary>
     [HarmonyPatch(
         typeof(LocalizationManager),
@@ -131,16 +133,19 @@ internal static class LocalizationPatches
         new[] { typeof(string), typeof(GameObject), typeof(bool) },
         new[] { ArgumentType.Ref, ArgumentType.Normal, ArgumentType.Normal })]
     [HarmonyPostfix]
-    private static void ApplyTurkishDisplayCasingPostfix(ref string? translation)
+    private static void ApplyTurkishDisplayCasingPostfix(ref string? translation, GameObject? root)
     {
+        Localize? activeLoc = Localize.CurrentLocalizeComponent;
         if (translation == null ||
-            Localize.CurrentLocalizeComponent == null ||
+            root == null ||
+            activeLoc == null ||
+            !ReferenceEquals(root, activeLoc.gameObject) ||
             !I2IntegrationManager.IsTurkishCurrentlyActive())
         {
             return;
         }
 
-        switch (Localize.CurrentLocalizeComponent.PrimaryTermModifier)
+        switch (activeLoc.PrimaryTermModifier)
         {
             case Localize.TermModification.ToUpper:
                 translation = TurkishTextCasing.ToUpperDisplay(translation);
@@ -155,6 +160,18 @@ internal static class LocalizationPatches
                 translation = TurkishTextCasing.ToTitleDisplay(translation);
                 break;
         }
+    }
+
+    /// <summary>
+    /// Vanilla Localize.OnLocalize icindeki !FindTarget() erken donusunde CurrentLocalizeComponent'in
+    /// sifirlanmadan kalmasini temizler.
+    /// </summary>
+    [HarmonyPatch(typeof(Localize), nameof(Localize.OnLocalize), new[] { typeof(bool) })]
+    [HarmonyFinalizer]
+    private static Exception? ClearStaleCurrentLocalizeFinalizer(Exception? __exception)
+    {
+        Localize.CurrentLocalizeComponent = null;
+        return __exception;
     }
 
     /// <summary>
@@ -215,7 +232,10 @@ internal static class LocalizationPatches
     [HarmonyPostfix]
     private static void LegacyTextOnEnablePostfix(Text __instance)
     {
-        if (Plugin.Settings != null && Plugin.Settings.Enabled.Value && Plugin.Settings.EnableFontFallback.Value)
+        if (Plugin.Settings != null &&
+            Plugin.Settings.Enabled.Value &&
+            Plugin.Settings.EnableFontFallback.Value &&
+            I2IntegrationManager.IsTurkishCurrentlyActive())
         {
             FontFallbackManager.UpgradeLegacyTextIfNeeded(__instance);
         }
