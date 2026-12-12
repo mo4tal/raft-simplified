@@ -239,6 +239,19 @@ Bu rapor, yerel Steam Raft kurulumu (`~/.local/share/Steam/steamapps/common/Raft
 - **3+ Oyuncu Co-op `ChatManager` Röle Mekanizması (`BarrelLootBoost`, `CrewStatusHud`, `SeaChart`):**
   - `ChatManager.SendChatMessage` istemcide yerel yankı ve Host üzerinde diğer istemcilere otomatik tekrar yayını yapmaz; tel protokolleri (`[RSG]`, `[RSC]`, `[RSM]`, `[RSH]`) `Message_IngameChat` (`RPC(Target.Other)` / `SendP2P(HostID)`) + Host üzerinde `RPCExclude` rölesiyle tüm odaya ulaştırılır.
 
+### 2.17. `v3.5.0` `WorldGuid` Kalıcılığı, `Message_Raft` Hız Senkronu, Uzak `Stats.IsDead` Tuzağı & 32 Katman Haritası
+
+- **Kanonik Dünya Kimliği (`SaveAndLoad.WorldGuid` & `RGD_World.RestoreWorld`):**
+  - `SaveAndLoad.CurrentGameFileName`, yeni oyunda ilk kayda kadar boş kalır, `SceneEvent.LeaveGame` sırasında temizlenmez ve Client yüklemesi sırasında sonradan değişir.
+  - Buna karşılık `RGD_World.worldGuid` (`SaveAndLoad.WorldGuid`) hem Host hem Client üzerinde `RGD_World.RestoreWorld()` içinde aynı `System.Guid` değerine atanır; `SeaChart` yan dosyalarını `world_<guidN>.chart` anahtarıyla kaydedip `SaveAndLoad.SaveWorld` kancasıyla Raft kayıt anında atomik olarak diske yazar.
+- **`Message_Raft.Velocity` ve Client Sal Hızı (`Raft.networkVelocity`):**
+  - `Message_Raft` kurucusu `Velocity = raft.Velocity.sqrMagnitude` (`int v = (int)(value * 100f)`) yazar; `Raft.SetNetworkProperties` bunu özel `networkVelocity` alanına aktarır. Bu nedenle Client tarafında `raft.Velocity` (`body.velocity`) sıfır kalırken doğrusal hız yedeği `MathF.Sqrt(MathF.Max(0f, networkVelocity))` şeklindedir. `SeaChart v1.3.0` buna ek olarak Host otoriter `[RSM|1|TELEM]` yayını ve `AbsoluteSeaCoordinates` yer değiştirme doğrulamasıyla Host ↔ Client tam eşitliği sağlar.
+- **Uzak Oyuncu `Network_Entity.IsDead` (`stat_health.Value <= 0f`) Tuzağı:**
+  - `PlayerStats.Update()` pasif can yenilenmesini yalnızca yerel oyuncuda (`playerNetwork.IsLocalPlayer`) çalıştırır ve uzak oyuncuların iyileşmesini diğer istemcilere bildirmez; bu nedenle hayattaki uzak arkadaşların yerel `remote.Stats.stat_health.Value` kopyası biriken hasarla `<= 0f` değerine düşebilir.
+  - Gerçek baygınlık durumu uzak oyuncularda yalnızca `Player.IsDead` (`Messages.PlayerKilled` / `StartRespawn` / `OnRespawnComplete`) veya `[RSC|1|S]` canlı senkronuyla okunmalıdır; `Player.OnRespawnComplete` yatak uyanmasında `IsDead = false` güvencesiyle desteklenir.
+- **`globalgamemanagers` 32 Katman Haritası (`Semi3DReliefRenderer`):**
+  - Gerçek Raft katmanları arasında `BakedBlocks` (birleştirilmiş sal mesh'leri), `Tree` (`15`), `Debris` (`27`), `RaycastInteractable`, `Anchor`, `EverythingRaft`, `Entity`, `LocalPlayer` (`"Players"` değil), `RemotePlayer` ile dışlanması gereken `Water`, `Particles`, `Projectiles`, `MapIgnore`, `BuildQuad`, `HandCamera`, `AzureSkydome` katmanları doğrulanmıştır.
+
 ---
 
 ## 3. Hızlı İnceleme Komutları

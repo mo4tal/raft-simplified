@@ -27,15 +27,15 @@ import config  # noqa: E402
 
 HAS_RAFT_INSTALL = config.RAFT_ASSEMBLY_CSHARP.is_file()
 
-# v3.4.0 koleksiyonundaki 9 mod: ad -> (GUID, sürüm)
+# v3.5.0 koleksiyonundaki 9 mod: ad -> (GUID, sürüm)
 EXPECTED_MODS: dict[str, tuple[str, str]] = {
     "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.3"),
-    "CrewStatusHud": ("com.mo4tal.raft.crew-status-hud", "1.0.1"),
+    "CrewStatusHud": ("com.mo4tal.raft.crew-status-hud", "1.1.0"),
     "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.1.0"),
     "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.1.3"),
-    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.3"),
+    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.4"),
     "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.3.2"),
-    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.2.1"),
+    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.3.0"),
     "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.5"),
     "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.1.1"),
 }
@@ -1838,11 +1838,11 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
 
 
 class TestV3SevenModSuiteContract(unittest.TestCase):
-    """v3.4.0: 9 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
+    """v3.5.0: 9 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
 
     def test_all_seven_mods_have_expected_identity_versions_and_tests(self) -> None:
         projects = {p.stem: p for p in config.list_mod_projects()}
-        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.4.0 listesiyle uyuşmuyor")
+        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.5.0 listesiyle uyuşmuyor")
 
         seen_guids: set[str] = set()
         for name, (guid, version) in EXPECTED_MODS.items():
@@ -1918,9 +1918,9 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
             for kind, extra in (("Full", ["--bepinex-zip", str(bep_zip)]), ("ModOnly", [])):
                 with self.subTest(kind=kind):
-                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.4.0-{kind}.zip"
+                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.5.0-{kind}.zip"
                     proc = run_script(
-                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.4.0", *extra, "--out", str(out_zip)
+                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.5.0", *extra, "--out", str(out_zip)
                     )
                     self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                     with zipfile.ZipFile(out_zip, "r") as zf:
@@ -1951,7 +1951,7 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
                         for readme in ("KURULUM-WINDOWS.txt", "KURULUM-LINUX.txt"):
                             text = zf.read(readme).decode("utf-8")
-                            self.assertIn("v3.4.0", text)
+                            self.assertIn("v3.5.0", text)
                             self.assertIn("Mod DLL'leri (9)", text)
                             for name in EXPECTED_MODS:
                                 self.assertIn(f"{name}.dll", text)
@@ -2013,14 +2013,14 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
     def test_makefile_version_and_release_targets(self) -> None:
         makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.4\.0$")
+        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.5\.0$")
         self.assertIn("RaftSimplified-v$(VERSION)-Full.zip", makefile)
         self.assertIn("RaftSimplified-v$(VERSION)-ModOnly.zip", makefile)
         self.assertIn("SHA256SUMS-v$(VERSION).txt", makefile)
 
     def test_readme_documents_all_seven_mods_and_hotkeys(self) -> None:
         readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("v3.4.0", readme)
+        self.assertIn("v3.5.0", readme)
         for name in EXPECTED_MODS:
             self.assertIn(name, readme)
         for key_set in EXPECTED_DEFAULT_HOTKEYS.values():
@@ -2625,6 +2625,106 @@ class TestV340Contracts(unittest.TestCase):
         ):
             code = _strip_cs_comments_preserving_literals((PROJECT_ROOT / rel).read_text(encoding="utf-8"))
             self.assertIn("RPCExclude(", code, f"{rel}: 3+ oyuncu co-op Host RPCExclude rölesi eksik")
+
+
+class TestV350Contracts(unittest.TestCase):
+    """v3.5.0: SeaChart WorldGuid/3D-su/hız senkronu, CrewStatusHud sahte BAYGIN/boyut/opaklık ve kurucu tipografi sözleşmeleri."""
+
+    def test_seachart_v130_worldguid_water_layers_kinematics_and_toggles_contract(self) -> None:
+        for rel in (
+            "mods/SeaChart/Core/WorldKeyResolver.cs",
+            "mods/SeaChart/Core/SeaChartTelemetryKinematics.cs",
+            "mods/SeaChart/Core/RaftElevationGridMath.cs",
+        ):
+            self.assertTrue((PROJECT_ROOT / rel).is_file(), f"Eksik SeaChart v1.3.0 çekirdek dosyası: {rel}")
+
+        relief_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "SeaChart" / "Runtime" / "Semi3DReliefRenderer.cs").read_text(encoding="utf-8")
+        )
+        for layer_name in ("BakedBlocks", "Tree", "Debris", "RaycastInteractable", "LocalPlayer", "AzureSkydome"):
+            self.assertIn(f'"{layer_name}"', relief_src, f"Semi3DReliefRenderer katman referansı eksik: {layer_name}")
+        self.assertIn("_waterSurfaceGo.SetActive(false)", relief_src)
+        self.assertIn("QualitySettings.lodBias", relief_src)
+        self.assertIn("TryRaycastViewportToWorld", relief_src)
+
+        patches_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "SeaChart" / "Patches" / "SeaChartPatches.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn('"SaveWorld"', patches_src)
+        self.assertIn("RestoreWorld", patches_src)
+        self.assertIn("StateRequest", patches_src)
+        self.assertIn("TelemetrySync", patches_src)
+
+        cfg_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "SeaChart" / "Configuration" / "SeaChartConfig.cs").read_text(encoding="utf-8")
+        )
+        for toggle in (
+            "EnableSemi3DRelief",
+            "EnableWaterRender",
+            "EnableDetailModels",
+            "EnableOceanGridAndFov",
+            "EnableWindAndDriftArrows",
+            "EnableTelemetryPill",
+        ):
+            self.assertIn(toggle, cfg_src, f"SeaChartConfig eksik özellik anahtarı: {toggle}")
+
+        bridge_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "SeaChart" / "Runtime" / "CrewEmergencyBridge.cs").read_text(encoding="utf-8")
+        )
+        self.assertNotIn("vanillaDead || vanillaHp <= 0f", bridge_src)
+
+    def test_crewhud_v110_and_compass_v114_false_downed_and_ergonomics_contract(self) -> None:
+        registry_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "CrewStatusHud" / "Runtime" / "CrewTrackerRegistry.cs").read_text(encoding="utf-8")
+        )
+        refresh_body = _extract_cs_method_body(registry_src, r"void\s+RefreshMemberTelemetry\s*\(")
+        self.assertIsNotNone(refresh_body, "RefreshMemberTelemetry bulunamadı")
+        self.assertNotIn("Stats.IsDead", refresh_body or "", "Uzak oyuncuda Stats.IsDead kontrolü yasak (sahte BAYGIN hatası)")
+
+        interp_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "CrewStatusHud" / "Core" / "CrewInterpolatedState.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("ObserveVanillaImmediateSignals", interp_src)
+        eval_body = _extract_cs_method_body(interp_src, r"void\s+EvaluateSummary\s*\(")
+        self.assertIsNotNone(eval_body)
+        self.assertNotIn("Hp <= 0.0005f", eval_body or "", "EvaluateSummary tek başına HP<=0 üzerinden sahte baygınlık üretmemeli")
+
+        patches_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "CrewStatusHud" / "Patches" / "CrewLifecyclePatches.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("OnRespawnComplete", patches_src)
+
+        metrics_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "CrewStatusHud" / "Core" / "CrewWidgetMetrics.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("110f", metrics_src)
+        self.assertIn("12.8f", metrics_src)
+
+        compass_bridge = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "PlayerCompass" / "Runtime" / "CrewEmergencyBridge.cs").read_text(encoding="utf-8")
+        )
+        self.assertNotIn("vanillaDead || vanillaHp <= 0f", compass_bridge)
+
+    @unittest.skipUnless(HAS_RAFT_INSTALL, "Yerel Steam Raft kurulumu bulunamadı (CI ortamı).")
+    def test_v350_new_binary_targets_exist_in_raft(self) -> None:
+        for type_name, member_name in (
+            ("SaveAndLoad", "WorldGuid"),
+            ("SaveAndLoad", "SaveWorld"),
+            ("RGD_World", "RestoreWorld"),
+            ("Raft", "networkVelocity"),
+            ("Raft", "networkPosition"),
+            ("Raft", "body"),
+            ("Player", "OnRespawnComplete"),
+        ):
+            proc = run_script("inspect-raft.py", "show", type_name, "--json")
+            self.assertEqual(proc.returncode, 0, f"{type_name}: {proc.stderr}")
+            entries = json.loads(proc.stdout)
+            exact = [e for e in entries if e.get("full_name") == type_name or e.get("name") == type_name]
+            self.assertTrue(exact, f"{type_name} bulunamadı")
+            names: set[str] = set()
+            for entry in exact:
+                names |= {f["name"] for f in entry["fields"]} | {m["name"] for m in entry["methods"]}
+            self.assertIn(member_name, names, f"{type_name}.{member_name} Assembly-CSharp.dll içinde yok")
 
 
 if __name__ == "__main__":

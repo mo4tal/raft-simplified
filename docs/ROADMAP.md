@@ -4,7 +4,7 @@ Bu belge, **Raft Simplified** platformu üzerinde uygulanan mod koleksiyonunu ve
 
 ---
 
-## Uygulanan Modlar (`v3.4.0` Koleksiyonu — 9 Mod)
+## Uygulanan Modlar (`v3.5.0` Koleksiyonu — 9 Mod)
 
 ### 1. Tam Türkçe Dil Desteği & Dinamik SDF Font Motoru — `TurkishLocalization` (`v1.1.1`) _(Uygulandı)_
 - **Durum:** Uygulandı; `157` C# xUnit testi + Python/I2Languages sözleşme testleriyle doğrulandı ([mods/TurkishLocalization](../mods/TurkishLocalization/README.md)).
@@ -12,10 +12,10 @@ Bu belge, **Raft Simplified** platformu üzerinde uygulanan mod koleksiyonunu ve
   - **%100 `I2Languages` Kapsamı & `BestFit minSize=12`:** Tüm `Story/*` sesli not ve NPC diyalog altyazıları eklenerek aktif metin terimleri %100 Türkçeleştirildi; yükseltilen `BestFit` başlıklarında (`SelectedRecipeBox.recipeLabel` gibi) `ComputeAdjustedBestFitMinSize` ile minimum punto `12`'ye indirilerek taşma giderildi.
   - **Sıfır OS Font & Temiz Kapanış:** `Font.CreateDynamicFontFromOSFont` yedeği tamamen kaldırıldı; yalnızca gömülü `Noto` fontu kullanılır, çıkışta dinamik TMP ve olay abonelikleri (`DetachEvents`) temizlenir.
 
-### 2. Co-op Ekip Baş Üstü Durum Barları — `CrewStatusHud` (`v1.0.1`) _(Uygulandı)_
-- **Durum:** Uygulandı; `68` C# xUnit testi + Python ikili/protokol testleriyle doğrulandı ([mods/CrewStatusHud](../mods/CrewStatusHud/README.md)).
-- **Gerçekleştirilen Davranış (`v1.0.1`):**
-  - Vanilla dalga odunu/kuyu paleti, kalın `32×32` damla/but silüetleri, `10.2pt` `#FAF5E8` rozetler, `Dialogue_UI`/`SeaChart` gizleme, `PlayerCompass` Y-koridoru hizası ve Host `RPCExclude` röleli `[RSC|1|...]` 3+ oyuncu senkronu.
+### 2. Co-op Ekip Baş Üstü Durum Barları — `CrewStatusHud` (`v1.1.0`) _(Uygulandı)_
+- **Durum:** Uygulandı; `73` C# xUnit testi + Python ikili/protokol testleriyle doğrulandı ([mods/CrewStatusHud](../mods/CrewStatusHud/README.md)).
+- **Gerçekleştirilen Davranış (`v1.1.0`):**
+  - Uzak `Stats.IsDead` ve yapışkan bayrak kaynaklı sahte `BAYGIN` hatası kökten giderildi (`Player.OnRespawnComplete`, dinamik `SteamId` bağlama, doğrudan `Message_IngameChat` + sınırlı `[RSC|1|REQ]` el sıkışması). Barlar `%30` küçültüldü (`110×9` / `53×7`), nick `%10` büyütülüp (`12.8pt`) barların tam üzerine ortalandı; perspektif mesafe ölçeği (`1.00 → 0.46`) + `22m` bar kaybolması (`30m` gizleme) ve sakin odak dışı opaklık (`~0.42` / `0.72`) eklendi.
 
 ### 3. Saf ADD Varil Ganimeti, Sağ Üst Toast UI & Vanilla Arayüz — `BarrelLootBoost` (`v3.1.3`) _(Uygulandı)_
 - **Durum:** Uygulandı; `94` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/BarrelLootBoost](../mods/BarrelLootBoost/README.md)).
@@ -32,15 +32,15 @@ Bu belge, **Raft Simplified** platformu üzerinde uygulanan mod koleksiyonunu ve
 - **Gerçekleştirilen Davranış (`v1.1.0`):**
   - Sınırlı `Landmark` taraması (`InspectBoundedHierarchyCategories`), Layer `15` (`Tree`) ve `27` (`Debris`) ışın maskesi, `Shovel.ChannelItem` yaması, genişletilmiş sahne/tag güvenlik kuralları ve `PlayerCompass` kenarlıksız vignette `F9` HUD hapı (`0 B/frame`).
 
-### 6. Üst HUD Pusulası & Harita Pinleri — `PlayerCompass` (`v1.1.3`) _(Uygulandı)_
-- **Durum:** Uygulandı; `39` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/PlayerCompass](../mods/PlayerCompass/README.md)).
-- **Gerçekleştirilen Davranış (`v1.1.3`):**
-  - `CrewStatusExternalApi` acil durum köprüsü, `ResolveSafeCompassLayout` ve `SeaChart` modal / aktif `CraftingMenu` açıkken otomatik bastırma (`F7`).
+### 6. Üst HUD Pusulası & Harita Pinleri — `PlayerCompass` (`v1.1.4`) _(Uygulandı)_
+- **Durum:** Uygulandı; `40` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/PlayerCompass](../mods/PlayerCompass/README.md)).
+- **Gerçekleştirilen Davranış (`v1.1.4`):**
+  - Temiz `CrewEmergencyBridge` (`EvaluateVanillaRemotePlayerEmergency`: uzak bayat `stat_health <= 0` nedeniyle sahte `⚠` uyarısı engellendi), `ResolveSafeCompassLayout` ve `SeaChart` modal / aktif `CraftingMenu` bastırması (`F7`).
 
-### 7. Yarı-3D Dinamik Minimap & Parşömen Deniz Haritası — `SeaChart` (`v1.2.1`) _(Uygulandı)_
-- **Durum:** Uygulandı; `30` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/SeaChart](../mods/SeaChart/README.md)).
-- **Gerçekleştirilen Davranış (`v1.2.1`):**
-  - Vanilla mat ahşap & terakota modal harita UI (`ColorSwatchSprite` düzeltmesi, `11pt` telemetri vinyeti, `0 B/frame` etiket önbelleği), `SteamID` salt'lı çakışmasız pinler, Host `RPCExclude` rölesi ve `WorldOriginX/Z` senkronu.
+### 7. Yarı-3D Dinamik Minimap, 3D Su Yüzeyi & Parşömen Deniz Haritası — `SeaChart` (`v1.3.0`) _(Uygulandı)_
+- **Durum:** Uygulandı; `38` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/SeaChart](../mods/SeaChart/README.md)).
+- **Gerçekleştirilen Davranış (`v1.3.0`):**
+  - `SaveAndLoad.WorldGuid` (`world_<guid>.chart`) kalıcı co-op kilit deposu + `SaveWorld`/`RestoreWorld` kancaları + `[RSM|1|REQ]`/`[RSM|1|STATE]` çift yönlü el sıkışması, `SeaChartTelemetryKinematics` + `[RSM|1|TELEM]` Host↔Client birebir hız/saat/çapa eşitliği, 3B `+ deltaY * cos(pitch)` yükseklik projeksiyonu + 3B ışın pin tıklaması, tam `BakedBlocks`/`Tree`/`Debris`/`RaycastInteractable`/`LocalPlayer` katman + `lodBias` onarımı, yalnızca `Camera.Render()` içinde etkinleşen 3D su yüzeyi düzlemi, `<= 6 Hz` boşta GPU tasarrufu ve `[M]` içi 6 canlı katman anahtarı.
 
 ### 8. Bildirim Birleştirici, 2x Zırh Savunması & Envanter Sırala — `RaftQoL` (`v1.3.2`) _(Uygulandı)_
 - **Durum:** Uygulandı; `21` C# xUnit testi (`InventoryHeaderLayoutMathTests` dâhil) + Python sözleşme testleriyle doğrulandı ([mods/RaftQoL](../mods/RaftQoL/README.md)).
