@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import sys
 import time
@@ -18,6 +19,20 @@ from config import (
     ensure_bepinex_core_config,
     list_mod_projects,
 )
+
+
+def _palette() -> dict[str, str]:
+    if sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+        return {
+            "reset": "\033[0m",
+            "bold": "\033[1m",
+            "dim": "\033[2m",
+            "cyan": "\033[36m",
+            "green": "\033[32m",
+            "yellow": "\033[33m",
+            "red": "\033[31m",
+        }
+    return {k: "" for k in ("reset", "bold", "dim", "cyan", "green", "yellow", "red")}
 
 
 def _resolve_bepinex_root(plugins_dir: Path) -> Path | None:
@@ -48,9 +63,9 @@ def atomic_copy(src: Path, dst: Path) -> None:
 def watch_logs() -> int:
     log_file = BEPINEX_LOG if BEPINEX_LOG.is_file() else PLAYER_LOG
     if not log_file.is_file():
-        print(f"İzlenecek log dosyası bulunamadı: {BEPINEX_LOG} / {PLAYER_LOG}", file=sys.stderr)
+        print(f"[HATA] İzlenecek log dosyası bulunamadı: {BEPINEX_LOG} / {PLAYER_LOG}", file=sys.stderr)
         return 1
-    print(f"Log izleniyor (çıkmak için Ctrl+C): {log_file}")
+    print(f"[BİLGİ] Log izleniyor (çıkmak için Ctrl+C): {log_file}")
     with log_file.open("r", encoding="utf-8", errors="replace") as f:
         f.seek(0, 2)
         try:
@@ -76,31 +91,49 @@ def main(argv: list[str] | None = None) -> int:
     dlls = find_built_dlls(args.mods_dir, args.config)
     if not dlls:
         print(
-            f"Dağıtılacak derlenmiş mod bulunamadı ({args.mods_dir} / bin/{args.config}/*.dll).\n"
-            "Henüz mod yoksa `make new-mod NAME=...`, varsa `make build` çalıştırın.",
+            f"[HATA] Dağıtılacak derlenmiş mod bulunamadı ({args.mods_dir} / bin/{args.config}/*.dll).\n"
+            "       Henüz mod yoksa `make new-mod NAME=...`, varsa `make build` çalıştırın.",
             file=sys.stderr,
         )
         return 1
 
+    c = _palette()
+    mode_label = "Önizleme (--dry-run)" if args.dry_run else "Yerel Mod Dağıtımı"
+    print(f"{c['bold']}{c['cyan']}Raft Simplified  |  {mode_label} ({args.config}){c['reset']}")
+    print(f"{c['dim']}{'─' * 68}{c['reset']}")
+    print(f"  {c['dim']}{'Hedef Dizin':<16}:{c['reset']} {args.plugins_dir}")
+    print(f"  {c['dim']}{'Mod Sayısı':<16}:{c['reset']} {len(dlls)}")
+    print(f"{c['dim']}{'─' * 68}{c['reset']}")
+
+    name_w = max(len(dll.name) for dll in dlls)
     for dll in dlls:
         dst = args.plugins_dir / dll.name
+        size_kb = dll.stat().st_size / 1024.0
         if args.dry_run:
-            print(f"[DRY-RUN] {dll} -> {dst}")
+            print(f"  {c['yellow']}[DRY-RUN]{c['reset']} {dll.name.ljust(name_w)}  ({size_kb:6.1f} KB)  ->  {dst}")
         else:
             atomic_copy(dll, dst)
-            print(f"Kopyalandı: {dst}")
+            print(f"  {c['green']}[OK]{c['reset']}      {dll.name.ljust(name_w)}  ({size_kb:6.1f} KB)  ->  {dst}")
 
     if not args.dry_run:
         bepinex_root = _resolve_bepinex_root(args.plugins_dir)
         if bepinex_root is not None:
             if ensure_bepinex_core_config(bepinex_root.parent):
                 print(
-                    "BepInEx yaşam döngüsü zırhı etkinleştirildi (HideManagerGameObject = true): "
-                    f"{bepinex_root / 'config' / 'BepInEx.cfg'}"
+                    f"  {c['green']}[OK]{c['reset']}      BepInEx yaşam döngüsü zırhı etkinleştirildi "
+                    f"(HideManagerGameObject = true): {bepinex_root / 'config' / 'BepInEx.cfg'}"
                 )
             barrel_cfg = bepinex_root / "config" / "com.mo4tal.raft.barrel-loot-boost.cfg"
             if clean_legacy_barrel_config(barrel_cfg):
-                print(f"Eski BarrelLootBoost Chance satırları temizlendi: {barrel_cfg}")
+                print(
+                    f"  {c['green']}[OK]{c['reset']}      Eski BarrelLootBoost Chance satırları temizlendi: {barrel_cfg}"
+                )
+
+    print(f"{c['dim']}{'─' * 68}{c['reset']}")
+    if args.dry_run:
+        print(f"{c['yellow']}[BİLGİ] Önizleme tamamlandı ({len(dlls)} mod DLL listelendi, dosya yazılmadı).{c['reset']}")
+    else:
+        print(f"{c['green']}[OK] Dağıtım tamamlandı ({len(dlls)} mod DLL güncel).{c['reset']}")
 
     if args.watch_log and not args.dry_run:
         return watch_logs()

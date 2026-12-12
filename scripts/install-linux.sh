@@ -7,6 +7,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RAFT_APP_ID="648800"
 STEAM_LAUNCH_OPTS='WINEDLLOVERRIDES="winhttp=n,b" %command%'
+BOX_WIDTH=68
 
 RAFT_DIR_ARG="${RAFT_DIR:-}"
 UNINSTALL=0
@@ -14,6 +15,104 @@ FULL_UNINSTALL=0
 SKIP_BACKUP=0
 FORCE_CONFIG=0
 NON_INTERACTIVE=0
+BACKUP_PATH=""
+
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+  C_RESET=$'\033[0m'
+  C_BOLD=$'\033[1m'
+  C_DIM=$'\033[2m'
+  C_CYAN=$'\033[36m'
+  C_GREEN=$'\033[32m'
+  C_YELLOW=$'\033[33m'
+  C_RED=$'\033[31m'
+else
+  C_RESET=""
+  C_BOLD=""
+  C_DIM=""
+  C_CYAN=""
+  C_GREEN=""
+  C_YELLOW=""
+  C_RED=""
+fi
+
+repeat_char() {
+  local ch="$1"
+  local count="$2"
+  local out=""
+  local i
+  for ((i = 0; i < count; i++)); do
+    out+="$ch"
+  done
+  printf '%s' "$out"
+}
+
+BOX_RULE="$(repeat_char '─' "$BOX_WIDTH")"
+DIV_RULE="$(repeat_char '─' $((BOX_WIDTH + 2)))"
+
+print_box_line() {
+  local text="$1"
+  local color="$2"
+  local content_width=$((BOX_WIDTH - 2))
+  local len=${#text}
+  if ((len > content_width)); then
+    text="${text:0:$((content_width - 3))}..."
+    len=${#text}
+  fi
+  local pad=$((content_width - len))
+  local spaces
+  spaces="$(repeat_char ' ' "$pad")"
+  printf '%s│ %s%s │%s\n' "$color" "$text" "$spaces" "$C_RESET"
+}
+
+print_header_card() {
+  local mode_label="$1"
+  local purpose_line="$2"
+  printf '\n'
+  printf '%s┌%s┐%s\n' "$C_CYAN" "$BOX_RULE" "$C_RESET"
+  print_box_line "RAFT SIMPLIFIED  |  Linux / Steam Proton Kurulum Yardimcisi" "${C_BOLD}${C_CYAN}"
+  printf '%s├%s┤%s\n' "$C_CYAN" "$BOX_RULE" "$C_RESET"
+  print_box_line "Islem Modu : $mode_label" "$C_DIM"
+  print_box_line "Amac       : $purpose_line" "$C_DIM"
+  printf '%s└%s┘%s\n' "$C_CYAN" "$BOX_RULE" "$C_RESET"
+}
+
+print_step_header() {
+  local step="$1"
+  local total="$2"
+  local title="$3"
+  printf '\n'
+  printf '%s[%d/%d] %s%s\n' "${C_BOLD}${C_CYAN}" "$step" "$total" "$title" "$C_RESET"
+  printf '%s%s%s\n' "$C_DIM" "$DIV_RULE" "$C_RESET"
+}
+
+print_kv() {
+  local label="$1"
+  local value="$2"
+  printf '  %s%-18s:%s %s\n' "$C_DIM" "$label" "$C_RESET" "$value"
+}
+
+log_ok() {
+  printf '%s[OK] %s%s\n' "$C_GREEN" "$1" "$C_RESET"
+}
+
+log_info() {
+  printf '%s[BİLGİ] %s%s\n' "$C_DIM" "$1" "$C_RESET"
+}
+
+log_warn() {
+  printf '%s[UYARI] %s%s\n' "$C_YELLOW" "$1" "$C_RESET"
+}
+
+log_err() {
+  printf '%s[HATA] %s%s\n' "$C_RED" "$1" "$C_RESET" >&2
+}
+
+format_size_kb() {
+  local file_path="$1"
+  local bytes
+  bytes="$(wc -c < "$file_path" | tr -d '[:space:]')"
+  awk -v b="$bytes" 'BEGIN { printf "%6.1f KB", b / 1024.0 }'
+}
 
 usage() {
   cat <<'EOF'
@@ -33,7 +132,7 @@ EOF
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --raft-dir)
-      [[ $# -ge 2 ]] || { echo "[HATA] --raft-dir için değer gerekli." >&2; exit 2; }
+      [[ $# -ge 2 ]] || { log_err "--raft-dir için değer gerekli."; exit 2; }
       RAFT_DIR_ARG="$2"
       shift 2
       ;;
@@ -63,7 +162,7 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     *)
-      echo "[HATA] Bilinmeyen seçenek: $1" >&2
+      log_err "Bilinmeyen seçenek: $1"
       usage >&2
       exit 2
       ;;
@@ -117,7 +216,7 @@ find_raft_dir() {
       cd "$RAFT_DIR_ARG" && pwd
       return 0
     fi
-    echo "[HATA] Belirtilen Raft klasörü geçerli değil (Raft.exe yok): $RAFT_DIR_ARG" >&2
+    log_err "Belirtilen Raft klasörü geçerli değil (Raft.exe yok): $RAFT_DIR_ARG"
     return 1
   fi
 
@@ -132,22 +231,23 @@ find_raft_dir() {
   done < <(collect_steam_libraries)
 
   if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
-    echo "[HATA] Raft kurulum klasörü otomatik bulunamadı. --raft-dir ile belirtin." >&2
+    log_err "Raft kurulum klasörü otomatik bulunamadı. --raft-dir ile belirtin."
     return 1
   fi
 
-  echo "[UYARI] Raft kurulum klasörü otomatik bulunamadı."
-  echo "Steam -> Raft (Sağ Tık) -> Yönet -> Yerel dosyalara göz at yolunu kopyalayıp girin."
+  printf '%s[UYARI] Raft kurulum klasörü otomatik bulunamadı.%s\n' "$C_YELLOW" "$C_RESET" >&2
+  printf '        Steam -> Raft (Sağ Tık) -> Yönet -> Yerel dosyalara göz at yolunu kopyalayıp girin.\n' >&2
   while true; do
+    local entered=""
     read -r -p "Raft klasör yolu (iptal için boş Enter): " entered
-    [[ -n "$entered" ]] || { echo "Kurulum iptal edildi." >&2; return 1; }
+    [[ -n "$entered" ]] || { log_err "Kurulum iptal edildi."; return 1; }
     entered="${entered%\"}"
     entered="${entered#\"}"
     if is_valid_raft_dir "$entered"; then
       cd "$entered" && pwd
       return 0
     fi
-    echo "[HATA] Bu klasörde Raft.exe bulunamadı: $entered"
+    log_err "Bu klasörde Raft.exe bulunamadı: $entered"
   done
 }
 
@@ -164,7 +264,7 @@ backup_proton_saves() {
   done < <(collect_steam_libraries)
 
   if [[ -z "$save_dir" ]]; then
-    echo "[BİLGİ] Proton kayıt klasörü bulunamadı (oyun henüz açılmamış olabilir); yedekleme atlandı."
+    log_info "Proton kayıt klasörü bulunamadı (oyun henüz açılmamış olabilir); yedekleme atlandı."
     return 0
   fi
 
@@ -174,7 +274,8 @@ backup_proton_saves() {
   stamp="$(date +%Y%m%d-%H%M%S)"
   local out_file="$backup_dir/raft-saves-$stamp.tar.gz"
   tar -czf "$out_file" -C "$(dirname "$save_dir")" "User"
-  echo "[OK] Proton kayıt yedeği alındı -> $out_file"
+  BACKUP_PATH="$out_file"
+  log_ok "Proton kayıt yedeği alındı: $out_file"
 }
 
 copy_package_tree() {
@@ -204,9 +305,9 @@ copy_package_tree() {
     done < <(find "$src_root/BepInEx" -type f -print0)
   fi
 
-  echo "[OK] Paket dosyaları kopyalandı ($copied dosya)."
+  log_ok "Paket dosyaları kopyalandı ($copied dosya)."
   if [[ "$preserved" -gt 0 ]]; then
-    echo "[BİLGİ] Mevcut $preserved yapılandırma (.cfg) dosyanız korundu (--force-config ile ezilebilir)."
+    log_info "Mevcut $preserved yapılandırma (.cfg) dosyanız korundu (--force-config ile ezilebilir)."
   fi
 }
 
@@ -216,7 +317,6 @@ install_from_repo() {
 
   if [[ ! -f "$dest_raft/winhttp.dll" || ! -f "$dest_raft/BepInEx/core/BepInEx.dll" ]]; then
     if [[ -f "$repo_root/scripts/fetch-bepinex.py" && -f "$repo_root/scripts/install-bepinex.py" ]]; then
-      local has_cached=0
       shopt -s nullglob
       local cached=("$repo_root"/cache/bepinex/BepInEx_win_x64_*.zip)
       shopt -u nullglob
@@ -225,7 +325,7 @@ install_from_repo() {
       fi
       python3 "$repo_root/scripts/install-bepinex.py" --raft-dir "$dest_raft"
     else
-      echo "[HATA] BepInEx 5 kurulumu için install-bepinex.py bulunamadı." >&2
+      log_err "BepInEx 5 kurulumu için install-bepinex.py bulunamadı."
       return 1
     fi
   fi
@@ -246,10 +346,10 @@ install_from_repo() {
   shopt -u nullglob
 
   if [[ "$count" -eq 0 ]]; then
-    echo "[HATA] Derlenmiş mod DLL'i bulunamadı. Önce 'make build' çalıştırın." >&2
+    log_err "Derlenmiş mod DLL'i bulunamadı. Önce 'make build' çalıştırın."
     return 1
   fi
-  echo "[OK] $count mod DLL kopyalandı -> $plugin_dir"
+  log_ok "$count mod DLL kopyalandı: $plugin_dir"
 }
 
 ensure_bepinex_core_config() {
@@ -260,7 +360,7 @@ ensure_bepinex_core_config() {
 
   if [[ ! -f "$cfg_file" ]]; then
     printf '[Chainloader]\n\nHideManagerGameObject = true\n' > "$cfg_file"
-    echo "[OK] BepInEx.cfg oluşturuldu (HideManagerGameObject = true)."
+    log_ok "BepInEx.cfg oluşturuldu (HideManagerGameObject = true)."
   else
     local tmp_cfg
     tmp_cfg="$(mktemp)"
@@ -336,7 +436,7 @@ ensure_bepinex_core_config() {
 
     if [[ "$awk_rc" -eq 10 ]]; then
       mv "$tmp_cfg" "$cfg_file"
-      echo "[OK] BepInEx.cfg güncellendi (HideManagerGameObject = true)."
+      log_ok "BepInEx.cfg güncellendi (HideManagerGameObject = true)."
     elif [[ "$awk_rc" -eq 0 ]]; then
       rm -f "$tmp_cfg"
     else
@@ -360,64 +460,102 @@ ensure_bepinex_core_config() {
       }
     ' "$barrel_cfg" > "$tmp_barrel"
     mv "$tmp_barrel" "$barrel_cfg"
-    echo "[OK] Eski BarrelLootBoost v1.0.0 Chance satırları temizlendi."
+    log_ok "Eski BarrelLootBoost v1.0.0 Chance satırları temizlendi."
   fi
 }
 
-echo "=========================================================="
-echo "  Raft Simplified — Linux / Steam Proton Kurulum Yardimcisi"
-echo "=========================================================="
-echo ""
+if [[ "$FULL_UNINSTALL" -eq 1 ]]; then
+  print_header_card "Tam Kaldirma" "Mod DLL dosyalari ve BepInEx 5 cekirdegi kaldirilir"
+  TOTAL_STEPS=3
+elif [[ "$UNINSTALL" -eq 1 ]]; then
+  print_header_card "Vanilla'ya Donus" "Mod DLL dosyalari kaldirilir, ayarlariniz korunur"
+  TOTAL_STEPS=3
+else
+  print_header_card "Kurulum / Guncelleme" "BepInEx 5, mod kurulumu, yedekleme ve dogrulama"
+  TOTAL_STEPS=5
+fi
 
+print_step_header 1 "$TOTAL_STEPS" "On Denetim"
+if [[ "$UNINSTALL" -eq 0 ]]; then
+  if [[ -d "$SCRIPT_DIR/BepInEx" ]]; then
+    log_ok "Kurulum kaynağı hazır: paket dizini ($SCRIPT_DIR)"
+  elif [[ -d "$SCRIPT_DIR/../mods" ]]; then
+    log_ok "Kurulum kaynağı hazır: geliştirme deposu ($SCRIPT_DIR/..)"
+  else
+    log_info "Doğrudan Raft klasörü içi doğrulama/kurulum kontrol edilecek."
+  fi
+else
+  log_ok "Kaldırma kipi ön denetimi tamamlandı."
+fi
+
+print_step_header 2 "$TOTAL_STEPS" "Raft Klasor Tespiti"
 TARGET_RAFT="$(find_raft_dir)"
-echo "[OK] Raft klasörü bulundu: $TARGET_RAFT"
+log_ok "Raft klasörü bulundu: $TARGET_RAFT"
 
 if [[ "$UNINSTALL" -eq 0 ]] && pgrep -af "Raft\.exe" 2>/dev/null | grep -Fq "$TARGET_RAFT"; then
-  echo "[UYARI] Raft şu anda çalışıyor görünüyor ($TARGET_RAFT)."
+  log_warn "Raft şu anda çalışıyor görünüyor ($TARGET_RAFT)."
   if [[ "$NON_INTERACTIVE" -eq 1 ]]; then
-    echo "[HATA] Raft çalışırken kurulum yapılamaz." >&2
+    log_err "Raft çalışırken kurulum yapılamaz."
     exit 1
   fi
   read -r -p "Oyunu kapattıktan sonra devam etmek için Enter'a basın..."
 fi
 
 if [[ "$UNINSTALL" -eq 1 ]]; then
+  print_step_header 3 "$TOTAL_STEPS" "Kaldirma Islemi"
   if [[ -d "$TARGET_RAFT/BepInEx/plugins/RaftSimplified" ]]; then
     rm -rf "$TARGET_RAFT/BepInEx/plugins/RaftSimplified"
-    echo "[OK] Mod klasörü kaldırıldı: $TARGET_RAFT/BepInEx/plugins/RaftSimplified"
+    log_ok "Mod klasörü kaldırıldı: $TARGET_RAFT/BepInEx/plugins/RaftSimplified"
   else
-    echo "[BİLGİ] Mod klasörü zaten kurulu değil."
+    log_info "Mod klasörü zaten kurulu değil."
   fi
   if [[ "$FULL_UNINSTALL" -eq 1 ]]; then
     rm -f "$TARGET_RAFT/winhttp.dll" "$TARGET_RAFT/doorstop_config.ini" "$TARGET_RAFT/.doorstop_version" "$TARGET_RAFT/changelog.txt" "$TARGET_RAFT/BepInEx/LogOutput.log"
     rm -rf "$TARGET_RAFT/BepInEx/core" "$TARGET_RAFT/BepInEx/cache"
-    echo "[OK] BepInEx altyapısı kaldırıldı (BepInEx/config ayarlarınız korundu)."
+    log_ok "BepInEx altyapısı kaldırıldı (BepInEx/config ayarlarınız korundu)."
   fi
+
+  printf '\n'
+  printf '%s┌%s┐%s\n' "$C_GREEN" "$BOX_RULE" "$C_RESET"
+  if [[ "$FULL_UNINSTALL" -eq 1 ]]; then
+    print_box_line "TAM KALDIRMA TAMAMLANDI" "${C_BOLD}${C_GREEN}"
+    printf '%s├%s┤%s\n' "$C_GREEN" "$BOX_RULE" "$C_RESET"
+    print_box_line "Modlar ve BepInEx 5 cekirdegi kaldirildi." "$C_DIM"
+  else
+    print_box_line "VANILLA'YA DONUS TAMAMLANDI" "${C_BOLD}${C_GREEN}"
+    printf '%s├%s┤%s\n' "$C_GREEN" "$BOX_RULE" "$C_RESET"
+    print_box_line "Raft Simplified modlari kaldirildi; Raft vanilla acilacak." "$C_DIM"
+  fi
+  print_box_line "Kisisel ayarlariniz (BepInEx/config) guvenle korundu." "$C_DIM"
+  printf '%s└%s┘%s\n' "$C_GREEN" "$BOX_RULE" "$C_RESET"
   exit 0
 fi
 
-if [[ "$SKIP_BACKUP" -eq 0 ]]; then
+print_step_header 3 "$TOTAL_STEPS" "Kayit Yedegi"
+if [[ "$SKIP_BACKUP" -eq 1 ]]; then
+  log_info "Proton kayıt yedeklemesi atlandı (--skip-backup)."
+else
   backup_proton_saves
 fi
 
+print_step_header 4 "$TOTAL_STEPS" "Mod ve Cekirdek Dagitim"
 if [[ "$SCRIPT_DIR" == "$TARGET_RAFT" ]]; then
-  echo "[BİLGİ] Kurucu doğrudan Raft klasörünün içinde; dosya kopyalama atlanıp doğrulanıyor..."
+  log_info "Kurucu doğrudan Raft klasörünün içinde; dosya kopyalama atlanıp doğrulanıyor..."
 elif [[ -d "$SCRIPT_DIR/BepInEx" ]]; then
   copy_package_tree "$SCRIPT_DIR" "$TARGET_RAFT"
 elif [[ -d "$SCRIPT_DIR/../mods" ]]; then
   REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
   install_from_repo "$REPO_ROOT" "$TARGET_RAFT"
 else
-  echo "[HATA] Kurulacak mod kaynağı bulunamadı (BepInEx/ veya ../mods/ mevcut değil)." >&2
+  log_err "Kurulacak mod kaynağı bulunamadı (BepInEx/ veya ../mods/ mevcut değil)."
   exit 1
 fi
 
+print_step_header 5 "$TOTAL_STEPS" "Zirh ve Dogrulama"
 ensure_bepinex_core_config "$TARGET_RAFT"
 
-echo ""
-echo "--- Kurulum Doğrulaması ---"
 if [[ ! -f "$TARGET_RAFT/winhttp.dll" || ! -f "$TARGET_RAFT/BepInEx/core/BepInEx.dll" ]]; then
-  echo "[HATA] BepInEx 5 çekirdeği eksik! İlk kurulum için 'ModOnly' yerine 'Full' ZIP paketini indirin." >&2
+  log_err "BepInEx 5 çekirdeği eksik! İlk kurulum için 'ModOnly' yerine 'Full' ZIP paketini indirin."
   exit 1
 fi
 
@@ -425,28 +563,52 @@ shopt -s nullglob
 PLUGINS=("$TARGET_RAFT/BepInEx/plugins/RaftSimplified/"*.dll)
 shopt -u nullglob
 if [[ ${#PLUGINS[@]} -eq 0 ]]; then
-  echo "[HATA] BepInEx/plugins/RaftSimplified içinde hiç mod DLL'i bulunamadı!" >&2
+  log_err "BepInEx/plugins/RaftSimplified içinde hiç mod DLL'i bulunamadı!"
   exit 1
 fi
 
-echo "[OK] BepInEx 5 çekirdeği hazır (winhttp.dll + BepInEx.dll)"
-echo "[OK] BepInEx yasam dongusu zirhi aktif (HideManagerGameObject = true)"
+log_ok "BepInEx 5 çekirdeği hazır (winhttp.dll + BepInEx.dll)"
+log_ok "BepInEx yasam dongusu zirhi aktif (HideManagerGameObject = true)"
 for p in "${PLUGINS[@]}"; do
-  echo "[OK] Yüklü mod: $(basename "$p")"
+  pname="$(basename "$p")"
+  psize="$(format_size_kb "$p")"
+  pad_len=$((32 - ${#pname}))
+  if ((pad_len < 2)); then pad_len=2; fi
+  pad_spaces="$(repeat_char ' ' "$pad_len")"
+  printf '%s[OK] Yüklü mod: %s%s%s%s\n' "$C_GREEN" "$pname" "$pad_spaces" "$psize" "$C_RESET"
 done
 
-echo ""
-echo "=========================================================="
-echo "  KURULUM TAMAMLANDI! SON ZORUNLU ADIM (Steam Proton)"
-echo "=========================================================="
-echo "Steam -> Raft (Sağ Tık) -> Özellikler -> Genel -> Başlatma Seçenekleri"
-echo "alanına aşağıdaki satırı birebir yapıştırın:"
-echo ""
-echo "  +-----------------------------------------------------+"
-echo "  |  $STEAM_LAUNCH_OPTS  |"
-echo "  +-----------------------------------------------------+"
-echo ""
-echo "Doğrulama logu (oyun açılınca): $TARGET_RAFT/BepInEx/LogOutput.log"
-echo "Ayar dosyaları (oyun açılınca):  $TARGET_RAFT/BepInEx/config/com.mo4tal.raft.*.cfg"
-echo ""
-echo "Varsayılan kısayollar: Insert=Türkçe dil geçişi | F6=Can barları | F7=Pusula | F8=Varil rehberi | F9=Çevre hasadı | F10=Minimap | F11=Ekip durum barları | M=Deniz Haritası"
+printf '\n'
+printf '%s┌%s┐%s\n' "$C_GREEN" "$BOX_RULE" "$C_RESET"
+print_box_line "KURULUM TAMAMLANDI  (${#PLUGINS[@]} mod aktif)" "${C_BOLD}${C_GREEN}"
+printf '%s├%s┤%s\n' "$C_GREEN" "$BOX_RULE" "$C_RESET"
+print_box_line "SON ZORUNLU ADIM (Steam Proton / Steam Deck):" "$C_YELLOW"
+print_box_line "Steam -> Raft -> Ozellikler -> Genel -> Baslatma Secenekleri" "$C_DIM"
+print_box_line "alanina asagidaki komutu birebir yapistirin:" "$C_DIM"
+printf '%s└%s┘%s\n' "$C_GREEN" "$BOX_RULE" "$C_RESET"
+
+printf '\n'
+printf '%s┌%s┐%s\n' "$C_CYAN" "$BOX_RULE" "$C_RESET"
+print_box_line "$STEAM_LAUNCH_OPTS" "${C_BOLD}${C_CYAN}"
+printf '%s└%s┘%s\n' "$C_CYAN" "$BOX_RULE" "$C_RESET"
+
+printf '\n'
+printf '%sOzet Yollar%s\n' "${C_BOLD}${C_CYAN}" "$C_RESET"
+printf '%s%s%s\n' "$C_DIM" "$DIV_RULE" "$C_RESET"
+print_kv "Log Dosyasi" "$TARGET_RAFT/BepInEx/LogOutput.log"
+print_kv "Ayar Dosyalari" "$TARGET_RAFT/BepInEx/config/com.mo4tal.raft.*.cfg"
+if [[ "$SKIP_BACKUP" -eq 1 ]]; then
+  print_kv "Kayit Yedegi" "Atlandi (--skip-backup)"
+elif [[ -n "$BACKUP_PATH" ]]; then
+  print_kv "Kayit Yedegi" "$BACKUP_PATH"
+else
+  print_kv "Kayit Yedegi" "Olusturulmadi (Proton kayit klasoru henuz yok)"
+fi
+
+printf '\n'
+printf '%sVarsayilan Oyun Ici Kisayollar%s\n' "${C_BOLD}${C_CYAN}" "$C_RESET"
+printf '%s%s%s\n' "$C_DIM" "$DIV_RULE" "$C_RESET"
+printf '  Insert=Türkçe dil geçişi       |  F9=Çevre hasadı\n'
+printf '  F6=Can barları                 |  F10=Minimap menzil/gizle\n'
+printf '  F7=Pusula                      |  F11=Ekip durum barları\n'
+printf '  F8=Varil rehberi               |  M=Deniz Haritası\n'

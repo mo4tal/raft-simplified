@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import sys
 import zipfile
 from datetime import datetime
@@ -28,104 +29,168 @@ DEFAULT_HOTKEYS: tuple[tuple[str, str, str], ...] = (
 )
 
 
+def _render_banner_box(title: str, metadata: list[tuple[str, str]], min_width: int = 72) -> str:
+    label_w = max(len(label) for label, _ in metadata)
+    rows = [f"{label.ljust(label_w)} : {value}" for label, value in metadata]
+    inner_w = max(min_width, len(title), *(len(r) for r in rows)) + 2
+    rule = "─" * inner_w
+    lines = [
+        f"┌{rule}┐",
+        f"│ {title.ljust(inner_w - 2)} │",
+        f"├{rule}┤",
+    ]
+    for row in rows:
+        lines.append(f"│ {row.ljust(inner_w - 2)} │")
+    lines.append(f"└{rule}┘")
+    return "\n".join(lines)
+
+
+def _render_command_box(command: str, min_width: int = 64) -> str:
+    inner_w = max(min_width, len(command) + 4)
+    rule = "─" * inner_w
+    return "\n".join(
+        [
+            f"  ┌{rule}┐",
+            f"  │  {command.ljust(inner_w - 4)}  │",
+            f"  └{rule}┘",
+        ]
+    )
+
+
 def render_hotkey_table() -> str:
-    width = max(len(key) for key, _, _ in DEFAULT_HOTKEYS)
-    return "\n".join(f"  {key.ljust(width)}  {mod}: {desc}" for key, mod, desc in DEFAULT_HOTKEYS)
+    key_w = max(len("Tuş"), *(len(key) for key, _, _ in DEFAULT_HOTKEYS))
+    mod_w = max(len("Mod"), *(len(mod) for _, mod, _ in DEFAULT_HOTKEYS))
+    header = f"  {'Tuş'.ljust(key_w)}  {'Mod'.ljust(mod_w)}  İşlev"
+    divider = f"  {'─' * key_w}  {'─' * mod_w}  {'─' * 44}"
+    rows = [f"  {key.ljust(key_w)}  {mod.ljust(mod_w)}  {desc}" for key, mod, desc in DEFAULT_HOTKEYS]
+    return "\n".join([header, divider, *rows])
 
 
 def render_mod_list(dlls: list[Path]) -> str:
-    return "\n".join(f"  - {dll.name}" for dll in dlls)
+    if not dlls:
+        return "  (yok)"
+    name_w = max(len(dll.name) for dll in dlls)
+    lines: list[str] = []
+    for dll in dlls:
+        size_kb = dll.stat().st_size / 1024.0 if dll.is_file() else 0.0
+        lines.append(f"  - {dll.name.ljust(name_w)}   ({size_kb:6.1f} KB)")
+    return "\n".join(lines)
 
-WINDOWS_README_TEMPLATE = """Raft Simplified — Windows Kurulum Rehberi
-=========================================
-Paket Türü:     {package_kind}
-Sürüm:          {version_label}
-Üretim Zamanı:  {generated_at}
-Yapılandırma:   {config_note}
+
+WINDOWS_README_TEMPLATE = """{banner}
+
+1. HIZLI KURULUM (ONERILEN)
+──────────────────────────────────────────────────────────────────────────
+  1) Bu ZIP dosyasını bir klasöre çıkarın (ör. Masaüstü\\RaftSimplified).
+     Windows'ta ZIP üzerine sağ tıklayıp "Tümünü Ayıkla..." seçeneğini kullanın.
+  2) Çıkarılan klasördeki `KUR-WINDOWS.bat` dosyasına çift tıklayın.
+     - Windows Defender SmartScreen uyarı verirse: "Ek bilgi" -> "Yine de çalıştır".
+     - Kurucu Steam/Raft klasörünü (tüm mevcut diskler dahil) otomatik bulur,
+       kayıt yedeğinizi `Belgeler\\RaftSimplified-Backups` altına alır ve
+       BepInEx yaşam döngüsü zırhı dahil tüm dosyaları doğrular.
+  3) Windows'ta Steam Başlatma Seçeneği (Launch Options) eklemenize GEREK YOKTUR.
+  4) Steam'den Raft'ı normal şekilde başlatın.
+
+2. MANUEL KURULUM
+──────────────────────────────────────────────────────────────────────────
+  1) Kayıt yedeği alın (Win + R):
+       %USERPROFILE%\\AppData\\LocalLow\\Redbeet Interactive\\Raft\\User
+  2) Steam -> Raft (Sağ Tık) -> Yönet -> Yerel dosyalara göz at.
+  3) Bu ZIP içindeki `winhttp.dll` (Full paketse), `doorstop_config.ini` ve
+     `BepInEx` klasörünü doğrudan `Raft.exe` dosyasının bulunduğu klasöre kopyalayın.
+     (Klasör içinde iç içe fazladan alt klasör oluşmamasına dikkat edin.)
+
+3. PAKET ICERIGI & KISAYOL TABLOSU
+──────────────────────────────────────────────────────────────────────────
 Mod DLL'leri ({mod_count}):
 {mod_list}
 
-KISAYOL TUŞLARI (varsayılan)
-----------------------------
+Varsayılan Oyun İçi Kısayollar:
 {hotkeys}
-(RaftQoL ve StackSizeBoost kısayol gerektirmez; envanter Sırala butonu ve 2.5x yığın limiti otomatik eklenir.)
 
-YÖNTEM 1 — TEK TIK OTOMATİK KURULUM (ÖNERİLEN)
-----------------------------------------------
-1. Bu ZIP dosyasını bir klasöre çıkarın (örneğin Masaüstü\\RaftSimplified).
-   (Windows'ta sağ tık -> "Tümünü Ayıkla...")
-2. Çıkan klasördeki `KUR-WINDOWS.bat` dosyasına çift tıklayın.
-   - Windows Defender SmartScreen uyarı verirse: "Ek bilgi" -> "Yine de çalıştır".
-   - Kurucu Steam/Raft klasörünü (tüm mevcut diskler dahil) otomatik bulur, kayıt yedeğinizi
-     Belgeler\\RaftSimplified-Backups altına alır ve kurulumu doğrular.
-3. Windows'ta Steam Başlatma Seçeneği (Launch Options) eklemenize GEREK YOKTUR.
-4. Steam'den Raft'ı normal şekilde başlatın.
+Not: RaftQoL ve StackSizeBoost kısayol gerektirmez; envanter Sırala butonu
+ve 2.5x yığın limiti otomatik olarak etkinleşir.
 
-YÖNTEM 2 — MANUEL KURULUM (Script kullanmadan)
-----------------------------------------------
-1. Kayıt yedeği alın (Win + R):
-   %USERPROFILE%\\AppData\\LocalLow\\Redbeet Interactive\\Raft\\User
-2. Steam -> Raft (Sağ Tık) -> Yönet -> Yerel dosyalara göz at.
-3. Bu ZIP içindeki `winhttp.dll` (Full paketse), `doorstop_config.ini` ve `BepInEx`
-   klasörünü doğrudan Raft.exe'nin bulunduğu klasöre kopyalayın.
-   (Klasör içinde iç içe alt klasör oluşmamasına dikkat edin!)
+4. CO-OP MULTIPLAYER NOTLARI
+──────────────────────────────────────────────────────────────────────────
+  - Aynı dünyada co-op oynayan tüm oyuncuların aynı paket sürümünü
+    ({version_label}) ve aynı `.cfg` oyun denge ayarlarını kullanması önerilir.
+  - Windows ve Linux / Steam Proton oyuncuları aynı oturumda birlikte oynayabilir.
+  - Paket bütünlüğü için `SHA256SUMS.txt` dosyasındaki özet değerleri doğrulayabilirsiniz.
 
-DOĞRULAMA & AYARLAR
--------------------
-- Oyun açıldıktan sonra `Raft\\BepInEx\\LogOutput.log` dosyasında
-  yüklü modların ("... yüklendi") satırlarını görmelisiniz.
-- Ayarlar ilk açılışta `Raft\\BepInEx\\config\\com.mo4tal.raft.*.cfg` içinde oluşur.
-- Multiplayer oynarken tüm oyuncular aynı mod sürümünü ve aynı .cfg oranlarını kullanmalıdır.
+5. DOGRULAMA & AYARLAR
+──────────────────────────────────────────────────────────────────────────
+  - Kurulum logu  : Raft\\BepInEx\\LogOutput.log
+                    (Oyun açıldıktan sonra yüklü mod satırlarını burada görebilirsiniz.)
+  - Ayar dosyaları: Raft\\BepInEx\\config\\com.mo4tal.raft.*.cfg
+                    (İlk açılış sonrası oluşur; tüm kısayollar ve oranlar buradan düzenlenir.)
+  - Yaşam döngüsü : `BepInEx\\config\\BepInEx.cfg` içindeki `HideManagerGameObject = true`
+                    ayarı kurucu tarafından otomatik olarak güvence altına alınır.
 
-KALDIRMA / VANILLA'YA DÖNME
----------------------------
-- Hızlı kaldırma: `KALDIR-WINDOWS.bat` dosyasına çift tıklayın (oyun vanilla'ya döner).
-- Manuel kaldırma: `BepInEx\\plugins\\RaftSimplified` klasörünü silin.
-- Tam kaldırma: `winhttp.dll`, `doorstop_config.ini` ve `BepInEx` klasörünü silin.
+6. KALDIRMA / VANILLA'YA DONUS
+──────────────────────────────────────────────────────────────────────────
+  - Hızlı kaldırma (Vanilla): `KALDIR-WINDOWS.bat` dosyasına çift tıklayın.
+  - Manuel kaldırma         : `BepInEx\\plugins\\RaftSimplified` klasörünü silin.
+  - Tam kaldırma (BepInEx)  : `KUR-WINDOWS.bat -FullUninstall` çalıştırın veya
+                              `winhttp.dll`, `doorstop_config.ini` ve `BepInEx` klasörünü silin.
+  - Kaldırma sırasında kişisel `.cfg` ayarlarınız ve kayıtlarınız korunur.
 """
 
-LINUX_README_TEMPLATE = """Raft Simplified — Linux / Steam Proton / Steam Deck Kurulum Rehberi
-====================================================================
-Paket Türü:     {package_kind}
-Sürüm:          {version_label}
-Üretim Zamanı:  {generated_at}
-Yapılandırma:   {config_note}
+LINUX_README_TEMPLATE = """{banner}
+
+1. HIZLI KURULUM (ONERILEN)
+──────────────────────────────────────────────────────────────────────────
+  1) Bu ZIP dosyasını bir klasöre çıkarın ve o klasörde terminal açın.
+  2) Aşağıdaki komutu çalıştırın:
+       bash install-linux.sh
+     (Native Steam, Flatpak Steam, ikinci diskler ve Steam Deck SD kartı
+      otomatik bulunur; Proton kayıt yedeğiniz
+      `~/.local/share/raft-simplified/backups/` altına alınır.)
+  3) ZORUNLU SON ADIM — Steam Proton Başlatma Seçeneği:
+     Steam -> Raft (Sağ Tık) -> Özellikler -> Genel -> Başlatma Seçenekleri
+     alanına aşağıdaki satırı BİREBİR yapıştırın:
+
+{launch_box}
+
+     (Bu satır olmadan Proton, `winhttp.dll` dosyasını yüklemez ve modlar çalışmaz.)
+
+2. MANUEL KURULUM
+──────────────────────────────────────────────────────────────────────────
+  1) Steam -> Raft (Sağ Tık) -> Yönet -> Yerel dosyalara göz at.
+  2) ZIP içindeki `winhttp.dll` (Full paketse), `doorstop_config.ini` ve
+     `BepInEx` klasörünü doğrudan `Raft.exe` dosyasının yanına kopyalayın.
+  3) Yukarıdaki Steam Başlatma Seçeneğini (`{launch_options}`) ekleyin.
+
+3. PAKET ICERIGI & KISAYOL TABLOSU
+──────────────────────────────────────────────────────────────────────────
 Mod DLL'leri ({mod_count}):
 {mod_list}
 
-KISAYOL TUŞLARI (varsayılan)
-----------------------------
+Varsayılan Oyun İçi Kısayollar:
 {hotkeys}
-(Steam Deck: kısayolları Steam Input ile bir tuşa atayabilir veya .cfg içinden değiştirebilirsiniz.)
 
-YÖNTEM 1 — OTOMATİK KURULUM (ÖNERİLEN)
---------------------------------------
-1. Bu ZIP'i bir klasöre çıkarın ve o klasörde terminal açın.
-2. Şu komutu çalıştırın:
-     bash install-linux.sh
-   (Native Steam, Flatpak Steam, ikinci diskler ve Steam Deck SD kartı otomatik bulunur;
-    Proton kayıt yedeğiniz ~/.local/share/raft-simplified/backups/ altına alınır.)
+Not: Steam Deck kullanıcıları kısayolları Steam Input ile bir tuşa atayabilir
+veya `BepInEx/config/com.mo4tal.raft.*.cfg` içinden değiştirebilir.
 
-YÖNTEM 2 — MANUEL KURULUM
--------------------------
-1. Steam -> Raft (Sağ Tık) -> Yönet -> Yerel dosyalara göz at.
-2. ZIP içindeki `winhttp.dll`, `doorstop_config.ini` ve `BepInEx` klasörünü
-   doğrudan `Raft.exe` dosyasının yanına kopyalayın.
+4. CO-OP MULTIPLAYER NOTLARI
+──────────────────────────────────────────────────────────────────────────
+  - Aynı dünyada co-op oynayan tüm oyuncuların aynı paket sürümünü
+    ({version_label}) ve aynı `.cfg` oranlarını kullanması önerilir.
+  - Linux / Steam Proton, Steam Deck ve Windows oyuncuları birlikte oynayabilir.
+  - Paket bütünlüğü için `SHA256SUMS.txt` dosyasını `sha256sum -c` ile doğrulayabilirsiniz.
 
-ZORUNLU SON ADIM (STEAM PROTON BAŞLATMA SEÇENEĞİ)
-------------------------------------------------
-Steam -> Raft (Sağ Tık) -> Özellikler -> Genel -> Başlatma Seçenekleri alanına
-şu satırı BİREBİR yapıştırın:
+5. DOGRULAMA & AYARLAR
+──────────────────────────────────────────────────────────────────────────
+  - Kurulum logu  : Raft/BepInEx/LogOutput.log
+  - Ayar dosyaları: Raft/BepInEx/config/com.mo4tal.raft.*.cfg
+  - Yaşam döngüsü : `BepInEx/config/BepInEx.cfg` içindeki `HideManagerGameObject = true`
+                    ayarı kurucu tarafından otomatik olarak güvence altına alınır.
 
-  {launch_options}
-
-(Bu satır olmadan Proton, winhttp.dll dosyasını yüklemez ve modlar çalışmaz.)
-
-DOĞRULAMA & KALDIRMA
---------------------
-- Doğrulama: Oyun açıldıktan sonra `Raft/BepInEx/LogOutput.log` dosyasını kontrol edin.
-- Kaldırma (Vanilla): `bash install-linux.sh --uninstall`
-- Tam kaldırma:       `bash install-linux.sh --full-uninstall`
+6. KALDIRMA / VANILLA'YA DONUS
+──────────────────────────────────────────────────────────────────────────
+  - Vanilla'ya dönüş : `bash install-linux.sh --uninstall`
+  - Tam kaldırma     : `bash install-linux.sh --full-uninstall`
+  - Kaldırma sırasında kişisel `BepInEx/config/*.cfg` dosyalarınız korunur.
 """
 
 BUNDLED_INSTALLERS: tuple[tuple[str, bool], ...] = (
@@ -153,7 +218,17 @@ def render_windows_readme(
         if configs
         else "İlk açılışta BepInEx\\config\\com.mo4tal.raft.*.cfg otomatik oluşur"
     )
+    banner = _render_banner_box(
+        "RAFT SIMPLIFIED  |  Windows Kurulum Rehberi",
+        [
+            ("Paket Türü", package_kind),
+            ("Sürüm", version_label),
+            ("Üretim Zamanı", generated_at),
+            ("Yapılandırma", config_note),
+        ],
+    )
     return WINDOWS_README_TEMPLATE.format(
+        banner=banner,
         package_kind=package_kind,
         version_label=version_label,
         generated_at=generated_at,
@@ -181,7 +256,17 @@ def render_linux_readme(
         if configs
         else "İlk açılışta BepInEx/config/com.mo4tal.raft.*.cfg otomatik oluşur"
     )
+    banner = _render_banner_box(
+        "RAFT SIMPLIFIED  |  Linux / Steam Proton / Steam Deck Rehberi",
+        [
+            ("Paket Türü", package_kind),
+            ("Sürüm", version_label),
+            ("Üretim Zamanı", generated_at),
+            ("Yapılandırma", config_note),
+        ],
+    )
     return LINUX_README_TEMPLATE.format(
+        banner=banner,
         package_kind=package_kind,
         version_label=version_label,
         generated_at=generated_at,
@@ -190,6 +275,7 @@ def render_linux_readme(
         hotkeys=render_hotkey_table(),
         config_note=config_note,
         launch_options=STEAM_LAUNCH_OPTIONS,
+        launch_box=_render_command_box(STEAM_LAUNCH_OPTIONS),
     )
 
 
@@ -247,13 +333,13 @@ def main(argv: list[str] | None = None) -> int:
     dlls = collect_dlls(args.source_dir, args.config)
     if not dlls:
         print(
-            f"Paketlenecek mod DLL'i bulunamadı: {args.source_dir} (config={args.config})",
+            f"[HATA] Paketlenecek mod DLL'i bulunamadı: {args.source_dir} (config={args.config})",
             file=sys.stderr,
         )
         return 1
 
     if args.config_dir is not None and not args.config_dir.is_dir():
-        print(f"Belirtilen config dizini bulunamadı: {args.config_dir}", file=sys.stderr)
+        print(f"[HATA] Belirtilen config dizini bulunamadı: {args.config_dir}", file=sys.stderr)
         return 1
 
     configs = collect_configs(args.config_dir)
@@ -272,7 +358,7 @@ def main(argv: list[str] | None = None) -> int:
 
             if args.bepinex_zip is not None:
                 if not args.bepinex_zip.is_file():
-                    print(f"BepInEx zip bulunamadı: {args.bepinex_zip}", file=sys.stderr)
+                    print(f"[HATA] BepInEx zip bulunamadı: {args.bepinex_zip}", file=sys.stderr)
                     return 1
                 with zipfile.ZipFile(args.bepinex_zip, "r") as zin:
                     for info in zin.infolist():
@@ -337,13 +423,21 @@ def main(argv: list[str] | None = None) -> int:
         if tmp_path.exists():
             tmp_path.unlink()
         raise
-    print(f"Paket oluşturuldu: {out_path}")
+
+    use_color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    c_ok = "\033[32m" if use_color else ""
+    c_dim = "\033[2m" if use_color else ""
+    c_reset = "\033[0m" if use_color else ""
+
+    zip_kb = out_path.stat().st_size / 1024.0
+    print(f"{c_ok}[OK] Paket oluşturuldu: {out_path} ({zip_kb:.1f} KB){c_reset}")
+    print(f"  {c_dim}{'Sürüm':<14}:{c_reset} {version_label}")
     print(
-        f"  İçerik: {len(dlls)} mod DLL + {len(configs)} config + "
+        f"  {c_dim}{'İçerik':<14}:{c_reset} {len(dlls)} mod DLL + {len(configs)} config + "
         "KUR-WINDOWS.bat / install-linux.sh + KURULUM-*.txt + SHA256SUMS.txt"
     )
     if args.bepinex_zip:
-        print(f"  BepInEx 5 dahil edildi: {args.bepinex_zip.name}")
+        print(f"  {c_dim}{'BepInEx 5':<14}:{c_reset} {args.bepinex_zip.name}")
     return 0
 
 
