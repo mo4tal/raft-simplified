@@ -25,24 +25,26 @@ import config  # noqa: E402
 
 HAS_RAFT_INSTALL = config.RAFT_ASSEMBLY_CSHARP.is_file()
 
-# v3.0.1 paketindeki 7 mod: ad -> (GUID, sürüm)
+# v3.1.0 paketindeki 8 mod: ad -> (GUID, sürüm)
 EXPECTED_MODS: dict[str, tuple[str, str]] = {
-    "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.0.1"),
-    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.0.1"),
-    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.0.1"),
-    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.0.1"),
-    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.1.1"),
-    "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.1"),
-    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.0.1"),
+    "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.0"),
+    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.0.2"),
+    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.1.0"),
+    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.0"),
+    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.2.0"),
+    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.0.0"),
+    "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.2"),
+    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.0.2"),
 }
 
-# Varsayılan kısayollar: mod -> KeyCode (KeyCode.None olanlar hariç)
-EXPECTED_DEFAULT_HOTKEYS: dict[str, str] = {
-    "TurkishLocalization": "Insert",
-    "MobHealthBar": "F6",
-    "PlayerCompass": "F7",
-    "BarrelLootBoost": "F8",
-    "HarvestEverything": "F9",
+# Varsayılan kısayollar: mod -> KeyCode listesi (KeyCode.None olanlar hariç)
+EXPECTED_DEFAULT_HOTKEYS: dict[str, set[str]] = {
+    "TurkishLocalization": {"Insert"},
+    "MobHealthBar": {"F6"},
+    "PlayerCompass": {"F7"},
+    "BarrelLootBoost": {"F8"},
+    "HarvestEverything": {"F9"},
+    "SeaChart": {"F10", "M"},
 }
 
 _KEYCODE_BIND_RE = re.compile(
@@ -812,6 +814,7 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
         for rel in (
             "mods/BarrelLootBoost/Core/GlobalSyncProtocol.cs",
             "mods/HarvestEverything/Core/HarvestSyncProtocol.cs",
+            "mods/SeaChart/Core/SeaChartSyncProtocol.cs",
         ):
             text = (PROJECT_ROOT / rel).read_text(encoding="utf-8")
             match = re.search(r'public const string Prefix = "([^"]+)";', text)
@@ -930,11 +933,11 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
 
 
 class TestV3SevenModSuiteContract(unittest.TestCase):
-    """v3.0.0: 7 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
+    """v3.1.0: 8 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
 
     def test_all_seven_mods_have_expected_identity_versions_and_tests(self) -> None:
         projects = {p.stem: p for p in config.list_mod_projects()}
-        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.0.1 listesiyle uyuşmuyor")
+        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.1.0 listesiyle uyuşmuyor")
 
         seen_guids: set[str] = set()
         for name, (guid, version) in EXPECTED_MODS.items():
@@ -958,18 +961,25 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
         active = [(mod, key, code) for mod, key, code in binds if code != "None"]
         codes = [code for _, _, code in active]
         self.assertEqual(len(codes), len(set(codes)), f"Çakışan varsayılan kısayollar: {active}")
-        self.assertEqual({mod: code for mod, _, code in active}, EXPECTED_DEFAULT_HOTKEYS)
+
+        by_mod: dict[str, set[str]] = {}
+        for mod, _, code in active:
+            by_mod.setdefault(mod, set()).add(code)
+        self.assertEqual(by_mod, EXPECTED_DEFAULT_HOTKEYS)
 
         pack = load_script_module("pack-windows.py", "pack_windows_hotkeys")
-        packaged = {mod: key for key, mod, _ in pack.DEFAULT_HOTKEYS}
+        packaged: dict[str, set[str]] = {}
+        for key, mod, _ in pack.DEFAULT_HOTKEYS:
+            packaged.setdefault(mod, set()).add(key)
         self.assertEqual(packaged, EXPECTED_DEFAULT_HOTKEYS, "KURULUM-*.txt kısayol tablosu koddan sapmış")
 
         # Kurucu özet satırları da aynı kısayolları göstermeli.
         linux_text = (SCRIPTS_DIR / "install-linux.sh").read_text(encoding="utf-8")
         win_text = (SCRIPTS_DIR / "install-windows.ps1").read_bytes().decode("utf-8-sig")
-        for code in EXPECTED_DEFAULT_HOTKEYS.values():
-            self.assertIn(f"{code}=", linux_text)
-            self.assertIn(f"{code}=", win_text)
+        for key_set in EXPECTED_DEFAULT_HOTKEYS.values():
+            for code in key_set:
+                self.assertIn(f"{code}=", linux_text)
+                self.assertIn(f"{code}=", win_text)
 
     def test_dll_discovery_ignores_dependencies_intermediates_and_debug(self) -> None:
         pack = load_script_module("pack-windows.py", "pack_windows_discovery")
@@ -1003,9 +1013,9 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
             for kind, extra in (("Full", ["--bepinex-zip", str(bep_zip)]), ("ModOnly", [])):
                 with self.subTest(kind=kind):
-                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.0.1-{kind}.zip"
+                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.1.0-{kind}.zip"
                     proc = run_script(
-                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.0.1", *extra, "--out", str(out_zip)
+                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.1.0", *extra, "--out", str(out_zip)
                     )
                     self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                     with zipfile.ZipFile(out_zip, "r") as zf:
@@ -1036,12 +1046,13 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
                         for readme in ("KURULUM-WINDOWS.txt", "KURULUM-LINUX.txt"):
                             text = zf.read(readme).decode("utf-8")
-                            self.assertIn("v3.0.1", text)
-                            self.assertIn("Mod DLL'leri (7)", text)
+                            self.assertIn("v3.1.0", text)
+                            self.assertIn("Mod DLL'leri (8)", text)
                             for name in EXPECTED_MODS:
                                 self.assertIn(f"{name}.dll", text)
-                            for code in EXPECTED_DEFAULT_HOTKEYS.values():
-                                self.assertIn(code, text)
+                            for key_set in EXPECTED_DEFAULT_HOTKEYS.values():
+                                for code in key_set:
+                                    self.assertIn(code, text)
                         self.assertIn("WINEDLLOVERRIDES", zf.read("KURULUM-LINUX.txt").decode("utf-8"))
 
                         sums = dict(
@@ -1097,18 +1108,19 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
     def test_makefile_version_and_release_targets(self) -> None:
         makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.0\.1$")
+        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.1\.0$")
         self.assertIn("RaftSimplified-v$(VERSION)-Full.zip", makefile)
         self.assertIn("RaftSimplified-v$(VERSION)-ModOnly.zip", makefile)
         self.assertIn("SHA256SUMS-v$(VERSION).txt", makefile)
 
     def test_readme_documents_all_seven_mods_and_hotkeys(self) -> None:
         readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("v3.0.1", readme)
+        self.assertIn("v3.1.0", readme)
         for name in EXPECTED_MODS:
             self.assertIn(name, readme)
-        for code in EXPECTED_DEFAULT_HOTKEYS.values():
-            self.assertIn(f"`{code}`", readme)
+        for key_set in EXPECTED_DEFAULT_HOTKEYS.values():
+            for code in key_set:
+                self.assertIn(f"`{code}`", readme)
         mods_readme = (PROJECT_ROOT / "mods" / "README.md").read_text(encoding="utf-8")
         for name in EXPECTED_MODS:
             self.assertIn(name, mods_readme)
@@ -1161,6 +1173,7 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
             "mods/HarvestEverything/Runtime/HarvestHudController.cs",
             "mods/MobHealthBar/Runtime/MobBarFontProvider.cs",
             "mods/PlayerCompass/Runtime/CompassFontManager.cs",
+            "mods/SeaChart/Runtime/SeaChartFontProvider.cs",
         ):
             code_lines = [
                 line

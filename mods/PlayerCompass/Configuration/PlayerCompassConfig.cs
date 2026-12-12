@@ -25,6 +25,9 @@ internal sealed class PlayerCompassConfig
     public ConfigEntry<bool> ClampOffscreenWaypoints { get; }
     public ConfigEntry<KeyCode> QuickPingKey { get; }
     public ConfigEntry<float> QuickPingMaxDistance { get; }
+    public ConfigEntry<bool> ShowExternalChartPins { get; }
+
+    public CachedCompassSettings Cached { get; private set; }
 
     public PlayerCompassConfig(ConfigFile config)
     {
@@ -149,5 +152,102 @@ internal sealed class PlayerCompassConfig
             new ConfigDescription(
                 "Kişisel hedef işaretleme (Quick-Ping) maksimum menzili (metre).",
                 new AcceptableValueRange<float>(50f, 4000f)));
+
+        ShowExternalChartPins = config.Bind(
+            "Waypoints",
+            "ShowExternalChartPins",
+            true,
+            "Deniz Haritası (SeaChart) üzerinden bırakılan özel pinleri pusula şeridinde mesafe ve renkleriyle gösterir.");
+
+        RefreshCache();
     }
+
+    public void RefreshCache()
+    {
+        Cached = new CachedCompassSettings(
+            enabled: Enabled.Value,
+            toggleCompassKey: ToggleCompassKey.Value,
+            useTurkishDirections: UseTurkishDirections.Value,
+            hideWhenMenuOpen: HideWhenMenuOpen.Value,
+            compassScale: Mathf.Clamp(CompassScale.Value, 0.70f, 1.60f),
+            compassWidth: Mathf.Clamp(CompassWidth.Value, 460f, 1200f),
+            topOffset: Mathf.Clamp(TopOffset.Value, 4f, 160f),
+            visibleAngleSpan: Mathf.Clamp(VisibleAngleSpan.Value, 120f, 300f),
+            compassOpacity: Mathf.Clamp(CompassOpacity.Value, 0.25f, 1.0f),
+            showBackdropStrip: ShowBackdropStrip.Value,
+            showMinorFiveDegreeTicks: ShowMinorFiveDegreeTicks.Value,
+            showPlayerMarkers: ShowPlayerMarkers.Value,
+            showRaftMarker: ShowRaftMarker.Value,
+            raftShowDistanceMeters: RaftShowDistanceMeters.Value,
+            showReceiverMarker: ShowReceiverMarker.Value,
+            clampOffscreenWaypoints: ClampOffscreenWaypoints.Value,
+            quickPingKey: QuickPingKey.Value,
+            quickPingMaxDistance: QuickPingMaxDistance.Value,
+            showExternalChartPins: ShowExternalChartPins.Value);
+    }
+}
+
+internal readonly struct CachedCompassSettings
+{
+    public CachedCompassSettings(
+        bool enabled,
+        KeyCode toggleCompassKey,
+        bool useTurkishDirections,
+        bool hideWhenMenuOpen,
+        float compassScale,
+        float compassWidth,
+        float topOffset,
+        float visibleAngleSpan,
+        float compassOpacity,
+        bool showBackdropStrip,
+        bool showMinorFiveDegreeTicks,
+        bool showPlayerMarkers,
+        bool showRaftMarker,
+        float raftShowDistanceMeters,
+        bool showReceiverMarker,
+        bool clampOffscreenWaypoints,
+        KeyCode quickPingKey,
+        float quickPingMaxDistance,
+        bool showExternalChartPins)
+    {
+        Enabled = enabled;
+        ToggleCompassKey = toggleCompassKey;
+        UseTurkishDirections = useTurkishDirections;
+        HideWhenMenuOpen = hideWhenMenuOpen;
+        CompassScale = compassScale;
+        CompassWidth = compassWidth;
+        TopOffset = topOffset;
+        VisibleAngleSpan = visibleAngleSpan;
+        CompassOpacity = compassOpacity;
+        ShowBackdropStrip = showBackdropStrip;
+        ShowMinorFiveDegreeTicks = showMinorFiveDegreeTicks;
+        ShowPlayerMarkers = showPlayerMarkers;
+        ShowRaftMarker = showRaftMarker;
+        RaftShowDistanceMeters = raftShowDistanceMeters;
+        ShowReceiverMarker = showReceiverMarker;
+        ClampOffscreenWaypoints = clampOffscreenWaypoints;
+        QuickPingKey = quickPingKey;
+        QuickPingMaxDistance = quickPingMaxDistance;
+        ShowExternalChartPins = showExternalChartPins;
+    }
+
+    public bool Enabled { get; }
+    public KeyCode ToggleCompassKey { get; }
+    public bool UseTurkishDirections { get; }
+    public bool HideWhenMenuOpen { get; }
+    public float CompassScale { get; }
+    public float CompassWidth { get; }
+    public float TopOffset { get; }
+    public float VisibleAngleSpan { get; }
+    public float CompassOpacity { get; }
+    public bool ShowBackdropStrip { get; }
+    public bool ShowMinorFiveDegreeTicks { get; }
+    public bool ShowPlayerMarkers { get; }
+    public bool ShowRaftMarker { get; }
+    public float RaftShowDistanceMeters { get; }
+    public bool ShowReceiverMarker { get; }
+    public bool ClampOffscreenWaypoints { get; }
+    public KeyCode QuickPingKey { get; }
+    public float QuickPingMaxDistance { get; }
+    public bool ShowExternalChartPins { get; }
 }

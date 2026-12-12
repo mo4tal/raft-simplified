@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>RaftQoL</AssemblyName>
     <RootNamespace>RaftSimplified.RaftQoL</RootNamespace>
-    <Version>1.1.1</Version>
+    <Version>1.2.0</Version>
     <Description>Sıfır tahsisli +N eşya bildirimi birleştirici, zırhlı/güçlendirilmiş sal temelleri için saldırıda 2x dayanıklılık + global uyarı ve vanilla uyumlu oyuncu envanteri Sırala (Sort) butonu.</Description>
   </PropertyGroup>
 </Project>

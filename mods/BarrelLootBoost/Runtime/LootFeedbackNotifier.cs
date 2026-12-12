@@ -41,13 +41,28 @@ internal static class LootFeedbackNotifier
             }
             else if (plan.LevelUpgraded && Plugin.Settings.ResolveChatMode() != ChatNotificationMode.None)
             {
-                // Kişisel 15'li ustalık seviyesi artışı: yalnızca oyuncunun kendisine tek satırlık temiz bilgi
-                SendLocalSystemMessage(
-                    $"<color=#A9E59B>[Kurtarma Seviyesi]</color> Ustalık yükseldi -> <b>Sv. {plan.MasteryAfter.Level}/15 ({plan.MasteryAfter.LevelTitle})</b> " +
-                    $"• Bereket: +%{plan.MasteryAfter.RelativeLuckBonus * 100f:0.#}");
+                // Kişisel 15'li ustalık seviyesi artışı: sağ üst şık bildirim kartı + isteğe bağlı sohbet yedeği
+                string masteryTitle = $"Seviye {plan.MasteryAfter.Level}/15 • {plan.MasteryAfter.LevelTitle}";
+                string masteryBody = $"Bereket bonusu +%{(plan.MasteryAfter.RelativeLuckBonus * 100f):0.#} oldu. İlerlemeyi [Tab] kartında gör.";
+
+                BarrelStatusUiController.EnqueueToast(
+                    categoryTag: "USTALIK SEVİYESİ YÜKSELDİ",
+                    title: masteryTitle,
+                    body: masteryBody,
+                    accentHex: "#8DE28A",
+                    iconKind: ToastIconKind.MasteryBadge,
+                    durationSeconds: 5.2f,
+                    coalesceKey: "mastery-level");
+
+                if (Plugin.Settings.MirrorAutomaticEventsToChat.Value)
+                {
+                    SendLocalSystemMessage(
+                        $"<color=#A9E59B>[Kurtarma Seviyesi]</color> Ustalık yükseldi -> <b>Sv. {plan.MasteryAfter.Level}/15 ({plan.MasteryAfter.LevelTitle})</b> " +
+                        $"• Bereket: +%{plan.MasteryAfter.RelativeLuckBonus * 100f:0.#}");
+                }
             }
 
-            // 2) Normal varillerde ve sıradan olasılıklı ek eşyalarda ASLA sohbet spam yapılmaz!
+            // 2) Normal varillerde ve sıradan olasılıklı ek eşyalarda ASLA bildirim spam yapılmaz!
             LootTierDefinition? tier = plan.SurgeRoll.Tier;
             if (tier == null)
             {
@@ -62,7 +77,7 @@ internal static class LootFeedbackNotifier
 
             string summaryText = grantedSummary.Count > 0 ? string.Join(", ", grantedSummary) : "ek ganimet";
 
-            // Tier 3 (Efsanevi) -> Global duyuru
+            // Tier 3 (Efsanevi) -> Global duyuru + sağ üst zengin bildirim kartı
             if (tier.Id == "Tier3")
             {
                 var legendPayload = new GlobalSyncPayload(
@@ -78,18 +93,34 @@ internal static class LootFeedbackNotifier
                 }
                 else
                 {
-                    SendLocalSystemMessage(GlobalSyncProtocol.FormatGlobalChatAnnouncement(legendPayload, ResolveLocalPlayerName()));
+                    ShowPayloadToast(legendPayload, ResolveLocalPlayerName());
+                    if (Plugin.Settings.MirrorAutomaticEventsToChat.Value)
+                    {
+                        SendLocalSystemMessage(GlobalSyncProtocol.FormatGlobalChatAnnouncement(legendPayload, ResolveLocalPlayerName()));
+                    }
                 }
 
                 return;
             }
 
-            // Tier 1 ve Tier 2 yalnızca kullanıcı özellikle AllTiers seçtiyse yerel sohbette yazılır
+            // Tier 1 ve Tier 2 yalnızca kullanıcı özellikle AllTiers seçtiyse bildirim üretir
             if (chatMode == ChatNotificationMode.AllTiers)
             {
-                string color = tier.Id == "Tier2" ? "#C98CFF" : "#7CFF8A";
-                SendLocalSystemMessage(
-                    $"<color={color}>[Okyanus Ganimeti] {tier.DisplayName}</color> -> {summaryText}");
+                string hex = tier.Id == "Tier2" ? "#C98CFF" : "#7CFF8A";
+                BarrelStatusUiController.EnqueueToast(
+                    categoryTag: $"OKYANUS GANİMETİ • {tier.Id.ToUpperInvariant()}",
+                    title: tier.DisplayName,
+                    body: $"Ek kazanım: {summaryText}",
+                    accentHex: hex,
+                    iconKind: ToastIconKind.LegendaryStar,
+                    durationSeconds: 4.5f,
+                    coalesceKey: "tier-loot");
+
+                if (Plugin.Settings.MirrorAutomaticEventsToChat.Value)
+                {
+                    SendLocalSystemMessage(
+                        $"<color={hex}>[Okyanus Ganimeti] {tier.DisplayName}</color> -> {summaryText}");
+                }
             }
         }
         catch (Exception ex)
@@ -179,15 +210,100 @@ internal static class LootFeedbackNotifier
             }
 
             string senderName = ResolvePlayerName(senderSteamId);
-            string formatted = GlobalSyncProtocol.FormatGlobalChatAnnouncement(payload, senderName);
-            if (!string.IsNullOrEmpty(formatted))
+            ShowPayloadToast(payload, senderName);
+
+            if (Plugin.Settings.MirrorAutomaticEventsToChat.Value)
             {
-                SendLocalSystemMessage(formatted);
+                string formatted = GlobalSyncProtocol.FormatGlobalChatAnnouncement(payload, senderName);
+                if (!string.IsNullOrEmpty(formatted))
+                {
+                    SendLocalSystemMessage(formatted);
+                }
             }
         }
         catch (Exception ex)
         {
             Plugin.Log.LogDebug($"Global senkron mesajı işlenemedi: {ex.Message}");
+        }
+    }
+
+    private static void ShowPayloadToast(GlobalSyncPayload payload, string senderName)
+    {
+        if (Plugin.Settings == null || !Plugin.Settings.ShowTopRightToastNotifications.Value)
+        {
+            return;
+        }
+
+        string who = string.IsNullOrWhiteSpace(senderName) ? "Ekip" : senderName.Trim();
+        switch (payload.Kind)
+        {
+            case GlobalSyncEventKind.LoreUnlocked:
+            {
+                LoreChapter? ch = LoreCatalog.GetById(payload.ChapterId);
+                string title = ch != null ? ch.Title : $"Mühürlü Kayıt #{payload.ChapterId}";
+                string excerpt = ch != null
+                    ? $"{ch.StoryText}"
+                    : "Yeni bir konvoy şişesi açıldı.";
+                BarrelStatusUiController.EnqueueToast(
+                    categoryTag: $"KONVOY KAYDI #{payload.ChapterId}/{LoreCatalog.TotalChapters} • {who}",
+                    title: title,
+                    body: excerpt,
+                    accentHex: "#F2C66D",
+                    iconKind: ToastIconKind.ConvoyScroll,
+                    durationSeconds: 7.0f,
+                    coalesceKey: $"lore-{payload.ChapterId}");
+                break;
+            }
+
+            case GlobalSyncEventKind.StageUnlocked:
+            {
+                string stageName = ProgressionEvaluator.GetStageDisplayName(payload.Stage);
+                string detail = string.IsNullOrEmpty(payload.DetailText)
+                    ? "Yeni varil ganimet havuzları açıldı."
+                    : $"Tetikleyici: {payload.DetailText} • Yeni ganimetler aktif";
+                BarrelStatusUiController.EnqueueToast(
+                    categoryTag: "SAL İLERLEMESİ • YENİ EVRE",
+                    title: stageName,
+                    body: detail,
+                    accentHex: "#6BE3FF",
+                    iconKind: ToastIconKind.StageCompass,
+                    durationSeconds: 6.2f,
+                    coalesceKey: $"stage-{(int)payload.Stage}");
+                break;
+            }
+
+            case GlobalSyncEventKind.LegendaryLoot:
+            {
+                string summary = string.IsNullOrEmpty(payload.DetailText) ? "Büyük ikmal paketi" : payload.DetailText;
+                BarrelStatusUiController.EnqueueToast(
+                    categoryTag: $"EFSANEVİ TUFAN KASASI (10x) • {who}",
+                    title: "Nadir Okyanus Ganimeti",
+                    body: summary,
+                    accentHex: "#FFB84D",
+                    iconKind: ToastIconKind.LegendaryStar,
+                    durationSeconds: 6.0f,
+                    coalesceKey: null);
+                break;
+            }
+
+            case GlobalSyncEventKind.RaftAttackAlert:
+            {
+                string title = payload.IsArmoredBlock
+                    ? "Güçlendirilmiş Zemin Dayanıyor (2x Zırh)"
+                    : "Sal Temeline Saldırı Başladı";
+                string body = payload.IsArmoredBlock
+                    ? $"Köpekbalığı zırhlı bloğu ısırıyor • Blok Canı: %{payload.BlockHealthPercent}"
+                    : $"Köpekbalığı sal kenarına saldırıyor • Blok Canı: %{payload.BlockHealthPercent}";
+                BarrelStatusUiController.EnqueueToast(
+                    categoryTag: "SAL SAVUNMA UYARISI",
+                    title: title,
+                    body: body,
+                    accentHex: payload.IsArmoredBlock ? "#FF9E64" : "#FF6E6E",
+                    iconKind: ToastIconKind.ArmorShield,
+                    durationSeconds: 5.0f,
+                    coalesceKey: "shark-raft-attack");
+                break;
+            }
         }
     }
 

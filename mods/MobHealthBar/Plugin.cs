@@ -14,7 +14,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.mob-health-bar";
     public const string PluginName = "MobHealthBar";
-    public const string PluginVersion = "1.0.1";
+    public const string PluginVersion = "1.1.0";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static MobHealthBarConfig Settings { get; private set; } = null!;
@@ -89,7 +89,7 @@ public sealed class Plugin : BaseUnityPlugin
             $"{PluginName} v{PluginVersion} yüklendi. " +
             $"Dil={Settings.LanguageMode.Value} | MaksBar={Settings.MaxVisibleBars.Value} | " +
             $"Mesafe={Settings.MaxDistance.Value:0}m (Boss={Settings.BossMaxDistance.Value:0}m) | " +
-            $"TamCanEvcilGizle={Settings.HideFullHpDomestic.Value} | Kısayol={Settings.ToggleHotkey.Value}");
+            $"Saydamlık={Settings.BarOpacity.Value:0.00} | TamCanEvcilGizle={Settings.HideFullHpDomestic.Value} | Kısayol={Settings.ToggleHotkey.Value}");
     }
 
     private void OnDestroy()
@@ -108,5 +108,8 @@ public sealed class Plugin : BaseUnityPlugin
             _harmony?.UnpatchSelf();
             _isPatched = false;
         }
+
+        ProceduralBarSprites.ReleaseAll();
+        MobBarFontProvider.Release();
     }
 }

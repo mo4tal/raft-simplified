@@ -1,0 +1,177 @@
+using BepInEx.Configuration;
+using UnityEngine;
+
+namespace RaftSimplified.SeaChart.Configuration;
+
+internal enum MinimapAnchorCorner
+{
+    TopLeft = 0,
+    BottomLeft = 1,
+    BottomRight = 2,
+}
+
+internal readonly struct CachedSeaChartSettings
+{
+    public CachedSeaChartSettings(
+        bool enabled,
+        KeyCode toggleMapKey,
+        KeyCode minimapCycleKey,
+        bool requireResearchAndCraft,
+        bool shareCraftWithCrew,
+        MinimapAnchorCorner minimapAnchor,
+        float minimapSize,
+        float minimapOpacity,
+        float semi3DPitchDegrees,
+        int renderRefreshHz,
+        bool rotateWithHeading,
+        int maxPins)
+    {
+        Enabled = enabled;
+        ToggleMapKey = toggleMapKey;
+        MinimapCycleKey = minimapCycleKey;
+        RequireResearchAndCraft = requireResearchAndCraft;
+        ShareCraftWithCrew = shareCraftWithCrew;
+        MinimapAnchor = minimapAnchor;
+        MinimapSize = minimapSize;
+        MinimapOpacity = minimapOpacity;
+        Semi3DPitchDegrees = semi3DPitchDegrees;
+        RenderRefreshHz = renderRefreshHz;
+        RotateWithHeading = rotateWithHeading;
+        MaxPins = maxPins;
+    }
+
+    public bool Enabled { get; }
+    public KeyCode ToggleMapKey { get; }
+    public KeyCode MinimapCycleKey { get; }
+    public bool RequireResearchAndCraft { get; }
+    public bool ShareCraftWithCrew { get; }
+    public MinimapAnchorCorner MinimapAnchor { get; }
+    public float MinimapSize { get; }
+    public float MinimapOpacity { get; }
+    public float Semi3DPitchDegrees { get; }
+    public int RenderRefreshHz { get; }
+    public bool RotateWithHeading { get; }
+    public int MaxPins { get; }
+}
+
+internal sealed class SeaChartConfig
+{
+    public ConfigEntry<bool> Enabled { get; }
+    public ConfigEntry<KeyCode> ToggleMapKey { get; }
+    public ConfigEntry<KeyCode> MinimapCycleKey { get; }
+    public ConfigEntry<bool> RequireResearchAndCraft { get; }
+    public ConfigEntry<bool> ShareCraftWithCrew { get; }
+    public ConfigEntry<MinimapAnchorCorner> MinimapAnchor { get; }
+    public ConfigEntry<float> MinimapSize { get; }
+    public ConfigEntry<float> MinimapOpacity { get; }
+    public ConfigEntry<float> Semi3DPitchDegrees { get; }
+    public ConfigEntry<int> RenderRefreshHz { get; }
+    public ConfigEntry<bool> RotateWithHeading { get; }
+    public ConfigEntry<int> MaxPins { get; }
+
+    public CachedSeaChartSettings Cached { get; private set; }
+
+    public SeaChartConfig(ConfigFile config)
+    {
+        Enabled = config.Bind(
+            "01. Genel",
+            "Enabled",
+            true,
+            "SeaChart (Yarı-3D HUD Minimap + Parşömen Deniz Haritası) modunu etkinleştirir.");
+
+        ToggleMapKey = config.Bind(
+            "01. Genel",
+            "ToggleMapKey",
+            KeyCode.M,
+            "Tam ekran etkileşimli Parşömen Deniz Haritasını açıp kapatma tuşu (varsayılan M).");
+
+        MinimapCycleKey = config.Bind(
+            "01. Genel",
+            "MinimapCycleKey",
+            KeyCode.F10,
+            "HUD Minimap menzil modları (Yakın 90m -> Orta 200m -> Geniş 420m -> Gizli) arasında geçiş tuşu (varsayılan F10).");
+
+        RequireResearchAndCraft = config.Bind(
+            "02. Ilerleme ve Uretim",
+            "RequireResearchAndCraft",
+            true,
+            "true (önerilen): Harita ve minimap Araştırma Masasında öğrenilip (VineGoo + CopperIngot + Feather + Rope) üretildikten sonra açılır. Yaratıcı (Creative) modda otomatik açıktır.");
+
+        ShareCraftWithCrew = config.Bind(
+            "02. Ilerleme ve Uretim",
+            "ShareCraftWithCrew",
+            true,
+            "true ise ekip arkadaşlarından biri Parşömen Haritayı ürettiğinde diğer oyuncular da co-op oturumunda harita erişimi kazanır.");
+
+        MinimapAnchor = config.Bind(
+            "03. Minimap Gorunumu",
+            "MinimapAnchor",
+            MinimapAnchorCorner.TopLeft,
+            "HUD Minimap ekran köşesi (TopLeft sol üst önerilir; sol alttaki hayati stat barları ve sağ üst bildirimlerle çakışmaz).");
+
+        MinimapSize = config.Bind(
+            "03. Minimap Gorunumu",
+            "MinimapSize",
+            196f,
+            new ConfigDescription(
+                "1920x1080 referans çözünürlükte minimap boyutu (piksel).",
+                new AcceptableValueRange<float>(140f, 300f)));
+
+        MinimapOpacity = config.Bind(
+            "03. Minimap Gorunumu",
+            "MinimapOpacity",
+            0.90f,
+            new ConfigDescription(
+                "HUD Minimap saydamlık düzeyi.",
+                new AcceptableValueRange<float>(0.45f, 1.0f)));
+
+        Semi3DPitchDegrees = config.Bind(
+            "03. Minimap Gorunumu",
+            "Semi3DPitchDegrees",
+            52f,
+            new ConfigDescription(
+                "Yarı-3D izometrik kabartma kamerası eğim açısı (35° = güçlü perspektif, 88° = kuş bakışı).",
+                new AcceptableValueRange<float>(35f, 88f)));
+
+        RenderRefreshHz = config.Bind(
+            "03. Minimap Gorunumu",
+            "RenderRefreshHz",
+            15,
+            new ConfigDescription(
+                "Yarı-3D kabartma kamerasının saniyedeki yenileme sayısı (düşük değer = ultra yüksek FPS).",
+                new AcceptableValueRange<int>(6, 30)));
+
+        RotateWithHeading = config.Bind(
+            "03. Minimap Gorunumu",
+            "RotateWithHeading",
+            true,
+            "true ise minimap oyuncunun baktığı yöne döner; false ise Kuzey her zaman yukarıda kalır.");
+
+        MaxPins = config.Bind(
+            "04. Pin ve Isaretler",
+            "MaxPins",
+            12,
+            new ConfigDescription(
+                "Aynı anda haritada tutulabilecek maksimum kalıcı pin sayısı.",
+                new AcceptableValueRange<int>(1, 16)));
+
+        RefreshCache();
+    }
+
+    public void RefreshCache()
+    {
+        Cached = new CachedSeaChartSettings(
+            enabled: Enabled.Value,
+            toggleMapKey: ToggleMapKey.Value,
+            minimapCycleKey: MinimapCycleKey.Value,
+            requireResearchAndCraft: RequireResearchAndCraft.Value,
+            shareCraftWithCrew: ShareCraftWithCrew.Value,
+            minimapAnchor: MinimapAnchor.Value,
+            minimapSize: Mathf.Clamp(MinimapSize.Value, 140f, 300f),
+            minimapOpacity: Mathf.Clamp(MinimapOpacity.Value, 0.45f, 1.0f),
+            semi3DPitchDegrees: Mathf.Clamp(Semi3DPitchDegrees.Value, 35f, 88f),
+            renderRefreshHz: Mathf.Clamp(RenderRefreshHz.Value, 6, 30),
+            rotateWithHeading: RotateWithHeading.Value,
+            maxPins: Mathf.Clamp(MaxPins.Value, 1, 16));
+    }
+}

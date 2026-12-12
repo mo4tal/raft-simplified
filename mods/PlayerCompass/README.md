@@ -1,7 +1,7 @@
-# 🧭 `PlayerCompass` (`v1.0.1`) — Vanilla Uyumlu SDF HUD Pusulası & Dinamik Hedef İşaretleyicileri
+# 🧭 `PlayerCompass` (`v1.1.0`) — Vanilla Uyumlu SDF HUD Pusulası & Dinamik Hedef İşaretleyicileri
 
 Plugin GUID: `com.mo4tal.raft.player-compass`  
-Sürüm: `1.0.1`  
+Sürüm: `1.1.0`  
 Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
 **PlayerCompass**, ekranın üst-ortasına Raft'ın sıcak ahşap/fildişi görsel diliyle %100 uyumlu, her çözünürlükte (`800p` Steam Deck, `1080p`, `1440p`, `4K`) jilet netliğinde SDF `TextMeshProUGUI` tipografisiyle çizilen ve kare başına **sıfır bellek tahsisi (`0 B/frame`)** yapan modern bir pusula şeridi ekler.
@@ -27,9 +27,10 @@ Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
 4. **Aşırı Performans (`0 B/frame` GC Tahsisi):**
    - `"0"`..`"359"` derece ve `"0m"`..`"999m"` / `"1.0km"`..`"9.9km"` mesafe metinleri başlangıçta önbelleğe alınır.
-   - `72` kadran yuvası ve `16` hedef yuvası sabit havuzda tutulur; `LateUpdate` içinde hiçbir string birleştirme, LINQ veya yığın tahsisi yapılmaz.
+   - `72` kadran yuvası ve `24` hedef yuvası sabit havuzda tutulur; `LateUpdate` içinde hiçbir string birleştirme, LINQ veya yığın tahsisi yapılmaz.
+- **Harita Pin Entegrasyonu (`CompassExternalMarkerApi`):** `SeaChart` parşömen haritasında yerleştirilen özel pinler (bayrak, çapa, tehlike, yıldız vb.) kendi renk ve mesafeleriyle otomatik olarak pusula şeridinde görünür.
 
 ## Yapılandırma (`BepInEx/config/com.mo4tal.raft.player-compass.cfg`)
 - `[General]`: `Enabled`, `ToggleCompassKey` (`F7`), `UseTurkishDirections` (`true`), `HideWhenMenuOpen` (`false`)
 - `[Appearance]`: `CompassScale` (`1.0`), `CompassWidth` (`740`), `TopOffset` (`14`), `VisibleAngleSpan` (`195`), `CompassOpacity` (`0.96`), `ShowBackdropStrip` (`true`), `ShowMinorFiveDegreeTicks` (`true`)
-- `[Waypoints]`: `ShowPlayerMarkers` (`true`), `ShowRaftMarker` (`true`), `RaftShowDistanceMeters` (`20`), `ShowReceiverMarker` (`true`), `ClampOffscreenWaypoints` (`false`), `QuickPingKey` (`None`), `QuickPingMaxDistance` (`1500`)
+- `[Waypoints]`: `ShowPlayerMarkers` (`true`), `ShowRaftMarker` (`true`), `RaftShowDistanceMeters` (`20`), `ShowReceiverMarker` (`true`), `ShowExternalChartPins` (`true`), `ClampOffscreenWaypoints` (`false`), `QuickPingKey` (`None`), `QuickPingMaxDistance` (`1500`)

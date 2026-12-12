@@ -163,6 +163,7 @@ public sealed class TranslationCatalog
         MenuAndSettingsTerms.Populate(dict);
         GameplayAndHudTerms.Populate(dict);
         ItemTerms.Populate(dict);
+        dict["Item/SeaChart_Parchment"] = "Denizci Parşömen Haritası@Yarı-3D mini harita (F10) ve tam ekran keşif haritası (M) açar; kalıcı pinlerle pusulana yön verir.";
         BlockTerms.Populate(dict);
         StoryTerms.Populate(dict);
         return dict;

@@ -1,7 +1,9 @@
 using System;
 using System.Globalization;
+using System.Reflection;
 using BepInEx.Bootstrap;
 using HarmonyLib;
+using RaftSimplified.RaftQoL.Configuration;
 using RaftSimplified.RaftQoL.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -17,6 +19,9 @@ internal static class ArmoredBlockDefensePatches
 
     private static readonly AccessTools.FieldRef<ChatTextFieldController, Network_Player?> ChatLocalPlayerRef =
         AccessTools.FieldRefAccess<ChatTextFieldController, Network_Player?>("localPlayer");
+
+    private static MethodInfo? _externalToastMethod;
+    private static bool _externalToastLookupDone;
 
     [HarmonyPatch(typeof(Block), nameof(Block.Damage), new[] { typeof(int) })]
     [HarmonyPrefix]
@@ -138,10 +143,30 @@ internal static class ArmoredBlockDefensePatches
                     ? parts[9].Trim().Replace("Zirh", "Zırh", StringComparison.Ordinal)
                     : string.Format(CultureInfo.InvariantCulture, "{0:0.#}x Zırh", Plugin.Settings.ArmoredEffectiveHealthMultiplier.Value);
 
-                string msg = armoredFlag != 0
-                    ? $"<color=#FF9E64>[Sal Savunma]</color> Köpekbalığı güçlendirilmiş zemine saldırıyor! ({armorTag} Aktif | Can: %{hpPct})"
-                    : $"<color=#FF7A7A>[Sal Savunma]</color> Dikkat: Köpekbalığı sal temelini ısırıyor! (Can: %{hpPct})";
-                SendLocalChat(msg);
+                string toastTitle = armoredFlag != 0
+                    ? $"Güçlendirilmiş Zemin Dayanıyor ({armorTag})"
+                    : "Sal Temeline Saldırı Başladı";
+                string toastBody = armoredFlag != 0
+                    ? $"Köpekbalığı zırhlı bloğu ısırıyor • Blok Canı: %{hpPct}"
+                    : $"Köpekbalığı sal kenarına saldırıyor • Blok Canı: %{hpPct}";
+
+                bool pushedToast = TryPushExternalToast(
+                    categoryTag: "SAL SAVUNMA UYARISI",
+                    title: toastTitle,
+                    body: toastBody,
+                    accentHex: armoredFlag != 0 ? "#FF9E64" : "#FF6E6E",
+                    iconKind: 2,
+                    durationSeconds: 5.0f,
+                    coalesceKey: "shark-raft-attack");
+
+                if (!pushedToast || Plugin.Settings.MirrorAttackAlertsToChat.Value)
+                {
+                    string msg = armoredFlag != 0
+                        ? $"<color=#FF9E64>[Sal Savunma]</color> Köpekbalığı güçlendirilmiş zemine saldırıyor! ({armorTag} Aktif | Can: %{hpPct})"
+                        : $"<color=#FF7A7A>[Sal Savunma]</color> Dikkat: Köpekbalığı sal temelini ısırıyor! (Can: %{hpPct})";
+                    SendLocalChat(msg);
+                }
+
                 return false;
             }
         }
@@ -222,5 +247,46 @@ internal static class ArmoredBlockDefensePatches
                font.HasCharacter('ğ') &&
                font.HasCharacter('ı') &&
                font.HasCharacter('İ');
+    }
+
+    private static bool TryPushExternalToast(
+        string categoryTag,
+        string title,
+        string body,
+        string accentHex,
+        int iconKind,
+        float durationSeconds,
+        string coalesceKey)
+    {
+        try
+        {
+            if (!_externalToastLookupDone)
+            {
+                _externalToastLookupDone = true;
+                Type? uiType = AccessTools.TypeByName("RaftSimplified.BarrelLootBoost.Runtime.BarrelStatusUiController");
+                _externalToastMethod = uiType?.GetMethod("EnqueueExternalToast", BindingFlags.Public | BindingFlags.Static);
+            }
+
+            if (_externalToastMethod == null)
+            {
+                return false;
+            }
+
+            _externalToastMethod.Invoke(null, new object[]
+            {
+                categoryTag,
+                title,
+                body,
+                accentHex,
+                iconKind,
+                durationSeconds,
+                coalesceKey,
+            });
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 }

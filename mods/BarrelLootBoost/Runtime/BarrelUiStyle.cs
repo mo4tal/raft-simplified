@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using I2.Loc;
+using RaftSimplified.BarrelLootBoost.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.TextCore.LowLevel;
@@ -9,8 +10,8 @@ namespace RaftSimplified.BarrelLootBoost.Runtime;
 
 /// <summary>
 /// Vanilya Raft'in sicak ahsap/parsomen dokusuna uyumlu 9-dilimli (nine-slice) yumusak koseli
-/// prosedurel cerceveler ve her cozunurlukte (800p..4K) jilet gibi keskin Turkce Unicode
-/// SDF TextMeshPro font varligini tek seferde olusturup onbellege alir.
+/// prosedurel cerceveler, antialiasing'li kategori ikonlari ve her cozunurlukte (800p..4K)
+/// jilet gibi keskin Turkce Unicode SDF TextMeshPro font varligini tek seferde olusturup onbellege alir.
 /// </summary>
 internal static class BarrelUiStyle
 {
@@ -22,10 +23,15 @@ internal static class BarrelUiStyle
         "0123456789.,:;!?+-*/=()[]{}<>%#|'\"‹›«»•–—…“”";
 
     private static TMP_FontAsset? _crispTmpFont;
+    private static TMP_FontAsset? _ownedDynamicFont;
+    private static Material? _underlayShadowMaterial;
     private static Sprite? _cardFrameSprite;
     private static Sprite? _insetBoxSprite;
     private static Sprite? _pillSprite;
     private static Sprite? _buttonSprite;
+    private static Sprite? _toastCardSprite;
+    private static Sprite? _accentBarSprite;
+    private static Sprite?[]? _toastIcons;
     private static bool _isEnsuringI2Sources;
 
     public static Sprite GetCardFrameSprite()
@@ -96,6 +102,136 @@ internal static class BarrelUiStyle
         return _buttonSprite;
     }
 
+    public static Sprite GetToastCardSprite()
+    {
+        if (_toastCardSprite == null)
+        {
+            _toastCardSprite = CreateRoundedBoxSprite(
+                "RaftBarrel_ToastCard",
+                size: 32,
+                radius: 6f,
+                fillTop: new Color32(41, 30, 21, 224),
+                fillBottom: new Color32(24, 17, 12, 232),
+                borderOuter: new Color32(174, 138, 86, 198),
+                borderInnerHighlight: new Color32(238, 206, 146, 52));
+        }
+
+        return _toastCardSprite;
+    }
+
+    public static Sprite GetAccentBarSprite()
+    {
+        if (_accentBarSprite == null)
+        {
+            _accentBarSprite = CreateRoundedBoxSprite(
+                "RaftBarrel_ToastAccent",
+                size: 16,
+                radius: 2.5f,
+                fillTop: new Color32(255, 255, 255, 255),
+                fillBottom: new Color32(228, 228, 228, 255),
+                borderOuter: new Color32(255, 255, 255, 255),
+                borderInnerHighlight: new Color32(0, 0, 0, 0));
+        }
+
+        return _accentBarSprite;
+    }
+
+    public static Sprite GetToastIconSprite(ToastIconKind kind)
+    {
+        _toastIcons ??= new Sprite?[6];
+        int idx = Math.Clamp((int)kind, 0, _toastIcons.Length - 1);
+        Sprite? existing = _toastIcons[idx];
+        if (existing != null)
+        {
+            return existing;
+        }
+
+        Sprite created = CreateToastCategoryIconSprite((ToastIconKind)idx);
+        _toastIcons[idx] = created;
+        return created;
+    }
+
+    public static Material? GetUnderlayShadowMaterial()
+    {
+        if (_underlayShadowMaterial == null)
+        {
+            TMP_FontAsset? font = GetOrCreateCrispTmpFont();
+            if (font != null)
+            {
+                _underlayShadowMaterial = CreateCrispUnderlayShadowMaterial(font.material);
+            }
+        }
+
+        return _underlayShadowMaterial;
+    }
+
+    public static void ReleaseAll()
+    {
+        DestroySpriteAndTexture(ref _cardFrameSprite);
+        DestroySpriteAndTexture(ref _insetBoxSprite);
+        DestroySpriteAndTexture(ref _pillSprite);
+        DestroySpriteAndTexture(ref _buttonSprite);
+        DestroySpriteAndTexture(ref _toastCardSprite);
+        DestroySpriteAndTexture(ref _accentBarSprite);
+
+        if (_toastIcons != null)
+        {
+            for (int i = 0; i < _toastIcons.Length; i++)
+            {
+                DestroySpriteAndTexture(ref _toastIcons[i]);
+            }
+
+            _toastIcons = null;
+        }
+
+        if (_underlayShadowMaterial != null)
+        {
+            UnityEngine.Object.Destroy(_underlayShadowMaterial);
+            _underlayShadowMaterial = null;
+        }
+
+        if (_ownedDynamicFont != null)
+        {
+            if (_ownedDynamicFont.atlasTextures != null)
+            {
+                for (int i = 0; i < _ownedDynamicFont.atlasTextures.Length; i++)
+                {
+                    if (_ownedDynamicFont.atlasTextures[i] != null)
+                    {
+                        UnityEngine.Object.Destroy(_ownedDynamicFont.atlasTextures[i]);
+                    }
+                }
+            }
+
+            if (_ownedDynamicFont.material != null)
+            {
+                UnityEngine.Object.Destroy(_ownedDynamicFont.material);
+            }
+
+            UnityEngine.Object.Destroy(_ownedDynamicFont);
+            _ownedDynamicFont = null;
+        }
+
+        _crispTmpFont = null;
+    }
+
+    private static void DestroySpriteAndTexture(ref Sprite? sprite)
+    {
+        if (sprite == null)
+        {
+            return;
+        }
+
+        Texture2D? tex = sprite.texture;
+        UnityEngine.Object.Destroy(sprite);
+        if (tex != null)
+        {
+            UnityEngine.Object.Destroy(tex);
+        }
+
+        sprite = null;
+    }
+
     public static TMP_FontAsset? GetOrCreateCrispTmpFont()
     {
         if (_crispTmpFont != null)
@@ -150,6 +286,7 @@ internal static class BarrelUiStyle
                     }
 
                     created.TryAddCharacters(PrewarmChars, out _);
+                    _ownedDynamicFont = created;
                     _crispTmpFont = created;
                     return _crispTmpFont;
                 }
@@ -435,5 +572,226 @@ internal static class BarrelUiStyle
         sprite.name = name;
         sprite.hideFlags |= HideFlags.HideAndDontSave;
         return sprite;
+    }
+
+    private static Material? CreateCrispUnderlayShadowMaterial(Material? baseMaterial)
+    {
+        if (baseMaterial == null || baseMaterial.shader == null)
+        {
+            return baseMaterial;
+        }
+
+        ShaderUtilities.GetShaderPropertyIDs();
+        var mat = new Material(baseMaterial)
+        {
+            name = "RaftSimplified_BarrelToast_SDF_Shadow",
+            hideFlags = HideFlags.HideAndDontSave,
+        };
+
+        mat.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+        if (mat.HasProperty(ShaderUtilities.ID_UnderlayColor))
+        {
+            mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0.03f, 0.02f, 0.01f, 0.85f));
+        }
+
+        if (mat.HasProperty(ShaderUtilities.ID_UnderlayOffsetX))
+        {
+            mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.42f);
+        }
+
+        if (mat.HasProperty(ShaderUtilities.ID_UnderlayOffsetY))
+        {
+            mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.52f);
+        }
+
+        if (mat.HasProperty(ShaderUtilities.ID_UnderlayDilate))
+        {
+            mat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.06f);
+        }
+
+        if (mat.HasProperty(ShaderUtilities.ID_UnderlaySoftness))
+        {
+            mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.22f);
+        }
+
+        return mat;
+    }
+
+    private static Sprite CreateToastCategoryIconSprite(ToastIconKind kind)
+    {
+        const int Size = 64;
+        var tex = new Texture2D(Size, Size, TextureFormat.RGBA32, mipChain: false)
+        {
+            name = $"RaftToastIcon_{kind}_Tex",
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp,
+        };
+        tex.hideFlags |= HideFlags.HideAndDontSave;
+
+        var pixels = new Color32[Size * Size];
+        Color primary = kind switch
+        {
+            ToastIconKind.ConvoyScroll => new Color(0.95f, 0.85f, 0.62f, 1f),
+            ToastIconKind.LegendaryStar => new Color(1.00f, 0.78f, 0.28f, 1f),
+            ToastIconKind.ArmorShield => new Color(0.98f, 0.52f, 0.34f, 1f),
+            ToastIconKind.StageCompass => new Color(0.42f, 0.87f, 0.98f, 1f),
+            ToastIconKind.SeaChartMap => new Color(0.92f, 0.80f, 0.54f, 1f),
+            _ => new Color(0.66f, 0.90f, 0.58f, 1f),
+        };
+        Color detail = kind switch
+        {
+            ToastIconKind.ConvoyScroll => new Color(0.78f, 0.24f, 0.18f, 1f),
+            ToastIconKind.LegendaryStar => new Color(1.00f, 0.95f, 0.72f, 1f),
+            ToastIconKind.ArmorShield => new Color(0.96f, 0.89f, 0.76f, 1f),
+            ToastIconKind.StageCompass => new Color(0.98f, 0.84f, 0.44f, 1f),
+            ToastIconKind.SeaChartMap => new Color(0.28f, 0.58f, 0.64f, 1f),
+            _ => new Color(0.98f, 0.88f, 0.52f, 1f),
+        };
+        Color outline = new Color(0.08f, 0.05f, 0.03f, 0.94f);
+
+        float c = Size * 0.5f;
+        for (int y = 0; y < Size; y++)
+        {
+            float py = (y + 0.5f) - c;
+            for (int x = 0; x < Size; x++)
+            {
+                float px = (x + 0.5f) - c;
+                Color outCol = Color.clear;
+
+                switch (kind)
+                {
+                    case ToastIconKind.ConvoyScroll:
+                    {
+                        float box = SdRoundedBox(px, py, 16f, 19f, 4f);
+                        float topRoll = SdRoundedBox(px, py - 18f, 20f, 4.5f, 4.2f);
+                        float botRoll = SdRoundedBox(px, py + 18f, 20f, 4.5f, 4.2f);
+                        float d = Mathf.Min(box, Mathf.Min(topRoll, botRoll));
+                        outCol = ShadeIconShape(d, primary, outline);
+                        float seal = Mathf.Sqrt((px - 7f) * (px - 7f) + (py + 7f) * (py + 7f)) - 5.2f;
+                        if (seal < 0.8f)
+                        {
+                            outCol = Color.Lerp(outCol, detail, Mathf.Clamp01(0.6f - seal));
+                        }
+
+                        if (Mathf.Abs(px) < 10f && (Mathf.Abs(py - 7f) < 1.2f || Mathf.Abs(py - 1f) < 1.2f || Mathf.Abs(py + 5f) < 1.2f))
+                        {
+                            outCol = Color.Lerp(outCol, outline, 0.55f);
+                        }
+
+                        break;
+                    }
+
+                    case ToastIconKind.LegendaryStar:
+                    {
+                        float dOuter = SdStarDiamond(px, py, 22f);
+                        outCol = ShadeIconShape(dOuter, primary, outline);
+                        float dInner = SdStarDiamond(px, py, 10f);
+                        if (dInner < 0.8f)
+                        {
+                            outCol = Color.Lerp(outCol, detail, Mathf.Clamp01(0.6f - dInner));
+                        }
+
+                        break;
+                    }
+
+                    case ToastIconKind.ArmorShield:
+                    {
+                        float shieldHalfW = Mathf.Lerp(19f, 2f, Mathf.Clamp01((-py + 12f) / 34f));
+                        if (py > 4f)
+                        {
+                            shieldHalfW = 19f;
+                        }
+
+                        float d = SdRoundedBox(px, py + 1f, shieldHalfW, 20f, 5f);
+                        outCol = ShadeIconShape(d, primary, outline);
+                        float cross = Mathf.Min(
+                            SdRoundedBox(px, py + 1f, 3.2f, 12f, 1f),
+                            SdRoundedBox(px, py - 1f, 10f, 3.2f, 1f));
+                        if (cross < 0.8f)
+                        {
+                            outCol = Color.Lerp(outCol, detail, Mathf.Clamp01(0.6f - cross));
+                        }
+
+                        break;
+                    }
+
+                    case ToastIconKind.StageCompass:
+                    case ToastIconKind.MasteryBadge:
+                    {
+                        float r = Mathf.Sqrt(px * px + py * py);
+                        float d = r - 21f;
+                        outCol = ShadeIconShape(d, primary, outline);
+                        float needle = SdStarDiamond(px, py, 14f);
+                        if (needle < 0.8f)
+                        {
+                            outCol = Color.Lerp(outCol, detail, Mathf.Clamp01(0.6f - needle));
+                        }
+
+                        break;
+                    }
+
+                    default: // SeaChartMap
+                    {
+                        float d = SdRoundedBox(px, py, 21f, 16f, 3.5f);
+                        outCol = ShadeIconShape(d, primary, outline);
+                        float ocean = SdRoundedBox(px, py, 16f, 11.5f, 2f);
+                        if (ocean < 0.8f)
+                        {
+                            outCol = Color.Lerp(outCol, detail, Mathf.Clamp01(0.6f - ocean) * 0.72f);
+                        }
+
+                        float pin = Mathf.Sqrt((px - 5f) * (px - 5f) + (py - 2f) * (py - 2f)) - 3.8f;
+                        if (pin < 0.8f)
+                        {
+                            outCol = Color.Lerp(outCol, new Color(0.95f, 0.34f, 0.24f, 1f), Mathf.Clamp01(0.6f - pin));
+                        }
+
+                        break;
+                    }
+                }
+
+                pixels[y * Size + x] = outCol;
+            }
+        }
+
+        tex.SetPixels32(pixels);
+        tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+        var sprite = Sprite.Create(tex, new Rect(0f, 0f, Size, Size), new Vector2(0.5f, 0.5f), 100f);
+        sprite.name = $"RaftToastIcon_{kind}";
+        sprite.hideFlags |= HideFlags.HideAndDontSave;
+        return sprite;
+    }
+
+    private static Color ShadeIconShape(float sdf, Color fill, Color outline)
+    {
+        float cov = Mathf.Clamp01(0.6f - sdf);
+        if (cov <= 0.001f)
+        {
+            return Color.clear;
+        }
+
+        float stroke = Mathf.Clamp01(1.4f + sdf);
+        Color col = Color.Lerp(fill, outline, stroke * 0.85f);
+        col.a *= cov;
+        return col;
+    }
+
+    private static float SdRoundedBox(float px, float py, float halfW, float halfH, float radius)
+    {
+        float r = Mathf.Min(radius, Mathf.Min(halfW, halfH));
+        float qx = Mathf.Abs(px) - (halfW - r);
+        float qy = Mathf.Abs(py) - (halfH - r);
+        float ox = Mathf.Max(qx, 0f);
+        float oy = Mathf.Max(qy, 0f);
+        return Mathf.Sqrt(ox * ox + oy * oy) + Mathf.Min(Mathf.Max(qx, qy), 0f) - r;
+    }
+
+    private static float SdStarDiamond(float px, float py, float radius)
+    {
+        float ax = Mathf.Abs(px);
+        float ay = Mathf.Abs(py);
+        float d1 = (ax * 0.35f + ay) - radius;
+        float d2 = (ax + ay * 0.35f) - radius;
+        return Mathf.Min(d1, d2);
     }
 }

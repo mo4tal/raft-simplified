@@ -344,4 +344,45 @@ public class PlayerCompassCoreTests
             }
         }
     }
+
+    [Fact]
+    public void CompassMarkerLayoutSolver_SupportsCustomPinsWithDistinctColorsAndIcons()
+    {
+        var buffer = new MarkerLayoutItem[]
+        {
+            new()
+            {
+                StableId = 200_001,
+                Kind = CompassMarkerKind.CustomPin,
+                Label = "Balboa Üssü",
+                AnchorX = 12f,
+                CustomIconVariant = 1,
+                HasCustomTint = true,
+                TintR = 240,
+                TintG = 160,
+                TintB = 64,
+                TintA = 255,
+            },
+            new()
+            {
+                StableId = 200_002,
+                Kind = CompassMarkerKind.CustomPin,
+                Label = "Batık Sandık",
+                AnchorX = 16f,
+                CustomIconVariant = 2,
+                HasCustomTint = true,
+                TintR = 96,
+                TintG = 220,
+                TintB = 240,
+                TintA = 255,
+            },
+        };
+
+        CompassMarkerLayoutSolver.Solve(buffer, count: 2, minHorizontalSeparationPx: 70f, maxHorizontalNudgePx: 18f);
+
+        Assert.Equal(CompassMarkerKind.CustomPin, buffer[0].Kind);
+        Assert.Equal(CompassMarkerKind.CustomPin, buffer[1].Kind);
+        Assert.True(buffer[0].HasCustomTint);
+        Assert.NotEqual(buffer[0].RowIndex, buffer[1].RowIndex);
+    }
 }

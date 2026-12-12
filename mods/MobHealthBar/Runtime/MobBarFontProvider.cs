@@ -22,12 +22,21 @@ internal static class MobBarFontProvider
         "çğıİöşüÇĞÖŞÜ";
 
     private static TMP_FontAsset? _primaryFontAsset;
+    private static TMP_FontAsset? _ownedDynamicFontAsset;
+    private static Material? _underlayShadowMaterial;
     private static bool _isEnsuringI2Sources;
+
+    public static Material? UnderlayShadowMaterial => _underlayShadowMaterial;
 
     public static TMP_FontAsset? GetOrCreateCrispFont()
     {
         if (_primaryFontAsset != null)
         {
+            if (_underlayShadowMaterial == null)
+            {
+                _underlayShadowMaterial = CreateCrispUnderlayShadowMaterial(_primaryFontAsset.material);
+            }
+
             return _primaryFontAsset;
         }
 
@@ -37,6 +46,7 @@ internal static class MobBarFontProvider
         {
             sharedFallback.TryAddCharacters(PrewarmGlyphSet, out _);
             _primaryFontAsset = sharedFallback;
+            _underlayShadowMaterial = CreateCrispUnderlayShadowMaterial(sharedFallback.material);
             return _primaryFontAsset;
         }
 
@@ -63,7 +73,9 @@ internal static class MobBarFontProvider
                     created.atlasPopulationMode = AtlasPopulationMode.Dynamic;
                     ProtectTmpFontAsset(created);
                     created.TryAddCharacters(PrewarmGlyphSet, out _);
+                    _ownedDynamicFontAsset = created;
                     _primaryFontAsset = created;
+                    _underlayShadowMaterial = CreateCrispUnderlayShadowMaterial(created.material);
                     return _primaryFontAsset;
                 }
             }
@@ -75,7 +87,88 @@ internal static class MobBarFontProvider
 
         // Oncelik 3: Raft'in paketli TMP_FontAsset varligi (NotoSans-ExtraCondensedSemiBold SDF / calibrib SDF 2 / default)
         _primaryFontAsset = TryFindBundledRaftTmpFontAsset();
+        if (_primaryFontAsset != null)
+        {
+            _underlayShadowMaterial = CreateCrispUnderlayShadowMaterial(_primaryFontAsset.material);
+        }
+
         return _primaryFontAsset;
+    }
+
+    public static void Release()
+    {
+        if (_underlayShadowMaterial != null)
+        {
+            UnityEngine.Object.Destroy(_underlayShadowMaterial);
+            _underlayShadowMaterial = null;
+        }
+
+        if (_ownedDynamicFontAsset != null)
+        {
+            if (_ownedDynamicFontAsset.atlasTextures != null)
+            {
+                for (int i = 0; i < _ownedDynamicFontAsset.atlasTextures.Length; i++)
+                {
+                    if (_ownedDynamicFontAsset.atlasTextures[i] != null)
+                    {
+                        UnityEngine.Object.Destroy(_ownedDynamicFontAsset.atlasTextures[i]);
+                    }
+                }
+            }
+
+            if (_ownedDynamicFontAsset.material != null)
+            {
+                UnityEngine.Object.Destroy(_ownedDynamicFontAsset.material);
+            }
+
+            UnityEngine.Object.Destroy(_ownedDynamicFontAsset);
+            _ownedDynamicFontAsset = null;
+        }
+
+        _primaryFontAsset = null;
+    }
+
+    private static Material? CreateCrispUnderlayShadowMaterial(Material? baseMaterial)
+    {
+        if (baseMaterial == null || baseMaterial.shader == null)
+        {
+            return baseMaterial;
+        }
+
+        ShaderUtilities.GetShaderPropertyIDs();
+        var mat = new Material(baseMaterial)
+        {
+            name = "RaftSimplified_MobHealthBar_SDF_Shadow",
+            hideFlags = HideFlags.HideAndDontSave,
+        };
+
+        mat.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+        if (mat.HasProperty(ShaderUtilities.ID_UnderlayColor))
+        {
+            mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0.03f, 0.02f, 0.01f, 0.85f));
+        }
+
+        if (mat.HasProperty(ShaderUtilities.ID_UnderlayOffsetX))
+        {
+            mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.45f);
+        }
+
+        if (mat.HasProperty(ShaderUtilities.ID_UnderlayOffsetY))
+        {
+            mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.55f);
+        }
+
+        if (mat.HasProperty(ShaderUtilities.ID_UnderlayDilate))
+        {
+            mat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.08f);
+        }
+
+        if (mat.HasProperty(ShaderUtilities.ID_UnderlaySoftness))
+        {
+            mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.20f);
+        }
+
+        return mat;
     }
 
     private static TMP_FontAsset? TryFindSharedTurkishTmpFallback()

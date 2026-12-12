@@ -33,7 +33,7 @@ jobs:
           shopt -s nullglob
           projs=(tests/*/*.csproj)
           echo "C# test projects: ${#projs[@]}"
-          if [ "${#projs[@]}" -lt 7 ]; then echo "Expected at least 7 C# test projects" >&2; exit 1; fi
+          if [ "${#projs[@]}" -lt 8 ]; then echo "Expected at least 8 C# test projects" >&2; exit 1; fi
           for p in "${projs[@]}"; do
             dotnet test "$p" -c Release --verbosity normal
           done
@@ -79,7 +79,7 @@ jobs:
           Copy-Item "scripts/KALDIR-WINDOWS.bat" (Join-Path $pkgDir "KALDIR-WINDOWS.bat")
           [System.IO.File]::WriteAllText((Join-Path $pkgDir "winhttp.dll"), "stub")
           [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\core\BepInEx.dll"), "stub")
-          $allMods = @("BarrelLootBoost", "HarvestEverything", "MobHealthBar", "PlayerCompass", "RaftQoL", "StackSizeBoost", "TurkishLocalization")
+          $allMods = @("BarrelLootBoost", "HarvestEverything", "MobHealthBar", "PlayerCompass", "RaftQoL", "SeaChart", "StackSizeBoost", "TurkishLocalization")
           foreach ($m in $allMods) {
             [System.IO.File]::WriteAllText((Join-Path $pkgDir "BepInEx\plugins\RaftSimplified\$m.dll"), "stub")
           }

@@ -35,27 +35,62 @@ internal static class ProceduralBarSprites
         WoodFrameSprite = CreateFramedPlankSprite(
             width: 64,
             height: 24,
-            cornerRadius: 5.0f,
-            topBg: new Color(0.165f, 0.128f, 0.096f, 0.91f),
-            bottomBg: new Color(0.105f, 0.080f, 0.058f, 0.94f),
-            innerBorder: new Color(0.80f, 0.68f, 0.48f, 0.44f),
-            outerEdge: new Color(0.05f, 0.04f, 0.03f, 0.96f));
+            cornerRadius: 4.5f,
+            topBg: new Color(0.165f, 0.128f, 0.096f, 0.66f),
+            bottomBg: new Color(0.105f, 0.080f, 0.058f, 0.72f),
+            innerBorder: new Color(0.80f, 0.68f, 0.48f, 0.40f),
+            outerEdge: new Color(0.05f, 0.04f, 0.03f, 0.78f));
 
         BossFrameSprite = CreateFramedPlankSprite(
             width: 64,
             height: 26,
-            cornerRadius: 5.5f,
-            topBg: new Color(0.195f, 0.145f, 0.102f, 0.94f),
-            bottomBg: new Color(0.115f, 0.084f, 0.058f, 0.96f),
-            innerBorder: new Color(0.95f, 0.76f, 0.38f, 0.82f),
-            outerEdge: new Color(0.07f, 0.05f, 0.03f, 0.98f));
+            cornerRadius: 5.0f,
+            topBg: new Color(0.195f, 0.145f, 0.102f, 0.74f),
+            bottomBg: new Color(0.115f, 0.084f, 0.058f, 0.80f),
+            innerBorder: new Color(0.95f, 0.76f, 0.38f, 0.76f),
+            outerEdge: new Color(0.07f, 0.05f, 0.03f, 0.84f));
 
-        RecessedWellSprite = CreateRecessedWellSprite(48, 16, cornerRadius: 3.0f);
-        ShadedFillSprite = CreateOrganicFillSprite(48, 16, cornerRadius: 2.5f, withHighlightGradient: true);
-        FlatSoftFillSprite = CreateOrganicFillSprite(48, 16, cornerRadius: 2.5f, withHighlightGradient: false);
+        RecessedWellSprite = CreateRecessedWellSprite(48, 16, cornerRadius: 2.5f);
+        ShadedFillSprite = CreateOrganicFillSprite(48, 16, cornerRadius: 2.2f, withHighlightGradient: true);
+        FlatSoftFillSprite = CreateOrganicFillSprite(48, 16, cornerRadius: 2.2f, withHighlightGradient: false);
         BossCrownEmblemSprite = CreateBossDiamondEmblemSprite(28, 28);
 
         _initialized = true;
+    }
+
+    public static void ReleaseAll()
+    {
+        DestroySpriteAndTexture(DropShadowSprite);
+        DestroySpriteAndTexture(WoodFrameSprite);
+        DestroySpriteAndTexture(BossFrameSprite);
+        DestroySpriteAndTexture(RecessedWellSprite);
+        DestroySpriteAndTexture(ShadedFillSprite);
+        DestroySpriteAndTexture(FlatSoftFillSprite);
+        DestroySpriteAndTexture(BossCrownEmblemSprite);
+
+        DropShadowSprite = null;
+        WoodFrameSprite = null;
+        BossFrameSprite = null;
+        RecessedWellSprite = null;
+        ShadedFillSprite = null;
+        FlatSoftFillSprite = null;
+        BossCrownEmblemSprite = null;
+        _initialized = false;
+    }
+
+    private static void DestroySpriteAndTexture(Sprite? sprite)
+    {
+        if (sprite == null)
+        {
+            return;
+        }
+
+        Texture2D? tex = sprite.texture;
+        Object.Destroy(sprite);
+        if (tex != null)
+        {
+            Object.Destroy(tex);
+        }
     }
 
     private static Sprite CreateSoftShadowSprite(int width, int height, float cornerRadius)
@@ -75,7 +110,7 @@ internal static class ProceduralBarSprites
                 float px = (x + 0.5f) - halfW;
                 float sdf = SignedDistanceRoundedBox(px, py, boxHalfW, boxHalfH, cornerRadius);
                 float alpha = Mathf.Clamp01(1f - Mathf.InverseLerp(-2f, 4.8f, sdf));
-                alpha = alpha * alpha * 0.42f;
+                alpha = alpha * alpha * 0.26f;
                 pixels[y * width + x] = new Color(0.03f, 0.02f, 0.01f, alpha);
             }
         }
@@ -174,7 +209,7 @@ internal static class ProceduralBarSprites
                 }
 
                 float lum = Mathf.Clamp01(0.068f + (1f - v) * 0.022f - innerShadow);
-                pixels[y * width + x] = new Color(lum * 1.15f, lum * 0.92f, lum * 0.72f, 0.90f * coverage);
+                pixels[y * width + x] = new Color(lum * 1.15f, lum * 0.92f, lum * 0.72f, 0.64f * coverage);
             }
         }
 

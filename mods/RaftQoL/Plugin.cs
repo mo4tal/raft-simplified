@@ -12,11 +12,12 @@ namespace RaftSimplified.RaftQoL;
 
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
 [BepInDependency("com.mo4tal.raft.turkish-localization", BepInDependency.DependencyFlags.SoftDependency)]
+[BepInDependency("com.mo4tal.raft.barrel-loot-boost", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.raft-qol";
     public const string PluginName = "RaftQoL";
-    public const string PluginVersion = "1.1.1";
+    public const string PluginVersion = "1.2.0";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static RaftQoLConfig Settings { get; private set; } = null!;
@@ -109,6 +110,7 @@ public sealed class Plugin : BaseUnityPlugin
         Config.ConfigReloaded -= OnConfigReloaded;
 
         PlayerInventorySorterRuntime.ResetSceneState();
+        PlayerInventorySorterRuntime.ReleaseAssets();
 
         if (_isPatched)
         {

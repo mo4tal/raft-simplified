@@ -15,7 +15,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.player-compass";
     public const string PluginName = "PlayerCompass";
-    public const string PluginVersion = "1.0.1";
+    public const string PluginVersion = "1.1.0";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static PlayerCompassConfig Settings { get; private set; } = null!;
@@ -45,7 +45,8 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnSettingChanged(object sender, SettingChangedEventArgs e)
     {
-        if (Settings.Enabled.Value)
+        Settings?.RefreshCache();
+        if (Settings != null && Settings.Enabled.Value)
         {
             ActivateMod();
         }
@@ -53,7 +54,8 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void OnConfigReloaded(object sender, EventArgs e)
     {
-        if (Settings.Enabled.Value)
+        Settings?.RefreshCache();
+        if (Settings != null && Settings.Enabled.Value)
         {
             ActivateMod();
         }

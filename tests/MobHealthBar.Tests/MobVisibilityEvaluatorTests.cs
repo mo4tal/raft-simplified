@@ -159,4 +159,18 @@ public sealed class MobVisibilityEvaluatorTests
         vis = MobVisibilityEvaluator.StepOcclusionVisibility(vis, isOccluded: true, deltaTime: 0.10f, fadeSpeed: 10f);
         Assert.Equal(0f, vis, 3);
     }
+
+    [Fact]
+    public void CompactScaleOptions_ClampSafelyWithinBounds()
+    {
+        var compact = new MobVisibilityOptions(
+            maxDistance: 32f,
+            nearScale: 0.96f,
+            farScale: 0.68f);
+
+        Assert.Equal(0.96f, compact.NearScale, 3);
+        Assert.Equal(0.68f, compact.FarScale, 3);
+        Assert.Equal(0.96f, MobVisibilityEvaluator.ComputeDistanceScale(2f, 4.5f, 32f, compact.NearScale, compact.FarScale), 3);
+        Assert.Equal(0.68f, MobVisibilityEvaluator.ComputeDistanceScale(32f, 4.5f, 32f, compact.NearScale, compact.FarScale), 3);
+    }
 }

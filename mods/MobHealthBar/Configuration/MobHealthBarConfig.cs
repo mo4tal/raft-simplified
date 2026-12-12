@@ -5,8 +5,70 @@ using UnityEngine;
 namespace RaftSimplified.MobHealthBar.Configuration;
 
 /// <summary>
+/// Kare başı ConfigEntry sözlük aramasını sıfırlamak için düz önbellekli HUD ayar paketi.
+/// </summary>
+internal readonly struct CachedMobHudSettings
+{
+    public CachedMobHudSettings(
+        bool enabled,
+        KeyCode toggleHotkey,
+        bool hideWhenMenuOpen,
+        int maxVisibleBars,
+        bool checkLineOfSight,
+        bool showCustomPetNames,
+        MobLanguageMode languageMode,
+        HpTextFormat hpFormat,
+        bool showCreatureName,
+        HitDeltaDisplayMode hitDeltaMode,
+        float chipHoldSeconds,
+        float chipGlideSpeed,
+        float barOpacity)
+    {
+        Enabled = enabled;
+        ToggleHotkey = toggleHotkey;
+        HideWhenMenuOpen = hideWhenMenuOpen;
+        MaxVisibleBars = maxVisibleBars;
+        CheckLineOfSight = checkLineOfSight;
+        ShowCustomPetNames = showCustomPetNames;
+        LanguageMode = languageMode;
+        HpFormat = hpFormat;
+        ShowCreatureName = showCreatureName;
+        HitDeltaMode = hitDeltaMode;
+        ChipHoldSeconds = chipHoldSeconds;
+        ChipGlideSpeed = chipGlideSpeed;
+        BarOpacity = barOpacity;
+    }
+
+    public bool Enabled { get; }
+
+    public KeyCode ToggleHotkey { get; }
+
+    public bool HideWhenMenuOpen { get; }
+
+    public int MaxVisibleBars { get; }
+
+    public bool CheckLineOfSight { get; }
+
+    public bool ShowCustomPetNames { get; }
+
+    public MobLanguageMode LanguageMode { get; }
+
+    public HpTextFormat HpFormat { get; }
+
+    public bool ShowCreatureName { get; }
+
+    public HitDeltaDisplayMode HitDeltaMode { get; }
+
+    public float ChipHoldSeconds { get; }
+
+    public float ChipGlideSpeed { get; }
+
+    public float BarOpacity { get; }
+}
+
+/// <summary>
 /// <c>com.mo4tal.raft.mob-health-bar.cfg</c> yapılandırma sarmalayıcısı.
-/// Sık okunan değerleri <see cref="MobVisibilityOptions"/> önbelleğinde tutarak her karede
+/// Sık okunan değerleri <see cref="MobVisibilityOptions"/> ve <see cref="CachedMobHudSettings"/> önbelleğinde tutarak her karede
 /// BepInEx sözlük araması ve tahsisat yapılmasını önler.
 /// </summary>
 internal sealed class MobHealthBarConfig
@@ -14,6 +76,7 @@ internal sealed class MobHealthBarConfig
     public const int AbsoluteMaxPoolSize = 24;
 
     private MobVisibilityOptions _cachedVisibilityOptions;
+    private CachedMobHudSettings _cachedHudSettings;
 
     public MobHealthBarConfig(ConfigFile config)
     {
@@ -172,7 +235,7 @@ internal sealed class MobHealthBarConfig
         NearScale = config.Bind(
             "04. Gorunum ve Tipografi",
             "NearScale",
-            1.04f,
+            0.96f,
             new ConfigDescription(
                 "Yakın mesafedeki bar ölçeği.",
                 new AcceptableValueRange<float>(0.70f, 1.50f)));
@@ -180,10 +243,18 @@ internal sealed class MobHealthBarConfig
         FarScale = config.Bind(
             "04. Gorunum ve Tipografi",
             "FarScale",
-            0.74f,
+            0.68f,
             new ConfigDescription(
                 "Uzak mesafedeki bar ölçeği.",
                 new AcceptableValueRange<float>(0.45f, 1.20f)));
+
+        BarOpacity = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "BarOpacity",
+            0.78f,
+            new ConfigDescription(
+                "Can barı genel saydamlık katsayısı (0.35 = çok şeffaf, 1.00 = opak).",
+                new AcceptableValueRange<float>(0.35f, 1.00f)));
 
         RefreshCachedOptions();
     }
@@ -236,7 +307,11 @@ internal sealed class MobHealthBarConfig
 
     public ConfigEntry<float> FarScale { get; }
 
+    public ConfigEntry<float> BarOpacity { get; }
+
     public MobVisibilityOptions VisibilityOptions => _cachedVisibilityOptions;
+
+    public CachedMobHudSettings HudSettings => _cachedHudSettings;
 
     public void RefreshCachedOptions()
     {
@@ -263,5 +338,20 @@ internal sealed class MobHealthBarConfig
             farScale: far,
             nearScaleDistance: 4.5f,
             fadeStartRatio: 0.68f);
+
+        _cachedHudSettings = new CachedMobHudSettings(
+            enabled: Enabled.Value,
+            toggleHotkey: ToggleHotkey.Value,
+            hideWhenMenuOpen: HideWhenMenuOpen.Value,
+            maxVisibleBars: Mathf.Clamp(MaxVisibleBars.Value, 1, AbsoluteMaxPoolSize),
+            checkLineOfSight: CheckLineOfSight.Value,
+            showCustomPetNames: ShowCustomPetNames.Value,
+            languageMode: LanguageMode.Value,
+            hpFormat: HpFormat.Value,
+            showCreatureName: ShowCreatureName.Value,
+            hitDeltaMode: HitDeltaMode.Value,
+            chipHoldSeconds: ChipHoldSeconds.Value,
+            chipGlideSpeed: ChipGlideSpeed.Value,
+            barOpacity: Mathf.Clamp(BarOpacity.Value, 0.35f, 1.00f));
     }
 }

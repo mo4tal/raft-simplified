@@ -148,7 +148,7 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
 
         for (int i = 0; i < MobHealthBarConfig.AbsoluteMaxPoolSize; i++)
         {
-            _widgets[i] = new MobHealthBarWidget(containerRect, i, fontAsset);
+            _widgets[i] = new MobHealthBarWidget(containerRect, i, fontAsset, MobBarFontProvider.UnderlayShadowMaterial);
         }
 
         _barsContainerGo.SetActive(false);
@@ -158,7 +158,14 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
     private void LateUpdate()
     {
         MobHealthBarConfig? settings = Plugin.Settings;
-        if (settings == null || !settings.Enabled.Value || _canvas == null || _barsContainerGo == null)
+        if ((object?)settings == null || (object?)_canvas == null || (object?)_barsContainerGo == null)
+        {
+            HideAllWidgetsImmediate();
+            return;
+        }
+
+        CachedMobHudSettings hud = settings.HudSettings;
+        if (!hud.Enabled)
         {
             HideAllWidgetsImmediate();
             return;
@@ -185,7 +192,7 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
             return;
         }
 
-        KeyCode hotkey = settings.ToggleHotkey.Value;
+        KeyCode hotkey = hud.ToggleHotkey;
         if (hotkey != KeyCode.None &&
             !ChatTextFieldController.IsChatWindowSelected &&
             !KeybindInterface.AssigningKey &&
@@ -194,7 +201,7 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
             _userToggledHidden = !_userToggledHidden;
         }
 
-        if (_userToggledHidden || ShouldSuppressForGameUiState(settings.HideWhenMenuOpen.Value))
+        if (_userToggledHidden || ShouldSuppressForGameUiState(hud.HideWhenMenuOpen))
         {
             HideAllWidgetsImmediate();
             return;
@@ -230,8 +237,10 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
         float canvasH = screenH * invCanvasScale;
 
         MobVisibilityOptions visOpts = settings.VisibilityOptions;
-        int maxVisible = Mathf.Clamp(settings.MaxVisibleBars.Value, 1, MobHealthBarConfig.AbsoluteMaxPoolSize);
-        bool checkLos = settings.CheckLineOfSight.Value;
+        int maxVisible = hud.MaxVisibleBars;
+        bool checkLos = hud.CheckLineOfSight;
+        float barOpacity = hud.BarOpacity;
+        bool showCustomPetNames = hud.ShowCustomPetNames;
         int occlusionMask = checkLos ? ResolveOcclusionLayerMask() : 0;
 
         int selectedCount = 0;
@@ -276,16 +285,16 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
             bool carriedByLocal = false;
             float extraPetTagClearance = 0f;
             AI_NetworkBehaviour_Domestic? domestic = entry.DomesticBehaviour;
-            if (domestic != null)
+            if ((object?)domestic != null && domestic != null)
             {
-                if (domestic.carryScript != null &&
+                if ((object?)domestic.carryScript != null &&
                     domestic.carryScript.carryingPlayer != null &&
                     domestic.carryScript.carryingPlayer.IsLocalPlayer)
                 {
                     carriedByLocal = true;
                 }
 
-                RefreshDomesticCustomNameThrottled(entry, domestic, now, settings.ShowCustomPetNames.Value);
+                RefreshDomesticCustomNameThrottled(entry, domestic, now, showCustomPetNames);
                 if (!string.IsNullOrEmpty(entry.CustomPetName))
                 {
                     extraPetTagClearance = 0.22f;
@@ -386,7 +395,7 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
                 CurrentHp = currentHp,
                 MaxHp = maxHp,
                 Scale = eval.DistanceScale,
-                Alpha = finalAlpha,
+                Alpha = finalAlpha * barOpacity,
                 PriorityScore = eval.PriorityScore,
                 IsInvulnerable = entity.IsInvurnerable,
             };
@@ -440,13 +449,13 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
             minScreenY: 22f,
             maxScreenY: Mathf.Max(64f, canvasH - 28f));
 
-        MobLanguageMode effectiveLanguage = ResolveEffectiveLanguage(settings.LanguageMode.Value, now);
-        HpTextFormat hpFormat = settings.HpFormat.Value;
+        MobLanguageMode effectiveLanguage = ResolveEffectiveLanguage(hud.LanguageMode, now);
+        HpTextFormat hpFormat = hud.HpFormat;
         bool showHpText = hpFormat != HpTextFormat.Hidden;
-        bool showName = settings.ShowCreatureName.Value;
-        HitDeltaDisplayMode deltaMode = settings.HitDeltaMode.Value;
-        float chipHold = settings.ChipHoldSeconds.Value;
-        float chipGlide = settings.ChipGlideSpeed.Value;
+        bool showName = hud.ShowCreatureName;
+        HitDeltaDisplayMode deltaMode = hud.HitDeltaMode;
+        float chipHold = hud.ChipHoldSeconds;
+        float chipGlide = hud.ChipGlideSpeed;
 
         _slotPool.BeginFrame();
 
@@ -480,7 +489,7 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
             MobHealthBarWidget widget = _widgets[slotIdx];
             MobCategory category = entry.Descriptor.Category;
 
-            widget.ApplyCategoryStyle(category);
+            widget.ApplyCategoryStyle(category, showHpText);
             widget.SetNameVisible(showName);
             if (showName)
             {
@@ -744,8 +753,9 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
             return;
         }
 
-        if (!string.Equals(entry.CustomPetName, rawTag, StringComparison.Ordinal))
+        if (!string.Equals(entry.LastRawPetTag, rawTag, StringComparison.Ordinal))
         {
+            entry.LastRawPetTag = rawTag;
             entry.CustomPetName = rawTag.Trim();
         }
     }

@@ -29,6 +29,7 @@ internal static class PlayerInventorySorterRuntime
     private static Vector2 _baseAnchoredPos;
     private static bool _hasBaseAnchoredPos;
     private static Font? _fallbackDynamicFont;
+    private static Font? _ownedFallbackDynamicFont;
 
     public static void EnsureSortButtonAttached(PlayerInventory? playerInventory)
     {
@@ -150,6 +151,17 @@ internal static class PlayerInventorySorterRuntime
         _attachedButtonRect = null;
         _boundInventory = null;
         _hasBaseAnchoredPos = false;
+    }
+
+    public static void ReleaseAssets()
+    {
+        if (_ownedFallbackDynamicFont != null)
+        {
+            UnityEngine.Object.Destroy(_ownedFallbackDynamicFont);
+            _ownedFallbackDynamicFont = null;
+        }
+
+        _fallbackDynamicFont = null;
     }
 
     public static void ExecuteSafePlayerSort(PlayerInventory? playerInventory)
@@ -514,14 +526,43 @@ internal static class PlayerInventorySorterRuntime
             return _fallbackDynamicFont;
         }
 
+        // Oncelik 1: Proton/Linux ve Windows'ta birebir ayni gorunum icin Raft'in gomulu dinamik fontu
         try
         {
-            _fallbackDynamicFont = Font.CreateDynamicFontFromOSFont(
+            Font[] loaded = Resources.FindObjectsOfTypeAll<Font>();
+            string[] preferredBundled = { "NotoSemiCondensedRussianRegular", "NotoSemiCondensedRussianBold", "Roboto-Regular" };
+            for (int p = 0; p < preferredBundled.Length; p++)
+            {
+                string wanted = preferredBundled[p];
+                for (int i = 0; i < loaded.Length; i++)
+                {
+                    Font f = loaded[i];
+                    if (f != null && f.dynamic && string.Equals(f.name, wanted, StringComparison.OrdinalIgnoreCase))
+                    {
+                        f.RequestCharactersInTexture("Sırala", 16, FontStyle.Normal);
+                        if (f.HasCharacter('ı'))
+                        {
+                            _fallbackDynamicFont = f;
+                            return _fallbackDynamicFont;
+                        }
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // OS font yedeğine geç
+        }
+
+        try
+        {
+            _ownedFallbackDynamicFont = Font.CreateDynamicFontFromOSFont(
                 new[] { "Segoe UI", "Arial", "Liberation Sans", "DejaVu Sans", "Noto Sans" },
                 16);
-            if (_fallbackDynamicFont != null)
+            if (_ownedFallbackDynamicFont != null)
             {
-                _fallbackDynamicFont.hideFlags |= HideFlags.HideAndDontSave;
+                _ownedFallbackDynamicFont.hideFlags |= HideFlags.HideAndDontSave;
+                _fallbackDynamicFont = _ownedFallbackDynamicFont;
                 return _fallbackDynamicFont;
             }
         }

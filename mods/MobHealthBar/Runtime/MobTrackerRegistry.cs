@@ -32,6 +32,7 @@ internal sealed class TrackedMobEntry
 
     // Evcil hayvan özel isim etiketi önbelleği (2 saniyede bir hafif kontrol)
     public string? CustomPetName;
+    public string? LastRawPetTag;
     public float NextPetNameCheckTime;
 
     public void Reset()
@@ -53,6 +54,7 @@ internal sealed class TrackedMobEntry
         LastOcclusionCheckFrame = -999;
         StaggerSeed = 0;
         CustomPetName = null;
+        LastRawPetTag = null;
         NextPetNameCheckTime = 0f;
     }
 }

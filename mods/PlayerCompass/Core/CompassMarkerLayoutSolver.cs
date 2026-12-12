@@ -8,6 +8,7 @@ public enum CompassMarkerKind : byte
     Raft = 1,
     QuickPing = 2,
     ReceiverTarget = 3,
+    CustomPin = 4,
 }
 
 /// <summary>
@@ -35,6 +36,14 @@ public struct MarkerLayoutItem
 
     public float Alpha;
     public bool IsEdgeClamped;
+
+    // Harici mod pinleri (örn. SeaChart) için saf C# renk & ikon meta verisi
+    public byte CustomIconVariant;
+    public bool HasCustomTint;
+    public byte TintR;
+    public byte TintG;
+    public byte TintB;
+    public byte TintA;
 }
 
 /// <summary>

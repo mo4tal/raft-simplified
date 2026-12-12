@@ -140,9 +140,12 @@ internal sealed class HarvestHudController : MonoBehaviour
         }
     }
 
+    private int _lastHeldItemIndex = -999;
+    private HarvestToolKind _lastResolvedNonHookTool = HarvestToolKind.None;
+
     private void Update()
     {
-        if (Plugin.Settings == null || !Plugin.Settings.Enabled.Value)
+        if (Plugin.Settings == null || !Plugin.Settings.CachedEnabled)
         {
             HideImmediate();
             return;
@@ -168,7 +171,7 @@ internal sealed class HarvestHudController : MonoBehaviour
         }
 
         // F9 Güvenlik Kipi Aç/Kapat tuşu (sohbet penceresi veya tuş atama ekranı açıkken tetiklenmez)
-        KeyCode toggleKey = Plugin.Settings.ToggleSafetyModeKey.Value;
+        KeyCode toggleKey = Plugin.Settings.CachedToggleSafetyModeKey;
         if (toggleKey != KeyCode.None &&
             !ChatTextFieldController.IsChatWindowSelected &&
             !KeybindInterface.AssigningKey &&
@@ -220,7 +223,7 @@ internal sealed class HarvestHudController : MonoBehaviour
 
     private void RefreshAimTarget(CanvasHelper canvasHelper, HarvestToolKind heldTool)
     {
-        float range = Mathf.Clamp(Plugin.Settings.HarvestRange.Value, 2f, 8f);
+        float range = Plugin.Settings.CachedHarvestRange;
         if (!Helper.HitAtCursor(out RaycastHit hit, range, HarvestRuntimeController.GetHarvestRaycastMask(), QueryTriggerInteraction.Ignore) ||
             hit.collider == null)
         {
@@ -401,46 +404,64 @@ internal sealed class HarvestHudController : MonoBehaviour
         controller._ownsVanillaAimSprite = false;
     }
 
-    private static HarvestToolKind ResolveHeldHarvestTool(Network_Player localPlayer)
+    private HarvestToolKind ResolveHeldHarvestTool(Network_Player localPlayer)
     {
         PlayerItemManager? itemMgr = localPlayer.PlayerItemManager;
-        if (itemMgr == null || itemMgr.useItemController == null)
+        if ((object?)itemMgr == null || itemMgr.useItemController == null)
         {
+            _lastHeldItemIndex = -999;
+            _lastResolvedNonHookTool = HarvestToolKind.None;
             return HarvestToolKind.None;
         }
 
         Item_Base? heldItem = itemMgr.useItemController.GetCurrentItemInHand();
-        if (heldItem == null)
+        if ((object?)heldItem == null || heldItem == null)
         {
+            _lastHeldItemIndex = -999;
+            _lastResolvedNonHookTool = HarvestToolKind.None;
             return HarvestToolKind.None;
         }
 
+        int uniqueIndex = heldItem.UniqueIndex;
+        if (uniqueIndex == _lastHeldItemIndex && _lastResolvedNonHookTool != HarvestToolKind.Hook)
+        {
+            return _lastResolvedNonHookTool;
+        }
+
+        _lastHeldItemIndex = uniqueIndex;
         string name = heldItem.UniqueName ?? string.Empty;
         if (name.StartsWith("Axe", StringComparison.Ordinal))
         {
+            _lastResolvedNonHookTool = HarvestToolKind.Axe;
             return HarvestToolKind.Axe;
         }
 
         if (string.Equals(name, "Machete", StringComparison.Ordinal))
         {
+            _lastResolvedNonHookTool = HarvestToolKind.Machete;
             return HarvestToolKind.Machete;
         }
 
         if (string.Equals(name, "Shovel", StringComparison.Ordinal))
         {
+            _lastResolvedNonHookTool = HarvestToolKind.Shovel;
             return HarvestToolKind.Shovel;
         }
 
         if (name.StartsWith("Hook_", StringComparison.Ordinal))
         {
+            _lastResolvedNonHookTool = HarvestToolKind.Hook;
             // Kanca su üstünde fırlatma aracıyken su altında doğal kazı/söküm aletidir
             PersonController? pc = localPlayer.PersonController;
             if (pc != null && (pc.SubmersionState != SubmersionState.None || pc.controllerType == ControllerType.Water))
             {
                 return HarvestToolKind.Hook;
             }
+
+            return HarvestToolKind.None;
         }
 
+        _lastResolvedNonHookTool = HarvestToolKind.None;
         return HarvestToolKind.None;
     }
 

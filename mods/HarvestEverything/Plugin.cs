@@ -14,7 +14,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.harvest-everything";
     public const string PluginName = "HarvestEverything";
-    public const string PluginVersion = "1.0.1";
+    public const string PluginVersion = "1.0.2";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static HarvestEverythingConfig Settings { get; private set; } = null!;

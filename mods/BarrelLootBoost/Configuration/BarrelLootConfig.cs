@@ -24,6 +24,8 @@ internal sealed class BarrelLootConfig
     public ConfigEntry<int> MinBarrelsBetweenTriggers { get; }
 
     public ConfigEntry<bool> ShowInGameChatNotification { get; }
+    public ConfigEntry<bool> MirrorAutomaticEventsToChat { get; }
+    public ConfigEntry<bool> ShowTopRightToastNotifications { get; }
     public ConfigEntry<string> ChatNotificationLevel { get; }
     public ConfigEntry<bool> ShowStageUnlockNotification { get; }
     public ConfigEntry<bool> BroadcastLegendaryToParty { get; }
@@ -132,13 +134,25 @@ internal sealed class BarrelLootConfig
             "Feedback",
             "ShowInGameChatNotification",
             true,
-            "Sohbet bildirimlerinin genel anahtari (spam yapmamasi icin ChatNotificationLevel=MajorOnly onerilir).");
+            "Bildirimlerin genel anahtari (sag ust kartlar ve /barrelstats komut yanitlari dahil).");
+
+        MirrorAutomaticEventsToChat = config.Bind(
+            "Feedback",
+            "MirrorAutomaticEventsToChat",
+            false,
+            "false (onerilen): Konvoy kaydi, efsanevi ganimet, ustalik seviyesi ve saldirilar yalnizca sag ustteki net HUD bildirim kartlarinda gosterilir; oyun sohbet kutusunu kirletmez.");
+
+        ShowTopRightToastNotifications = config.Bind(
+            "Feedback",
+            "ShowTopRightToastNotifications",
+            true,
+            "Sag ust kosede vanilya ahsap/parsomen tasarimiyla uyumlu gecici durum kartlari gosterir.");
 
         ChatNotificationLevel = config.Bind(
             "Feedback",
             "ChatNotificationLevel",
             "MajorOnly",
-            "Sohbet bildirim seviyesi: MajorOnly (yalnizca yeni evre, yeni Lore kaydi ve Efsanevi Tier 3 - chat spam yok), AllTiers veya None.");
+            "Bildirim seviyesi: MajorOnly (yalnizca yeni evre, yeni Lore kaydi, seviye ve Efsanevi Tier 3), AllTiers veya None.");
 
         ShowStageUnlockNotification = config.Bind(
             "Feedback",

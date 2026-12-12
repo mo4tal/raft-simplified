@@ -28,5 +28,6 @@
     <Compile Include="..\..\mods\BarrelLootBoost\Core\RollTracker.cs" Link="Core\RollTracker.cs" />
     <Compile Include="..\..\mods\BarrelLootBoost\Core\ChannelLootSessionTracker.cs" Link="Core\ChannelLootSessionTracker.cs" />
     <Compile Include="..\..\mods\BarrelLootBoost\Core\BarrelLootEngine.cs" Link="Core\BarrelLootEngine.cs" />
+    <Compile Include="..\..\mods\BarrelLootBoost\Core\ToastNotificationQueue.cs" Link="Core\ToastNotificationQueue.cs" />
   </ItemGroup>
 </Project>

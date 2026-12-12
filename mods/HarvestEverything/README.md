@@ -1,4 +1,4 @@
-# HarvestEverything (`v1.0.1` — `com.mo4tal.raft.harvest-everything`)
+# HarvestEverything (`v1.0.2` — `com.mo4tal.raft.harvest-everything`)
 
 Raft adalarındaki dekoratif ağaçları, çalıları, kayaları, ahşap kasaları, varilleri, çitleri, hurda yığınlarını ve enkaz parçalarını doğal vuruş hissiyle kırıp kaynağa dönüştürmenizi sağlayan yüksek performanslı BepInEx 5 eklentisi.
 

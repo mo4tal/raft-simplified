@@ -4,10 +4,27 @@ using UnityEngine;
 
 namespace RaftSimplified.RaftQoL.Configuration;
 
+internal readonly struct CachedSortRuntimeOptions
+{
+    public CachedSortRuntimeOptions(bool enabled, bool enableSortButton, KeyCode sortHotkey)
+    {
+        Enabled = enabled;
+        EnableSortButton = enableSortButton;
+        SortHotkey = sortHotkey;
+    }
+
+    public bool Enabled { get; }
+
+    public bool EnableSortButton { get; }
+
+    public KeyCode SortHotkey { get; }
+}
+
 internal sealed class RaftQoLConfig
 {
     private readonly object _cacheSync = new();
     private ArmoredDefenseOptions? _cachedDefenseOptions;
+    private CachedSortRuntimeOptions _cachedSortOptions;
 
     public ConfigEntry<bool> Enabled { get; }
 
@@ -19,6 +36,7 @@ internal sealed class RaftQoLConfig
     public ConfigEntry<bool> IncludeReinforcedFoundations { get; }
     public ConfigEntry<bool> IncludeSolidTier3Foundations { get; }
     public ConfigEntry<bool> BroadcastGlobalAttackAlerts { get; }
+    public ConfigEntry<bool> MirrorAttackAlertsToChat { get; }
     public ConfigEntry<float> GlobalAttackAlertCooldownSeconds { get; }
 
     public ConfigEntry<bool> EnablePlayerInventorySortButton { get; }
@@ -82,6 +100,12 @@ internal sealed class RaftQoLConfig
             true,
             "Köpekbalığı sal temelini ısırmaya başladığında tüm oyunculara soğuma korumalı global savunma uyarısı gönderir.");
 
+        MirrorAttackAlertsToChat = config.Bind(
+            "ArmoredDefense",
+            "MirrorAttackAlertsToChat",
+            false,
+            "false (önerilen): BarrelLootBoost sağ üst bildirim kartı varsa saldırı uyarılarını yalnızca sağ üstte gösterir; sohbet kutusunu kirletmez.");
+
         GlobalAttackAlertCooldownSeconds = config.Bind(
             "ArmoredDefense",
             "GlobalAttackAlertCooldownSeconds",
@@ -125,14 +149,27 @@ internal sealed class RaftQoLConfig
             "SortButtonOffsetY",
             0f,
             "Oyuncu envanteri Sırala butonu için ek Y konum ince ayarı (piksel).");
+
+        RefreshSortCache();
     }
+
+    public CachedSortRuntimeOptions SortRuntimeOptions => _cachedSortOptions;
 
     public void InvalidateCache()
     {
         lock (_cacheSync)
         {
             _cachedDefenseOptions = null;
+            RefreshSortCache();
         }
+    }
+
+    private void RefreshSortCache()
+    {
+        _cachedSortOptions = new CachedSortRuntimeOptions(
+            enabled: Enabled.Value,
+            enableSortButton: EnablePlayerInventorySortButton.Value,
+            sortHotkey: InventorySortHotkey.Value);
     }
 
     /// <summary>

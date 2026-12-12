@@ -1,5 +1,6 @@
 using System;
 using HarmonyLib;
+using RaftSimplified.RaftQoL.Configuration;
 using RaftSimplified.RaftQoL.Runtime;
 using UnityEngine;
 
@@ -45,17 +46,23 @@ internal static class PlayerInventorySortPatches
     {
         try
         {
-            if (__instance == null ||
-                !Plugin.Settings.Enabled.Value ||
-                !Plugin.Settings.EnablePlayerInventorySortButton.Value ||
-                CanvasHelper.ActiveMenu != MenuType.Inventory ||
-                ChatTextFieldController.IsChatWindowSelected)
+            if ((object?)__instance == null || Plugin.Settings == null)
             {
                 return;
             }
 
-            KeyCode hotkey = Plugin.Settings.InventorySortHotkey.Value;
-            if (hotkey != KeyCode.None && Input.GetKeyDown(hotkey))
+            CachedSortRuntimeOptions sortOpts = Plugin.Settings.SortRuntimeOptions;
+            if (!sortOpts.Enabled ||
+                !sortOpts.EnableSortButton ||
+                sortOpts.SortHotkey == KeyCode.None ||
+                CanvasHelper.ActiveMenu != MenuType.Inventory ||
+                ChatTextFieldController.IsChatWindowSelected ||
+                KeybindInterface.AssigningKey)
+            {
+                return;
+            }
+
+            if (Input.GetKeyDown(sortOpts.SortHotkey))
             {
                 PlayerInventorySorterRuntime.ExecuteSafePlayerSort(__instance);
             }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using RaftSimplified.BarrelLootBoost.Core;
 using TMPro;
 using UnityEngine;
@@ -8,25 +9,53 @@ namespace RaftSimplified.BarrelLootBoost.Runtime;
 
 /// <summary>
 /// Vanilya Raft'in ahsap/parsomen estetigiyle %100 uyumlu, sifir bulaniklik (SDF TextMeshProUGUI)
-/// ve sifir kare-basi GC tahsisati (0 B/frame) ile calisan iki katmanli bilgi arayuzu:
+/// ve sifir kare-basi GC tahsisati (0 B/frame) ile calisan uc katmanli bilgi arayuzu:
 /// 1) Oyun sirasinda sag ustte hafif, dikkat dagitmayan 2 satirlik Sal &amp; Ustalik rozeti (F8 ile gizlenebilir).
-/// 2) Envanter (Tab, sandik kapali) acildiginda envanter izgarasi ve Sort butonuyla asla cakismayan
+/// 2) Sag ustte hemen rozetin altinda beliren, zengin ikonlu, 100% net okunan gecici bildirim kartlari (Toast UI).
+/// 3) Envanter (Tab, sandik kapali) acildiginda envanter izgarasi ve Sort butonuyla asla cakismayan
 ///    ferah "Sal Ilerlemesi ve Ufuk Konvoyu" rehber karti + etkilesimli Seyir Defteri okuyucusu.
 /// </summary>
 internal sealed class BarrelStatusUiController : MonoBehaviour
 {
+    private sealed class ToastSlotWidgets
+    {
+        public GameObject RootGo = null!;
+        public RectTransform RootRect = null!;
+        public CanvasGroup CanvasGroup = null!;
+        public Image AccentStripe = null!;
+        public Image IconImage = null!;
+        public TextMeshProUGUI TagText = null!;
+        public TextMeshProUGUI TitleText = null!;
+        public TextMeshProUGUI BodyText = null!;
+        public RectTransform ProgressFillRect = null!;
+        public Image ProgressFillImage = null!;
+        public long BoundSequenceId = -1;
+        public int BoundRepeatCount = -1;
+        public float LastPosX = float.NaN;
+        public float LastPosY = float.NaN;
+        public float LastAlpha = -1f;
+        public float LastFillRatio = -1f;
+    }
+
     private static BarrelStatusUiController? _instance;
 
     private Canvas? _canvas;
     private GraphicRaycaster? _raycaster;
     private TMP_FontAsset? _sdfFont;
+    private Material? _sdfUnderlayMaterial;
 
     // 1) Sag ust kompakt F8 HUD rozeti
     private GameObject? _hudBadgeRoot;
     private TextMeshProUGUI? _hudGlobalLine;
     private TextMeshProUGUI? _hudPersonalLine;
 
-    // 2) Envanter (Tab) Ilerleme Rehberi & Konvoy Seyir Defteri karti
+    // 2) Sag ust gecici bildirim karti yigini (3 onceden ayrilmis slot - 0 B/frame)
+    private GameObject? _toastStackRoot;
+    private readonly ToastNotificationQueue _toastQueue = new(ToastNotificationQueue.DefaultMaxVisible);
+    private readonly ToastSlotWidgets[] _toastSlots = new ToastSlotWidgets[ToastNotificationQueue.DefaultMaxVisible];
+    private bool _toastStackVisible;
+
+    // 3) Envanter (Tab) Ilerleme Rehberi & Konvoy Seyir Defteri karti
     private GameObject? _guideCardRoot;
     private TextMeshProUGUI? _guideHeaderText;
     private TextMeshProUGUI? _guideHotkeyHintText;
@@ -63,6 +92,7 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
     private bool _renderedGuideMode;
     private bool _renderedScalingEnabled;
     private KeyCode _renderedHotkey = KeyCode.None;
+    private string _renderedHotkeyLabel = "F8";
     private string _renderedAttackBanner = string.Empty;
 
     public static void EnsureInitialized()
@@ -128,6 +158,62 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         _instance._nextStateCheckTime = 0f;
     }
 
+    /// <summary>
+    /// Diğer Raft Simplified modlarının (RaftQoL, SeaChart vb.) sert derleme bağımlılığı olmadan
+    /// sağ üstteki zengin bildirim kartı yığınına geçici durum bildirimi göndermesini sağlayan genel köprü.
+    /// </summary>
+    public static void EnqueueExternalToast(
+        string categoryTag,
+        string title,
+        string body,
+        string accentHex,
+        int iconKind,
+        float durationSeconds,
+        string? coalesceKey = null)
+    {
+        try
+        {
+            if (Plugin.Settings == null ||
+                !Plugin.Settings.Enabled.Value ||
+                !Plugin.Settings.ShowTopRightToastNotifications.Value)
+            {
+                return;
+            }
+
+            EnsureInitialized();
+            if (_instance == null)
+            {
+                return;
+            }
+
+            var kind = (ToastIconKind)Math.Clamp(iconKind, 0, 5);
+            _instance._toastQueue.Enqueue(
+                categoryTag: categoryTag,
+                title: title,
+                body: body,
+                accentHex: accentHex,
+                iconKind: kind,
+                durationSeconds: durationSeconds,
+                coalesceKey: coalesceKey);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"Harici sağ üst bildirim kuyruğuna eklenemedi: {ex.Message}");
+        }
+    }
+
+    internal static void EnqueueToast(
+        string categoryTag,
+        string title,
+        string body,
+        string accentHex,
+        ToastIconKind iconKind,
+        float durationSeconds = 5.5f,
+        string? coalesceKey = null)
+    {
+        EnqueueExternalToast(categoryTag, title, body, accentHex, (int)iconKind, durationSeconds, coalesceKey);
+    }
+
     public static void ResetSessionState()
     {
         if (_instance == null)
@@ -142,6 +228,8 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         _instance._selectedLoreChapterId = 0;
         _instance._forceDirty = true;
         _instance._nextStateCheckTime = 0f;
+        _instance._toastQueue.Clear();
+        _instance.UpdateToastStackVisuals(showHudBadge: false, showToasts: false, pauseDecay: true, dt: 0f);
     }
 
     private void Awake()
@@ -173,6 +261,7 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
             if (Plugin.Settings == null || !Plugin.Settings.Enabled.Value)
             {
                 SetAllVisible(hudVisible: false, guideVisible: false);
+                UpdateToastStackVisuals(showHudBadge: false, showToasts: false, pauseDecay: true, dt: 0f);
                 return;
             }
 
@@ -183,6 +272,7 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
             if (!inPlayableWorld)
             {
                 SetAllVisible(hudVisible: false, guideVisible: false);
+                UpdateToastStackVisuals(showHudBadge: false, showToasts: false, pauseDecay: true, dt: 0f);
                 return;
             }
 
@@ -207,7 +297,9 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
                 playerInv.secondInventory == null;
 
             bool pauseOrOtherBlockingMenu =
-                CanvasHelper.ActiveMenu == MenuType.PauseMenu;
+                CanvasHelper.ActiveMenu == MenuType.PauseMenu ||
+                CanvasHelper.ActiveMenu == MenuType.Cutscene ||
+                CanvasHelper.ActiveMenu == MenuType.DeathMenu;
 
             bool showGuide = !pauseOrOtherBlockingMenu &&
                              inventoryAloneOpen &&
@@ -218,6 +310,18 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
                            !showGuide &&
                            !_hudUserHidden &&
                            Plugin.Settings.ShowCompactHudStatus.Value;
+
+            bool showToasts = vanillaHudVisible &&
+                              !pauseOrOtherBlockingMenu &&
+                              !showGuide &&
+                              CanvasHelper.ActiveMenu == MenuType.None &&
+                              Plugin.Settings.ShowTopRightToastNotifications.Value;
+
+            UpdateToastStackVisuals(
+                showHudBadge: showHud,
+                showToasts: showToasts,
+                pauseDecay: !showToasts,
+                dt: Time.unscaledDeltaTime);
 
             SetAllVisible(hudVisible: showHud, guideVisible: showGuide);
 
@@ -325,13 +429,18 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
 
         if (showFullGuide)
         {
+            if (_renderedHotkey != currentHotkey)
+            {
+                _renderedHotkeyLabel = currentHotkey.ToString();
+            }
+
             BarrelGuideViewModel guideVm = BarrelUiFormatter.BuildGuideModel(
                 sharedStage: sharedStage,
                 mastery: mastery,
                 totalBarrels: currentBarrels,
                 sharedLoreMask: sharedLoreMask,
                 requestedLoreChapterId: _selectedLoreChapterId,
-                hotkeyLabel: currentHotkey.ToString(),
+                hotkeyLabel: _renderedHotkeyLabel,
                 activeAttackBanner: effectiveBanner);
 
             _selectedLoreChapterId = guideVm.ResolvedLoreChapterId;
@@ -448,6 +557,7 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         }
 
         _sdfFont = BarrelUiStyle.GetOrCreateCrispTmpFont();
+        _sdfUnderlayMaterial = BarrelUiStyle.GetUnderlayShadowMaterial();
         if (_sdfFont == null)
         {
             return;
@@ -457,12 +567,17 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         for (int i = 0; i < allLabels.Length; i++)
         {
             allLabels[i].font = _sdfFont;
+            if (_sdfUnderlayMaterial != null && allLabels[i].name.StartsWith("Toast", StringComparison.Ordinal))
+            {
+                allLabels[i].fontSharedMaterial = _sdfUnderlayMaterial;
+            }
         }
     }
 
     private void BuildCanvasHierarchy()
     {
         _sdfFont = BarrelUiStyle.GetOrCreateCrispTmpFont();
+        _sdfUnderlayMaterial = BarrelUiStyle.GetUnderlayShadowMaterial();
 
         _canvas = gameObject.AddComponent<Canvas>();
         _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -478,8 +593,273 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         _raycaster.enabled = false;
 
         BuildCompactHudBadge();
+        BuildTopRightToastStack();
         BuildInventoryGuideCard();
         SetAllVisible(hudVisible: false, guideVisible: false);
+    }
+
+    private void BuildTopRightToastStack()
+    {
+        var stackGo = new GameObject("TopRightToastStack");
+        stackGo.transform.SetParent(transform, false);
+        var stackRt = stackGo.AddComponent<RectTransform>();
+        stackRt.anchorMin = new Vector2(1f, 1f);
+        stackRt.anchorMax = new Vector2(1f, 1f);
+        stackRt.pivot = new Vector2(1f, 1f);
+        stackRt.anchoredPosition = new Vector2(-18f, -72f);
+        stackRt.sizeDelta = new Vector2(404f, 300f);
+        _toastStackRoot = stackGo;
+
+        Sprite cardSprite = BarrelUiStyle.GetToastCardSprite();
+        Sprite insetSprite = BarrelUiStyle.GetInsetBoxSprite();
+        Sprite accentSprite = BarrelUiStyle.GetAccentBarSprite();
+
+        for (int i = 0; i < _toastSlots.Length; i++)
+        {
+            GameObject cardGo = CreateSlicedPanel(
+                $"ToastCard_{i}",
+                stackRt,
+                sprite: cardSprite,
+                anchorMin: new Vector2(1f, 1f),
+                anchorMax: new Vector2(1f, 1f),
+                pivot: new Vector2(1f, 1f),
+                anchoredPos: new Vector2(0f, -i * 92f),
+                size: new Vector2(404f, 84f),
+                tint: Color.white);
+
+            var cg = cardGo.AddComponent<CanvasGroup>();
+            cg.interactable = false;
+            cg.blocksRaycasts = false;
+
+            // Sol kategori vurgu şeridi
+            GameObject stripeGo = CreateSlicedPanel(
+                "AccentStripe",
+                cardGo.transform,
+                sprite: accentSprite,
+                anchorMin: new Vector2(0f, 0f),
+                anchorMax: new Vector2(0f, 1f),
+                pivot: new Vector2(0f, 0.5f),
+                anchoredPos: new Vector2(5f, 0f),
+                size: new Vector2(4.5f, -14f),
+                tint: new Color(0.95f, 0.78f, 0.36f, 0.96f));
+
+            // Sol antialiasing ikon madalyonu
+            GameObject iconSlot = CreateSlicedPanel(
+                "IconWell",
+                cardGo.transform,
+                sprite: insetSprite,
+                anchorMin: new Vector2(0f, 0.5f),
+                anchorMax: new Vector2(0f, 0.5f),
+                pivot: new Vector2(0f, 0.5f),
+                anchoredPos: new Vector2(15f, 1f),
+                size: new Vector2(44f, 44f),
+                tint: new Color(1f, 1f, 1f, 0.96f));
+
+            var iconGo = new GameObject("IconGlyph");
+            iconGo.transform.SetParent(iconSlot.transform, false);
+            var iconRt = iconGo.AddComponent<RectTransform>();
+            SetStretchRect(iconRt, 5f, 5f, 5f, 5f);
+            var iconImg = iconGo.AddComponent<Image>();
+            iconImg.sprite = BarrelUiStyle.GetToastIconSprite(ToastIconKind.ConvoyScroll);
+            iconImg.preserveAspect = true;
+            iconImg.raycastTarget = false;
+
+            // Üst kategori etiketi
+            TextMeshProUGUI tagTmp = CreateTmpLabel(
+                "ToastTag",
+                cardGo.transform,
+                fontSize: 10.6f,
+                fontStyle: FontStyles.Bold,
+                color: new Color(0.98f, 0.84f, 0.48f, 0.98f),
+                alignment: TextAlignmentOptions.MidlineLeft,
+                autoSize: true,
+                minFontSize: 9.2f);
+            tagTmp.rectTransform.anchorMin = new Vector2(0f, 1f);
+            tagTmp.rectTransform.anchorMax = new Vector2(1f, 1f);
+            tagTmp.rectTransform.pivot = new Vector2(0f, 1f);
+            tagTmp.rectTransform.offsetMin = new Vector2(68f, -22f);
+            tagTmp.rectTransform.offsetMax = new Vector2(-14f, -7f);
+
+            // Ana başlık satırı
+            TextMeshProUGUI titleTmp = CreateTmpLabel(
+                "ToastTitle",
+                cardGo.transform,
+                fontSize: 12.4f,
+                fontStyle: FontStyles.Bold,
+                color: new Color(0.98f, 0.96f, 0.90f, 1f),
+                alignment: TextAlignmentOptions.MidlineLeft,
+                autoSize: true,
+                minFontSize: 10.5f);
+            titleTmp.rectTransform.anchorMin = new Vector2(0f, 1f);
+            titleTmp.rectTransform.anchorMax = new Vector2(1f, 1f);
+            titleTmp.rectTransform.pivot = new Vector2(0f, 1f);
+            titleTmp.rectTransform.offsetMin = new Vector2(68f, -41f);
+            titleTmp.rectTransform.offsetMax = new Vector2(-14f, -22f);
+
+            // Alt 2 satırlı net açıklama
+            TextMeshProUGUI bodyTmp = CreateTmpLabel(
+                "ToastBody",
+                cardGo.transform,
+                fontSize: 11.2f,
+                fontStyle: FontStyles.Normal,
+                color: new Color(0.90f, 0.87f, 0.79f, 0.96f),
+                alignment: TextAlignmentOptions.TopLeft,
+                autoSize: true,
+                minFontSize: 9.8f,
+                wordWrap: true);
+            bodyTmp.lineSpacing = 3.5f;
+            bodyTmp.rectTransform.anchorMin = new Vector2(0f, 0f);
+            bodyTmp.rectTransform.anchorMax = new Vector2(1f, 1f);
+            bodyTmp.rectTransform.pivot = new Vector2(0f, 1f);
+            bodyTmp.rectTransform.offsetMin = new Vector2(68f, 10f);
+            bodyTmp.rectTransform.offsetMax = new Vector2(-14f, -41f);
+
+            // Alt zaman çizgisi
+            var trackGo = new GameObject("ProgressTrack");
+            trackGo.transform.SetParent(cardGo.transform, false);
+            var trackRt = trackGo.AddComponent<RectTransform>();
+            trackRt.anchorMin = new Vector2(0f, 0f);
+            trackRt.anchorMax = new Vector2(1f, 0f);
+            trackRt.pivot = new Vector2(0.5f, 0f);
+            trackRt.offsetMin = new Vector2(14f, 5f);
+            trackRt.offsetMax = new Vector2(-14f, 8f);
+            var trackImg = trackGo.AddComponent<Image>();
+            trackImg.color = new Color(0.06f, 0.04f, 0.03f, 0.68f);
+            trackImg.raycastTarget = false;
+
+            var fillGo = new GameObject("ProgressFill");
+            fillGo.transform.SetParent(trackRt, false);
+            var fillRt = fillGo.AddComponent<RectTransform>();
+            fillRt.anchorMin = Vector2.zero;
+            fillRt.anchorMax = Vector2.one;
+            fillRt.offsetMin = Vector2.zero;
+            fillRt.offsetMax = Vector2.zero;
+            var fillImg = fillGo.AddComponent<Image>();
+            fillImg.color = new Color(0.95f, 0.78f, 0.36f, 0.92f);
+            fillImg.raycastTarget = false;
+
+            cardGo.SetActive(false);
+
+            _toastSlots[i] = new ToastSlotWidgets
+            {
+                RootGo = cardGo,
+                RootRect = cardGo.GetComponent<RectTransform>(),
+                CanvasGroup = cg,
+                AccentStripe = stripeGo.GetComponent<Image>(),
+                IconImage = iconImg,
+                TagText = tagTmp,
+                TitleText = titleTmp,
+                BodyText = bodyTmp,
+                ProgressFillRect = fillRt,
+                ProgressFillImage = fillImg,
+            };
+        }
+
+        stackGo.SetActive(false);
+        _toastStackVisible = false;
+    }
+
+    private void UpdateToastStackVisuals(bool showHudBadge, bool showToasts, bool pauseDecay, float dt)
+    {
+        if (_toastStackRoot == null)
+        {
+            return;
+        }
+
+        _toastQueue.Tick(dt, pauseDecay: pauseDecay);
+
+        bool shouldShow = showToasts && _toastQueue.ActiveCount > 0;
+        if (_toastStackVisible != shouldShow)
+        {
+            _toastStackVisible = shouldShow;
+            _toastStackRoot.SetActive(shouldShow);
+        }
+
+        if (!shouldShow)
+        {
+            return;
+        }
+
+        EnsureFontReady();
+        if (_toastStackRoot != null)
+        {
+            var stackRt = (RectTransform)_toastStackRoot.transform;
+            float topY = showHudBadge ? -72f : -16f;
+            if (Mathf.Abs(stackRt.anchoredPosition.y - topY) > 0.1f)
+            {
+                stackRt.anchoredPosition = new Vector2(-18f, topY);
+            }
+        }
+
+        IReadOnlyList<ToastNotificationItem> active = _toastQueue.ActiveItems;
+        for (int i = 0; i < _toastSlots.Length; i++)
+        {
+            ToastSlotWidgets slot = _toastSlots[i];
+            if (i >= active.Count)
+            {
+                if (slot.RootGo.activeSelf)
+                {
+                    slot.RootGo.SetActive(false);
+                    slot.BoundSequenceId = -1;
+                }
+
+                continue;
+            }
+
+            ToastNotificationItem item = active[i];
+            if (!slot.RootGo.activeSelf)
+            {
+                slot.RootGo.SetActive(true);
+                slot.LastAlpha = -1f;
+                slot.LastPosX = float.NaN;
+                slot.LastFillRatio = -1f;
+            }
+
+            if (slot.BoundSequenceId != item.SequenceId || slot.BoundRepeatCount != item.RepeatCount)
+            {
+                slot.BoundSequenceId = item.SequenceId;
+                slot.BoundRepeatCount = item.RepeatCount;
+
+                Color accent = ColorUtility.TryParseHtmlString(item.AccentHex, out Color parsed)
+                    ? parsed
+                    : new Color(0.95f, 0.78f, 0.36f, 1f);
+
+                slot.AccentStripe.color = accent;
+                slot.ProgressFillImage.color = new Color(accent.r, accent.g, accent.b, 0.90f);
+                slot.IconImage.sprite = BarrelUiStyle.GetToastIconSprite(item.IconKind);
+                slot.TagText.color = accent;
+                slot.TagText.text = item.CategoryTag;
+                slot.TitleText.text = item.Title;
+                slot.BodyText.text = item.Body;
+            }
+
+            float enterT = Mathf.Clamp01(item.ElapsedSeconds / 0.22f);
+            float easeOut = 1f - Mathf.Pow(1f - enterT, 3f);
+            float slideX = (1f - easeOut) * 34f;
+            float fadeOut = item.RemainingSeconds < 0.35f ? Mathf.Clamp01(item.RemainingSeconds / 0.35f) : 1f;
+            float targetAlpha = easeOut * fadeOut;
+            float targetY = -i * 92f;
+
+            if (float.IsNaN(slot.LastPosX) || Mathf.Abs(slideX - slot.LastPosX) > 0.05f || Mathf.Abs(targetY - slot.LastPosY) > 0.05f)
+            {
+                slot.LastPosX = slideX;
+                slot.LastPosY = targetY;
+                slot.RootRect.anchoredPosition = new Vector2(slideX, targetY);
+            }
+
+            if (Mathf.Abs(targetAlpha - slot.LastAlpha) > 0.004f)
+            {
+                slot.LastAlpha = targetAlpha;
+                slot.CanvasGroup.alpha = targetAlpha;
+            }
+
+            float fillRatio = item.NormalizedRemaining;
+            if (Mathf.Abs(fillRatio - slot.LastFillRatio) > 0.002f)
+            {
+                slot.LastFillRatio = fillRatio;
+                slot.ProgressFillRect.anchorMax = new Vector2(fillRatio, 1f);
+            }
+        }
     }
 
     private void BuildCompactHudBadge()
@@ -827,6 +1207,11 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         if (_sdfFont != null)
         {
             tmp.font = _sdfFont;
+        }
+
+        if (_sdfUnderlayMaterial != null && name.StartsWith("Toast", StringComparison.Ordinal))
+        {
+            tmp.fontSharedMaterial = _sdfUnderlayMaterial;
         }
 
         tmp.fontSize = fontSize;

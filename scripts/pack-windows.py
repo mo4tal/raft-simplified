@@ -22,6 +22,8 @@ DEFAULT_HOTKEYS: tuple[tuple[str, str, str], ...] = (
     ("F7", "PlayerCompass", "Üst HUD pusulasını aç/kapat"),
     ("F8", "BarrelLootBoost", "Varil rehberi / ilerleme panelini aç/kapat"),
     ("F9", "HarvestEverything", "Çevre hasadı kipini aç/kapat"),
+    ("F10", "SeaChart", "HUD yarı-3D minimap menzil/gizle geçişi"),
+    ("M", "SeaChart", "Tam ekran Parşömen Deniz Haritasını aç/kapat"),
 )
 
 

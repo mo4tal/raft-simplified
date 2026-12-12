@@ -191,7 +191,19 @@ Bu rapor, yerel Steam Raft kurulumu (`~/.local/share/Steam/steamapps/common/Raft
   - Sahne olayları `Pickup.OnSceneEvent(SceneEvent)` üzerinden güvenli şekilde yakalanır.
 - **Vanilla Kısayol ve Arayüz Durumu Korumaları (`Cheat`, `KeybindInterface`, `CanvasHelper`):**
   - `Player.Update` içindeki vanilla `F1–F11` ve `Insert` kısayollarının tamamı `Cheat.UseCheats` kontrolü arkasındadır.
-  - Mod kısayolları (`Insert`, `F6`, `F7`, `F8`, `F9`) yalnızca `!ChatTextFieldController.IsChatWindowSelected && !KeybindInterface.AssigningKey` durumunda işlenir; HUD görünürlüğü `CanvasHelper.UIState` (`F2` arayüz gizleme), `CanvasHelper.ActiveMenu` ve `Player.LocalPlayerIsDead` durumlarına uyar.
+  - Mod kısayolları (`Insert`, `F6`, `F7`, `F8`, `F9`, `F10`, `M`) yalnızca `!ChatTextFieldController.IsChatWindowSelected && !KeybindInterface.AssigningKey` durumunda işlenir; HUD görünürlüğü `CanvasHelper.UIState` (`F2` arayüz gizleme), `CanvasHelper.ActiveMenu` ve `Player.LocalPlayerIsDead` durumlarına uyar.
+
+### 2.14. Araştırma Masası, Üretim Menüsü, Harita Sisi/Adalar ve Kamera Katmanları (`SeaChart` Doğrulaması)
+
+- **Özel Eşya & Araştırma Masası (`ItemManager`, `RGD_ResearchTableWorld`, `ResearchMenuItem`, `Inventory_ResearchTable`):**
+  - `ItemManager.LoadAllItems()` ve `ItemManager.GetAllItems()` çıktısına mevcut `Compass` şablonundan klonlanıp `CraftingCategory.Navigation` altına kaydedilen sanal `SeaChart_Parchment` (`UniqueIndex = 24701`) eklenir; Araştırma Masası tarifi `2x VineGoo + 1x CopperIngot + 2x Feather + 4x Rope` şeklindedir.
+  - `.rgd` kayıt dosyasını vanilla temizliğinde tutmak için `RGD_ResearchTableWorld(Inventory_ResearchTable)` ctor sonrası `learnedItems` ve `researchedItems` listelerinden `24701` çıkarılır; `ResearchMenuItem.LearnButton` Prefix'i (`item` ve `inventoryRef` alanları) vanilla `Message_ResearchTable_ResearchOrLearn` paketine sanal indeks sızdırmadan doğrudan `Inventory_ResearchTable.LearnItem(item, localPlayer.steamID)` çağırır ve `[RSM|1|LEARN|...]` ile eşler.
+  - `CraftingMenu.CraftItem` Prefix'i `selectedRecipeBox.ItemToCraft` ve `playerInventory` üzerinden malzeme düşümünü (`RemoveCostMultipleIncludeSecondaryInventories`) tek seferlik kalıcı harita erişimi (`ChartCrafted`) olarak uygular.
+- **Adalar, Dünya Kaydırması ve Yarı-3D Kabartma Kamerası (`ChunkManager`, `WorldShiftManager`, `BlockCreator`, `CanvasHelper`):**
+  - `ChunkManager.chunkPoints` (`Dictionary<ChunkPointType, List<ChunkPoint>>`) üzerinden keşfedilen ada konumları okunur; `WorldShiftManager.ResetToCenter` sonrası çalışan `ChunkManager.DelayedShift` gecikmesine karşı `0.18s` koruma penceresi uygulanır.
+  - 2.5D sal kat planı `BlockCreator.CreateBlock` ve `BlockCreator.RemoveBlock` postfixes ile olay-tabanlı yenilenir.
+  - Yarı-3D izometrik kamera (`Semi3DReliefRenderer`), `camera.enabled = false` disipliniyle su/UI katmanlarını dışlayıp yalnızca zamanlayıcı aralığında (`15 Hz`) manuel `Camera.Render()` çalıştırır.
+  - `CanvasHelper.OpenMenu(MenuType.PauseMenu, ...)` sırasında harita modalı `Esc` ile kapatıldıysa `LastEscCloseFrame` korumasıyla Pause menüsünün aynı karede açılması önlenir.
 
 ---
 

@@ -15,7 +15,7 @@ namespace RaftSimplified.PlayerCompass.Runtime;
 internal sealed class CompassHudController : MonoBehaviour
 {
     private const int TapeSlotCount = 72; // 0°, 5°, 10° ... 355° (72 * 5° = 360°)
-    private const int MarkerPoolSize = 16;
+    private const int MarkerPoolSize = 24;
 
     // Vanilla Raft sıcak fildişi, parşömen, kuzey kehribar-altını ve okyanus turkuazı renk paleti
     private static readonly Color ColorWarmIvory = new(0.980f, 0.960f, 0.910f, 1.00f);
@@ -43,6 +43,8 @@ internal sealed class CompassHudController : MonoBehaviour
         public Color BaseColor;
         public float BaseY;
         public bool IsActive;
+        public float LastX;
+        public float LastAlpha;
     }
 
     private sealed class MarkerWidget
@@ -57,8 +59,14 @@ internal sealed class CompassHudController : MonoBehaviour
 
         public bool IsActive;
         public CompassMarkerKind LastKind = (CompassMarkerKind)255;
+        public byte LastCustomIconVariant = 255;
         public string? LastBoundLabel;
         public int LastDistanceBucket = -1;
+        public float LastAnchorX = float.NaN;
+        public float LastLabelX = float.NaN;
+        public float LastLabelY = float.NaN;
+        public Color32 LastTint;
+        public float LastAlpha = -1f;
     }
 
     internal static CompassHudController? Instance { get; private set; }
@@ -66,6 +74,8 @@ internal sealed class CompassHudController : MonoBehaviour
     private readonly TapeTickSlot[] _tapeSlots = new TapeTickSlot[TapeSlotCount];
     private readonly MarkerWidget[] _markerPool = new MarkerWidget[MarkerPoolSize];
     private readonly MarkerLayoutItem[] _layoutBuffer = new MarkerLayoutItem[MarkerPoolSize];
+    private readonly CompassExternalMarkerApi.ExternalPinEntry[] _externalPinBuffer =
+        new CompassExternalMarkerApi.ExternalPinEntry[CompassExternalMarkerApi.MaxCustomPins];
 
     private Canvas? _canvas;
     private GameObject? _hudRoot;
@@ -142,6 +152,8 @@ internal sealed class CompassHudController : MonoBehaviour
         {
             _cachedReceiverWorldPos -= horizontalShift;
         }
+
+        CompassExternalMarkerApi.ApplyWorldShift(shift.x, shift.z);
     }
 
     public void ResetSessionState()
@@ -151,6 +163,7 @@ internal sealed class CompassHudController : MonoBehaviour
         _hasReceiverTarget = false;
         _nextReceiverScanTime = 0f;
         _lastHeadingBucket = -1;
+        CompassExternalMarkerApi.ClearAllPins();
         SetHudRootVisible(false);
     }
 
@@ -168,15 +181,22 @@ internal sealed class CompassHudController : MonoBehaviour
     private void LateUpdate()
     {
         PlayerCompassConfig? cfg = Plugin.Settings;
-        if (cfg == null || !cfg.Enabled.Value)
+        if (cfg == null)
         {
             SetHudRootVisible(false);
             return;
         }
 
-        HandleHotkeys(cfg);
+        CachedCompassSettings cached = cfg.Cached;
+        if (!cached.Enabled)
+        {
+            SetHudRootVisible(false);
+            return;
+        }
 
-        if (!ShouldDisplayCompass(cfg, out Network_Player? localPlayer, out Transform? camTransform))
+        HandleHotkeys(in cached);
+
+        if (!ShouldDisplayCompass(in cached, out Network_Player? localPlayer, out Transform? camTransform))
         {
             SetHudRootVisible(false);
             return;
@@ -188,7 +208,8 @@ internal sealed class CompassHudController : MonoBehaviour
         }
 
         SetHudRootVisible(true);
-        SyncLayoutAndStyleIfChanged(cfg);
+        float safeWidth = ResolveSafeCompassWidth(cached.CompassWidth, cached.CompassScale);
+        SyncLayoutAndStyleIfChanged(in cached, safeWidth);
 
         Vector3 forward = camTransform!.forward;
         Vector3 up = camTransform.up;
@@ -196,16 +217,29 @@ internal sealed class CompassHudController : MonoBehaviour
 
         UpdateTopHeadingReadout(heading);
 
-        float halfWidth = MathF.Max(200f, cfg.CompassWidth.Value * 0.5f);
-        float halfSpan = MathF.Max(45f, cfg.VisibleAngleSpan.Value * 0.5f);
-        float globalOpacity = Mathf.Clamp(cfg.CompassOpacity.Value, 0.25f, 1.0f);
-        bool showMinor = cfg.ShowMinorFiveDegreeTicks.Value;
+        float halfWidth = MathF.Max(200f, safeWidth * 0.5f);
+        float halfSpan = MathF.Max(45f, cached.VisibleAngleSpan * 0.5f);
+        float globalOpacity = cached.CompassOpacity;
+        bool showMinor = cached.ShowMinorFiveDegreeTicks;
 
         UpdateCompassTape(heading, halfSpan, halfWidth, globalOpacity, showMinor);
-        UpdateWaypoints(cfg, localPlayer!, camTransform, heading, halfSpan, halfWidth, globalOpacity);
+        UpdateWaypoints(in cached, localPlayer!, camTransform, heading, halfSpan, halfWidth, globalOpacity);
     }
 
-    private void HandleHotkeys(PlayerCompassConfig cfg)
+    private float ResolveSafeCompassWidth(float requestedWidth, float scale)
+    {
+        if (_canvas == null)
+        {
+            return requestedWidth;
+        }
+
+        float canvasScale = Mathf.Max(0.01f, _canvas.scaleFactor);
+        float canvasW = Screen.width / canvasScale;
+        float safeBudget = MathF.Max(380f, (canvasW - 580f) / MathF.Max(0.70f, scale));
+        return MathF.Min(requestedWidth, safeBudget);
+    }
+
+    private void HandleHotkeys(in CachedCompassSettings cfg)
     {
         if (Raft_Network.InMenuScene ||
             LoadSceneManager.IsLoadingScene ||
@@ -217,22 +251,22 @@ internal sealed class CompassHudController : MonoBehaviour
             return;
         }
 
-        KeyCode toggleKey = cfg.ToggleCompassKey.Value;
+        KeyCode toggleKey = cfg.ToggleCompassKey;
         if (toggleKey != KeyCode.None && Input.GetKeyDown(toggleKey))
         {
             _userToggledVisible = !_userToggledVisible;
         }
 
-        KeyCode pingKey = cfg.QuickPingKey.Value;
+        KeyCode pingKey = cfg.QuickPingKey;
         if (pingKey != KeyCode.None &&
             CanvasHelper.ActiveMenu == MenuType.None &&
             Input.GetKeyDown(pingKey))
         {
-            TryHandleQuickPingInput(cfg, pingKey);
+            TryHandleQuickPingInput(in cfg, pingKey);
         }
     }
 
-    private void TryHandleQuickPingInput(PlayerCompassConfig cfg, KeyCode pingKey)
+    private void TryHandleQuickPingInput(in CachedCompassSettings cfg, KeyCode pingKey)
     {
         Network_Player? localPlayer = ResolveLocalPlayer();
         Transform? cam = ResolveCameraTransform(localPlayer);
@@ -274,7 +308,7 @@ internal sealed class CompassHudController : MonoBehaviour
             }
         }
 
-        float maxDist = Mathf.Clamp(cfg.QuickPingMaxDistance.Value, 50f, 4000f);
+        float maxDist = Mathf.Clamp(cfg.QuickPingMaxDistance, 50f, 4000f);
         if (Physics.Raycast(origin, dir, out RaycastHit hit, maxDist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
         {
             _quickPingWorldPos = hit.point;
@@ -298,7 +332,7 @@ internal sealed class CompassHudController : MonoBehaviour
     }
 
     private bool ShouldDisplayCompass(
-        PlayerCompassConfig cfg,
+        in CachedCompassSettings cfg,
         out Network_Player? localPlayer,
         out Transform? camTransform)
     {
@@ -335,7 +369,7 @@ internal sealed class CompassHudController : MonoBehaviour
             return false;
         }
 
-        if (cfg.HideWhenMenuOpen.Value && activeMenu != MenuType.None && activeMenu != MenuType.ChatField)
+        if (cfg.HideWhenMenuOpen && activeMenu != MenuType.None && activeMenu != MenuType.ChatField)
         {
             return false;
         }
@@ -569,6 +603,8 @@ internal sealed class CompassHudController : MonoBehaviour
                 BaseColor = ColorMinorTick,
                 BaseY = -1f,
                 IsActive = false,
+                LastX = float.NaN,
+                LastAlpha = -1f,
             };
         }
 
@@ -625,6 +661,8 @@ internal sealed class CompassHudController : MonoBehaviour
             BaseColor = baseColor,
             BaseY = 0f,
             IsActive = false,
+            LastX = float.NaN,
+            LastAlpha = -1f,
         };
     }
 
@@ -755,14 +793,14 @@ internal sealed class CompassHudController : MonoBehaviour
         return tmp;
     }
 
-    private void SyncLayoutAndStyleIfChanged(PlayerCompassConfig cfg)
+    private void SyncLayoutAndStyleIfChanged(in CachedCompassSettings cfg, float safeWidth)
     {
-        float scale = Mathf.Clamp(cfg.CompassScale.Value, 0.70f, 1.60f);
-        float topOffset = Mathf.Clamp(cfg.TopOffset.Value, 4f, 160f);
-        float width = Mathf.Clamp(cfg.CompassWidth.Value, 460f, 1200f);
-        float opacity = Mathf.Clamp(cfg.CompassOpacity.Value, 0.25f, 1.0f);
-        bool showBackdrop = cfg.ShowBackdropStrip.Value;
-        bool useTurkish = cfg.UseTurkishDirections.Value;
+        float scale = cfg.CompassScale;
+        float topOffset = cfg.TopOffset;
+        float width = safeWidth;
+        float opacity = cfg.CompassOpacity;
+        bool showBackdrop = cfg.ShowBackdropStrip;
+        bool useTurkish = cfg.UseTurkishDirections;
 
         if (_hudRootRect != null)
         {
@@ -896,13 +934,22 @@ internal sealed class CompassHudController : MonoBehaviour
             }
 
             float x = (delta / halfSpanDegrees) * halfWidthPx;
-            slot.Rect.anchoredPosition = new Vector2(x, slot.BaseY);
-            slot.Graphic.color = WithAlpha(slot.BaseColor, finalAlpha);
+            if (float.IsNaN(slot.LastX) || MathF.Abs(x - slot.LastX) > 0.05f)
+            {
+                slot.LastX = x;
+                slot.Rect.anchoredPosition = new Vector2(x, slot.BaseY);
+            }
+
+            if (MathF.Abs(finalAlpha - slot.LastAlpha) > 0.004f)
+            {
+                slot.LastAlpha = finalAlpha;
+                slot.Graphic.color = WithAlpha(slot.BaseColor, finalAlpha);
+            }
         }
     }
 
     private void UpdateWaypoints(
-        PlayerCompassConfig cfg,
+        in CachedCompassSettings cfg,
         Network_Player localPlayer,
         Transform camTransform,
         float headingDegrees,
@@ -912,12 +959,12 @@ internal sealed class CompassHudController : MonoBehaviour
     {
         Vector3 observerPos = localPlayer.transform.position;
         Vector3 eyePos = camTransform.position;
-        bool useTurkish = cfg.UseTurkishDirections.Value;
-        bool clampOffscreen = cfg.ClampOffscreenWaypoints.Value;
+        bool useTurkish = cfg.UseTurkishDirections;
+        bool clampOffscreen = cfg.ClampOffscreenWaypoints;
         int count = 0;
 
         // 1) Co-op Takım Arkadaşları (0 B tahsisli Dictionary struct enumerator)
-        if (cfg.ShowPlayerMarkers.Value)
+        if (cfg.ShowPlayerMarkers)
         {
             Raft_Network? net = localPlayer.Network != null
                 ? localPlayer.Network
@@ -975,7 +1022,7 @@ internal sealed class CompassHudController : MonoBehaviour
         }
 
         // 2) Sal (Raft) Hedef İşaretleyicisi — Çift eşikli histerezis + fiziksel sal ebeveyn kontrolü
-        if (cfg.ShowRaftMarker.Value && count < MarkerPoolSize)
+        if (cfg.ShowRaftMarker && count < MarkerPoolSize)
         {
             if (TryResolveRaftCenter(out Vector3 raftCenter))
             {
@@ -987,7 +1034,7 @@ internal sealed class CompassHudController : MonoBehaviour
                 float raftAlpha = _raftHysteresis.Update(
                     distanceToRaftMeters: raftDist,
                     isStandingOnRaft: isOnRaft,
-                    showThresholdMeters: cfg.RaftShowDistanceMeters.Value,
+                    showThresholdMeters: cfg.RaftShowDistanceMeters,
                     deltaTimeSeconds: Time.unscaledDeltaTime,
                     fadeSpeedPerSecond: 4.5f);
 
@@ -1049,7 +1096,7 @@ internal sealed class CompassHudController : MonoBehaviour
         }
 
         // 4) Aktif ve Sinyali Olan Alıcı (Reciever) Radar Hedefi
-        if (cfg.ShowReceiverMarker.Value && count < MarkerPoolSize)
+        if (cfg.ShowReceiverMarker && count < MarkerPoolSize)
         {
             RefreshActiveReceiverTargetThrottled(observerPos);
             if (_hasReceiverTarget)
@@ -1074,6 +1121,41 @@ internal sealed class CompassHudController : MonoBehaviour
                         halfWidthPx: halfWidthPx,
                         clampOffscreen: clampOffscreen);
                 }
+            }
+        }
+
+        // 4.5) Harici Mod Pinleri (SeaChart Parşömen Haritasından gelen kalıcı/renkli pinler)
+        if (cfg.ShowExternalChartPins && count < MarkerPoolSize)
+        {
+            int extCount = CompassExternalMarkerApi.CopySnapshot(_externalPinBuffer);
+            for (int i = 0; i < extCount && count < MarkerPoolSize; i++)
+            {
+                ref CompassExternalMarkerApi.ExternalPinEntry pin = ref _externalPinBuffer[i];
+                if (!pin.Active)
+                {
+                    continue;
+                }
+
+                float pinDist = CompassMath.ComputeDistanceMeters(
+                    observerPos.x, observerPos.y, observerPos.z,
+                    pin.WorldX, pin.WorldY, pin.WorldZ);
+
+                TryAppendCandidate(
+                    ref count,
+                    stableId: 200_000 + pin.PinId,
+                    kind: CompassMarkerKind.CustomPin,
+                    label: pin.Label,
+                    eyePos: eyePos,
+                    targetPos: new Vector3(pin.WorldX, pin.WorldY, pin.WorldZ),
+                    distanceMeters: pinDist,
+                    baseVisibilityAlpha: 0.98f,
+                    headingDegrees: headingDegrees,
+                    halfSpanDegrees: halfSpanDegrees,
+                    halfWidthPx: halfWidthPx,
+                    clampOffscreen: clampOffscreen,
+                    customIconVariant: pin.IconKind,
+                    hasCustomTint: true,
+                    customColor: pin.Color);
             }
         }
 
@@ -1118,7 +1200,10 @@ internal sealed class CompassHudController : MonoBehaviour
         float headingDegrees,
         float halfSpanDegrees,
         float halfWidthPx,
-        bool clampOffscreen)
+        bool clampOffscreen,
+        byte customIconVariant = 0,
+        bool hasCustomTint = false,
+        Color32 customColor = default)
     {
         if (count >= MarkerPoolSize)
         {
@@ -1158,6 +1243,12 @@ internal sealed class CompassHudController : MonoBehaviour
             ResolvedLabelOffsetY = 0f,
             Alpha = alpha,
             IsEdgeClamped = isClamped,
+            CustomIconVariant = customIconVariant,
+            HasCustomTint = hasCustomTint,
+            TintR = customColor.r,
+            TintG = customColor.g,
+            TintB = customColor.b,
+            TintA = customColor.a,
         };
         count++;
     }
@@ -1168,18 +1259,23 @@ internal sealed class CompassHudController : MonoBehaviour
         {
             widget.RootObject.SetActive(true);
             widget.IsActive = true;
+            widget.LastAlpha = -1f;
+            widget.LastAnchorX = float.NaN;
+            widget.LastLabelX = float.NaN;
         }
 
-        if (widget.LastKind != item.Kind)
+        if (widget.LastKind != item.Kind || widget.LastCustomIconVariant != item.CustomIconVariant)
         {
             widget.PipImage.sprite = item.Kind switch
             {
                 CompassMarkerKind.Raft => CompassProceduralSprites.RaftDiamond,
                 CompassMarkerKind.ReceiverTarget => CompassProceduralSprites.RadarRing,
-                CompassMarkerKind.QuickPing => CompassProceduralSprites.RaftDiamond,
+                CompassMarkerKind.QuickPing => CompassProceduralSprites.PinFlag ?? CompassProceduralSprites.RaftDiamond,
+                CompassMarkerKind.CustomPin => CompassProceduralSprites.GetCustomPinSprite(item.CustomIconVariant),
                 _ => CompassProceduralSprites.PlayerChevron,
             };
             widget.LastKind = item.Kind;
+            widget.LastCustomIconVariant = item.CustomIconVariant;
         }
 
         if (!string.Equals(widget.LastBoundLabel, item.Label, StringComparison.Ordinal))
@@ -1194,23 +1290,50 @@ internal sealed class CompassHudController : MonoBehaviour
             widget.LastDistanceBucket = item.DistanceBucketKey;
         }
 
-        Color palette = item.Kind switch
-        {
-            CompassMarkerKind.Raft => ColorRaftMarker,
-            CompassMarkerKind.ReceiverTarget => ColorRadarMarker,
-            CompassMarkerKind.QuickPing => ColorQuickPingMarker,
-            _ => ColorPlayerMarker,
-        };
+        Color palette = item.HasCustomTint
+            ? new Color(item.TintR / 255f, item.TintG / 255f, item.TintB / 255f, 1f)
+            : item.Kind switch
+            {
+                CompassMarkerKind.Raft => ColorRaftMarker,
+                CompassMarkerKind.ReceiverTarget => ColorRadarMarker,
+                CompassMarkerKind.QuickPing => ColorQuickPingMarker,
+                _ => ColorPlayerMarker,
+            };
 
         float finalAlpha = Mathf.Clamp01(item.Alpha * globalOpacity);
-        Color tinted = WithAlpha(palette, finalAlpha);
-        Color nameTinted = WithAlpha(palette, finalAlpha * 0.94f);
+        if (float.IsNaN(widget.LastAnchorX) || MathF.Abs(item.AnchorX - widget.LastAnchorX) > 0.05f)
+        {
+            widget.LastAnchorX = item.AnchorX;
+            widget.PipRect.anchoredPosition = new Vector2(item.AnchorX, MarkerPipY);
+        }
 
-        widget.PipRect.anchoredPosition = new Vector2(item.AnchorX, MarkerPipY);
-        widget.LabelRect.anchoredPosition = new Vector2(item.ResolvedLabelX, MarkerLabelBaseY + item.ResolvedLabelOffsetY);
-        widget.PipImage.color = tinted;
-        widget.NameText.color = nameTinted;
-        widget.DistanceText.color = tinted;
+        float labelY = MarkerLabelBaseY + item.ResolvedLabelOffsetY;
+        if (float.IsNaN(widget.LastLabelX) || MathF.Abs(item.ResolvedLabelX - widget.LastLabelX) > 0.05f || MathF.Abs(labelY - widget.LastLabelY) > 0.05f)
+        {
+            widget.LastLabelX = item.ResolvedLabelX;
+            widget.LastLabelY = labelY;
+            widget.LabelRect.anchoredPosition = new Vector2(item.ResolvedLabelX, labelY);
+        }
+
+        Color32 tintKey = new(
+            (byte)Mathf.RoundToInt(palette.r * 255f),
+            (byte)Mathf.RoundToInt(palette.g * 255f),
+            (byte)Mathf.RoundToInt(palette.b * 255f),
+            255);
+        if (MathF.Abs(finalAlpha - widget.LastAlpha) > 0.004f ||
+            tintKey.r != widget.LastTint.r ||
+            tintKey.g != widget.LastTint.g ||
+            tintKey.b != widget.LastTint.b)
+        {
+            widget.LastAlpha = finalAlpha;
+            widget.LastTint = tintKey;
+
+            Color tinted = WithAlpha(palette, finalAlpha);
+            Color nameTinted = WithAlpha(palette, finalAlpha * 0.94f);
+            widget.PipImage.color = tinted;
+            widget.NameText.color = nameTinted;
+            widget.DistanceText.color = tinted;
+        }
     }
 
     private static bool TryResolveRaftCenter(out Vector3 center)

@@ -1,7 +1,7 @@
-# 🛡️ `RaftQoL` (`v1.1.1`) — Bildirim Birleştirici, 2x Zırh Savunması & Oyuncu Envanteri Sıralama
+# 🛡️ `RaftQoL` (`v1.2.0`) — Bildirim Birleştirici, 2x Zırh Savunması & Oyuncu Envanteri Sıralama
 
 Plugin GUID: `com.mo4tal.raft.raft-qol`  
-Sürüm: `1.1.1`  
+Sürüm: `1.2.0`  
 Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
 **RaftQoL**, Raft'ın vanilla görsel dilini ve kayıt dosyası (`.rgd`) uyumluluğunu hiç bozmadan üç temel oynanış iyileştirmesi sunar:
@@ -25,5 +25,9 @@ Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 ## Yapılandırma (`BepInEx/config/com.mo4tal.raft.raft-qol.cfg`)
 - `[General]`: `Enabled`
 - `[PickupNotifications]`: `MergePickupNotifications`, `MinMergeableNotificationAlpha`
-- `[ArmoredDefense]`: `EnableArmoredBlockDefense`, `ArmoredEffectiveHealthMultiplier` (`2.0`), `IncludeReinforcedFoundations`, `IncludeSolidTier3Foundations`, `BroadcastGlobalAttackAlerts`, `GlobalAttackAlertCooldownSeconds`
+- `[ArmoredDefense]`: `EnableArmoredBlockDefense`, `ArmoredEffectiveHealthMultiplier` (`2.0`), `IncludeReinforcedFoundations`, `IncludeSolidTier3Foundations`, `BroadcastGlobalAttackAlerts`, `MirrorAttackAlertsToChat` (`false`), `GlobalAttackAlertCooldownSeconds`
 - `[InventorySort]`: `EnablePlayerInventorySortButton`, `TopUpHotbarStacksOnSort`, `IncludeHotbarInFullSort`, `InventorySortHotkey`, `SortButtonOffsetX`, `SortButtonOffsetY`
+
+### `v1.2.0` İyileştirmeleri
+- `BarrelLootBoost` sağ üst Toast bildirim köprüsüne entegre edildi; `MirrorAttackAlertsToChat = false` ile saldırı bildirimleri sohbeti kirletmez.
+- `PlayerInventorySortPatches` içine `KeybindInterface.AssigningKey` koruması + önbellekli kısayol kontrolü ve Linux/Proton tam font eşliği için gömülü `NotoSemiCondensedRussian*` font önceliği eklendi.

@@ -237,13 +237,25 @@ internal static class WorldProgressStore
             }
 
             string tmp = path + ".tmp";
+            string bak = path + ".bak";
             File.WriteAllLines(tmp, lines);
             if (File.Exists(path))
             {
-                File.Delete(path);
+                try
+                {
+                    File.Replace(tmp, path, bak, ignoreMetadataErrors: true);
+                }
+                catch
+                {
+                    File.Copy(path, bak, overwrite: true);
+                    File.Delete(path);
+                    File.Move(tmp, path);
+                }
             }
-
-            File.Move(tmp, path);
+            else
+            {
+                File.Move(tmp, path);
+            }
         }
         catch (Exception ex)
         {

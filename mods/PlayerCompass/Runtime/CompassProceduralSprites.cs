@@ -19,6 +19,10 @@ internal static class CompassProceduralSprites
     public static Sprite? PlayerChevron { get; private set; }
     public static Sprite? RaftDiamond { get; private set; }
     public static Sprite? RadarRing { get; private set; }
+    public static Sprite? PinFlag { get; private set; }
+    public static Sprite? PinAnchor { get; private set; }
+    public static Sprite? PinWarning { get; private set; }
+    public static Sprite? PinStar { get; private set; }
 
     public static void EnsureInitialized()
     {
@@ -33,6 +37,22 @@ internal static class CompassProceduralSprites
         PlayerChevron = BuildUpwardTriangleSprite(width: 20, height: 16);
         RaftDiamond = BuildDiamondSprite(size: 20);
         RadarRing = BuildRadarTargetSprite(size: 20);
+        PinFlag = BuildPinFlagSprite(size: 20);
+        PinAnchor = BuildPinAnchorSprite(size: 20);
+        PinWarning = BuildPinWarningSprite(size: 20);
+        PinStar = BuildPinStarSprite(size: 20);
+    }
+
+    public static Sprite? GetCustomPinSprite(byte iconVariant)
+    {
+        return iconVariant switch
+        {
+            1 => PinAnchor ?? RaftDiamond,
+            2 => PinStar ?? RaftDiamond,
+            3 => PinWarning ?? PlayerChevron,
+            4 => RadarRing,
+            _ => PinFlag ?? RaftDiamond,
+        };
     }
 
     public static void ReleaseAll()
@@ -52,6 +72,10 @@ internal static class CompassProceduralSprites
         PlayerChevron = null;
         RaftDiamond = null;
         RadarRing = null;
+        PinFlag = null;
+        PinAnchor = null;
+        PinWarning = null;
+        PinStar = null;
     }
 
     private static Sprite BuildVignetteStripSprite()
@@ -321,5 +345,106 @@ internal static class CompassProceduralSprites
         OwnedAssets.Add(sprite);
         OwnedAssets.Add(tex);
         return sprite;
+    }
+
+    private static Sprite BuildPinFlagSprite(int size)
+    {
+        var pixels = new Color32[size * size];
+        float c = size * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            float py = (y + 0.5f) - c;
+            for (int x = 0; x < size; x++)
+            {
+                float px = (x + 0.5f) - c;
+                float pole = SdBox(px + 3.2f, py, 1.0f, 6.5f);
+                float pennant = SignedDistanceTriangle(new Vector2(x + 0.5f, y + 0.5f), new Vector2(c - 2.5f, c + 6.5f), new Vector2(c + 6.5f, c + 2.5f), new Vector2(c - 2.5f, c - 1.5f));
+                float d = MathF.Min(pole, pennant);
+                float mainA = Mathf.Clamp01(0.5f - d);
+
+                float poleSh = SdBox(px + 2.5f, py + 0.8f, 1.0f, 6.5f);
+                float penSh = SignedDistanceTriangle(new Vector2(x - 0.2f, y + 1.3f), new Vector2(c - 2.5f, c + 6.5f), new Vector2(c + 6.5f, c + 2.5f), new Vector2(c - 2.5f, c - 1.5f));
+                float shA = Mathf.Clamp01(0.5f - (MathF.Min(poleSh, penSh) * 0.7f)) * 0.52f;
+                pixels[(y * size) + x] = ComposeWhiteOverShadow(mainA, shA);
+            }
+        }
+
+        return CreateManagedSprite("RaftSimplified_CompassPinFlag", size, size, pixels);
+    }
+
+    private static Sprite BuildPinAnchorSprite(int size)
+    {
+        var pixels = new Color32[size * size];
+        float c = size * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            float py = (y + 0.5f) - c;
+            for (int x = 0; x < size; x++)
+            {
+                float px = (x + 0.5f) - c;
+                float shaft = SdBox(px, py, 1.1f, 5.8f);
+                float bar = SdBox(px, py - 2.8f, 3.8f, 1.0f);
+                float fluke = MathF.Abs(MathF.Sqrt(px * px + (py + 1.2f) * (py + 1.2f)) - 5.2f) - 1.1f;
+                if (py > -1.0f) fluke = 10f;
+                float d = MathF.Min(shaft, MathF.Min(bar, fluke));
+                float mainA = Mathf.Clamp01(0.5f - d);
+                float shA = Mathf.Clamp01(0.5f - (d + 0.7f)) * 0.45f;
+                pixels[(y * size) + x] = ComposeWhiteOverShadow(mainA, shA);
+            }
+        }
+
+        return CreateManagedSprite("RaftSimplified_CompassPinAnchor", size, size, pixels);
+    }
+
+    private static Sprite BuildPinWarningSprite(int size)
+    {
+        var pixels = new Color32[size * size];
+        float c = size * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            float py = (y + 0.5f) - c;
+            for (int x = 0; x < size; x++)
+            {
+                float px = (x + 0.5f) - c;
+                float dTri = SignedDistanceTriangle(new Vector2(x + 0.5f, y + 0.5f), new Vector2(c, c + 6.8f), new Vector2(c + 6.8f, c - 5.2f), new Vector2(c - 6.8f, c - 5.2f));
+                float innerHole = SdBox(px, py - 0.8f, 0.85f, 2.2f);
+                float dotHole = MathF.Sqrt(px * px + (py + 3.2f) * (py + 3.2f)) - 1.05f;
+                float d = MathF.Max(dTri, -MathF.Min(innerHole, dotHole));
+                float mainA = Mathf.Clamp01(0.5f - d);
+                float shA = Mathf.Clamp01(0.5f - (dTri + 0.7f)) * 0.48f;
+                pixels[(y * size) + x] = ComposeWhiteOverShadow(mainA, shA);
+            }
+        }
+
+        return CreateManagedSprite("RaftSimplified_CompassPinWarning", size, size, pixels);
+    }
+
+    private static Sprite BuildPinStarSprite(int size)
+    {
+        var pixels = new Color32[size * size];
+        float c = size * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            float py = (y + 0.5f) - c;
+            for (int x = 0; x < size; x++)
+            {
+                float px = (x + 0.5f) - c;
+                float ax = MathF.Abs(px);
+                float ay = MathF.Abs(py);
+                float d = MathF.Min((ax * 0.35f + ay) - 6.8f, (ax + ay * 0.35f) - 6.8f);
+                float mainA = Mathf.Clamp01(0.5f - d);
+                float shA = Mathf.Clamp01(0.5f - (d + 0.7f)) * 0.48f;
+                pixels[(y * size) + x] = ComposeWhiteOverShadow(mainA, shA);
+            }
+        }
+
+        return CreateManagedSprite("RaftSimplified_CompassPinStar", size, size, pixels);
+    }
+
+    private static float SdBox(float px, float py, float halfW, float halfH)
+    {
+        float dx = MathF.Max(MathF.Abs(px) - halfW, 0f);
+        float dy = MathF.Max(MathF.Abs(py) - halfH, 0f);
+        return MathF.Sqrt((dx * dx) + (dy * dy));
     }
 }

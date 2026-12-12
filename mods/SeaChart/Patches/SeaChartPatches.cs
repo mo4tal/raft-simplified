@@ -1,0 +1,402 @@
+using System;
+using System.Collections.Generic;
+using HarmonyLib;
+using RaftSimplified.SeaChart.Core;
+using RaftSimplified.SeaChart.Runtime;
+using UnityEngine;
+
+namespace RaftSimplified.SeaChart.Patches;
+
+[HarmonyPatch]
+internal static class SeaChartPatches
+{
+    private static readonly AccessTools.FieldRef<SelectedRecipeBox, PlayerInventory?> SelectedBoxInvRef =
+        AccessTools.FieldRefAccess<SelectedRecipeBox, PlayerInventory?>("playerInventory");
+
+    private static readonly AccessTools.FieldRef<ResearchMenuItem, Item_Base?> ResearchItemRef =
+        AccessTools.FieldRefAccess<ResearchMenuItem, Item_Base?>("item");
+
+    private static readonly AccessTools.FieldRef<ResearchMenuItem, Inventory_ResearchTable?> ResearchInventoryRef =
+        AccessTools.FieldRefAccess<ResearchMenuItem, Inventory_ResearchTable?>("inventoryRef");
+
+    [HarmonyPatch(typeof(ItemManager), "LoadAllItems")]
+    [HarmonyPostfix]
+    private static void LoadAllItemsPostfix()
+    {
+        try
+        {
+            List<Item_Base> all = ItemManager.GetAllItems();
+            SeaChartRecipeRegistrar.EnsureRegisteredInAllAvailableItems(all);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"SeaChart LoadAllItems kaydı hatası: {ex.Message}");
+        }
+    }
+
+    [HarmonyPatch(typeof(ItemManager), nameof(ItemManager.GetAllItems))]
+    [HarmonyPostfix]
+    private static void GetAllItemsPostfix(ref List<Item_Base> __result)
+    {
+        try
+        {
+            SeaChartRecipeRegistrar.EnsureRegisteredInAllAvailableItems(__result);
+        }
+        catch
+        {
+            // Yoksay
+        }
+    }
+
+    [HarmonyPatch(typeof(RGD_ResearchTableWorld), MethodType.Constructor, new[] { typeof(Inventory_ResearchTable) })]
+    [HarmonyPostfix]
+    private static void ResearchTableWorldCtorPostfix(RGD_ResearchTableWorld __instance)
+    {
+        try
+        {
+            // .rgd kayıt dosyasını vanilla temizliğinde tutmak için özel sanal öğe indeksini çıkar
+            __instance?.learnedItems?.RemoveAll(id => id == SeaChartRecipeRegistrar.SeaChartItemIndex);
+            __instance?.researchedItems?.RemoveAll(id => id == SeaChartRecipeRegistrar.SeaChartItemIndex);
+        }
+        catch
+        {
+            // Yoksay
+        }
+    }
+
+    [HarmonyPatch(typeof(RGD_ResearchTableWorld), nameof(RGD_ResearchTableWorld.RestoreResearchTableWorld), new[] { typeof(Inventory_ResearchTable) })]
+    [HarmonyPostfix]
+    private static void RestoreResearchTableWorldPostfix()
+    {
+        try
+        {
+            SeaChartWorldStore.EnsureLoadedForCurrentWorld();
+            if (SeaChartWorldStore.ActiveState.RecipeLearned)
+            {
+                SeaChartRecipeRegistrar.SyncLearnedStateToMenu(true);
+            }
+        }
+        catch
+        {
+            // Yoksay
+        }
+    }
+
+    [HarmonyPatch(typeof(Inventory_ResearchTable), nameof(Inventory_ResearchTable.LearnItem))]
+    [HarmonyPostfix]
+    private static void LearnItemPostfix(Item_Base item, bool __result)
+    {
+        try
+        {
+            if (__result && item != null && item.UniqueIndex == SeaChartRecipeRegistrar.SeaChartItemIndex)
+            {
+                SeaChartWorldStore.EnsureLoadedForCurrentWorld();
+                SeaChartWorldStore.ActiveState.RecipeLearned = true;
+                SeaChartWorldStore.SaveCurrentWorld();
+
+                SeaChartBridge.PushToast(
+                    categoryTag: "TARİF ÖĞRENİLDİ",
+                    title: "Denizci Parşömen Haritası Açıldı",
+                    body: "Artık Envanter [Tab] -> Navigasyon sekmesinden haritanı üretebilirsin!",
+                    accentHex: "#6BE3FF",
+                    iconKind: 4,
+                    durationSeconds: 6.2f,
+                    coalesceKey: "seachart-learned");
+
+                if (Plugin.Settings?.Cached.ShareCraftWithCrew == true)
+                {
+                    BroadcastSyncMessage(new SeaChartSyncMessage
+                    {
+                        Kind = SeaChartSyncKind.LearnRecipe,
+                        RecipeLearned = true,
+                        ChartCrafted = SeaChartWorldStore.ActiveState.ChartCrafted,
+                    });
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"SeaChart LearnItem hatası: {ex.Message}");
+        }
+    }
+
+    [HarmonyPatch(typeof(ResearchMenuItem), nameof(ResearchMenuItem.LearnButton))]
+    [HarmonyPrefix]
+    private static bool ResearchLearnButtonPrefix(ResearchMenuItem __instance)
+    {
+        try
+        {
+            if (__instance == null)
+            {
+                return true;
+            }
+
+            Item_Base? item = ResearchItemRef(__instance);
+            if (item == null || item.UniqueIndex != SeaChartRecipeRegistrar.SeaChartItemIndex)
+            {
+                return true;
+            }
+
+            if (item.settings_recipe.Learned)
+            {
+                return false;
+            }
+
+            Inventory_ResearchTable? invRef = ResearchInventoryRef(__instance);
+            Network_Player? localPlayer = __instance.localPlayer ?? ComponentManager<Network_Player>.Value;
+            if (invRef != null && localPlayer != null)
+            {
+                // Vanilla Message_ResearchTable_ResearchOrLearn paketine 24701 indeksini sızdırmadan doğrudan öğren ve [RSM|1|LEARN|...] ile senkronize et
+                invRef.LearnItem(item, localPlayer.steamID);
+            }
+
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"SeaChart ResearchMenuItem.LearnButton prefix hatası: {ex.Message}");
+            return true;
+        }
+    }
+
+    [HarmonyPatch(typeof(CraftingMenu), nameof(CraftingMenu.CraftItem))]
+    [HarmonyPrefix]
+    private static bool CraftItemPrefix(CraftingMenu __instance)
+    {
+        try
+        {
+            if (__instance == null || __instance.selectedRecipeBox == null)
+            {
+                return true;
+            }
+
+            Item_Base? toCraft = __instance.selectedRecipeBox.ItemToCraft;
+            if (toCraft == null || toCraft.UniqueIndex != SeaChartRecipeRegistrar.SeaChartItemIndex)
+            {
+                return true;
+            }
+
+            SeaChartWorldStore.EnsureLoadedForCurrentWorld();
+            if (SeaChartWorldStore.ActiveState.ChartCrafted)
+            {
+                ComponentManager<SoundManager>.Value?.PlayUI_Click();
+                SeaChartBridge.PushToast(
+                    categoryTag: "DENİZCİ HARİTASI HAZIR",
+                    title: "Parşömen Harita Zaten Üretildi",
+                    body: "Denizci Parşömen Haritası zaten üretildi ve kullanıma açık! [M] ile haritayı açabilirsin.",
+                    accentHex: "#6BE3FF",
+                    iconKind: 4,
+                    durationSeconds: 5.0f,
+                    coalesceKey: "seachart-already-crafted");
+                return false;
+            }
+
+            PlayerInventory? inv = SelectedBoxInvRef(__instance.selectedRecipeBox) ?? ComponentManager<PlayerInventory>.Value;
+            Network_Player? localPlayer = ComponentManager<Network_Player>.Value;
+            if (inv == null || localPlayer == null)
+            {
+                return true;
+            }
+
+            if (!GameModeValueManager.GetCurrentGameModeValue().playerSpecificVariables.unlimitedResources)
+            {
+                inv.RemoveCostMultipleIncludeSecondaryInventories(toCraft.settings_recipe.NewCost);
+            }
+
+            ComponentManager<SoundManager>.Value?.PlayUI_MoveItem();
+
+            SeaChartHudAndModalController.Instance?.NotifyRecipeLearnedOrCrafted(craftedNow: true);
+            if (Plugin.Settings?.Cached.ShareCraftWithCrew == true)
+            {
+                BroadcastSyncMessage(new SeaChartSyncMessage
+                {
+                    Kind = SeaChartSyncKind.CraftChart,
+                    RecipeLearned = true,
+                    ChartCrafted = true,
+                });
+            }
+
+            // Envanterde slot işgal etmeden kalıcı harita erişimi açıldığı için vanilla AddItem atlanır
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"SeaChart CraftItem prefix hatası: {ex.Message}");
+            return true;
+        }
+    }
+
+    [HarmonyPatch(typeof(BlockCreator), nameof(BlockCreator.CreateBlock))]
+    [HarmonyPostfix]
+    private static void CreateBlockPostfix()
+    {
+        SeaChartHudAndModalController.Instance?.MarkRaftStructureDirty();
+    }
+
+    [HarmonyPatch(typeof(BlockCreator), nameof(BlockCreator.RemoveBlock), new[] { typeof(Block), typeof(Network_Player), typeof(bool) })]
+    [HarmonyPostfix]
+    private static void RemoveBlockPostfix()
+    {
+        SeaChartHudAndModalController.Instance?.MarkRaftStructureDirty();
+    }
+
+    [HarmonyPatch(typeof(WorldShiftManager), nameof(WorldShiftManager.ResetToCenter), new[] { typeof(Vector3) })]
+    [HarmonyPostfix]
+    private static void WorldShiftPostfix(Vector3 shift)
+    {
+        SeaChartHudAndModalController.Instance?.OnWorldShift(shift);
+    }
+
+    [HarmonyPatch(typeof(CanvasHelper), nameof(CanvasHelper.OpenMenu), new[] { typeof(MenuType), typeof(bool) })]
+    [HarmonyPrefix]
+    private static bool OpenMenuPrefix(MenuType menuType)
+    {
+        if (menuType == MenuType.PauseMenu &&
+            (SeaChartHudAndModalController.IsMapModalOpen ||
+             Time.frameCount == SeaChartHudAndModalController.LastEscCloseFrame))
+        {
+            SeaChartHudAndModalController.Instance?.CloseModalFromEsc();
+            return false;
+        }
+
+        return true;
+    }
+
+    [HarmonyPatch(typeof(CanvasHelper), nameof(CanvasHelper.CloseAllMenus))]
+    [HarmonyPostfix]
+    private static void CloseAllMenusPostfix()
+    {
+        SeaChartHudAndModalController.Instance?.CloseModalFromEsc();
+    }
+
+    [HarmonyPatch(typeof(Pickup), nameof(Pickup.OnSceneEvent), new[] { typeof(SceneEvent) })]
+    [HarmonyPostfix]
+    private static void OnSceneEventPostfix(SceneEvent sceneEvent)
+    {
+        if (sceneEvent == SceneEvent.LeaveGame)
+        {
+            SeaChartHudAndModalController.Instance?.OnLeaveGame();
+        }
+    }
+
+    [HarmonyPatch(typeof(ChatTextFieldController), nameof(ChatTextFieldController.CreatePlayerJoinText), new[] { typeof(Network_Player) })]
+    [HarmonyPostfix]
+    private static void OnPlayerJoinedPostfix()
+    {
+        if (Raft_Network.IsHost && Plugin.Settings?.Cached.ShareCraftWithCrew == true)
+        {
+            SeaChartWorldState st = SeaChartWorldStore.ActiveState;
+            BroadcastSyncMessage(new SeaChartSyncMessage
+            {
+                Kind = SeaChartSyncKind.StateSnapshot,
+                RecipeLearned = st.RecipeLearned,
+                ChartCrafted = st.ChartCrafted,
+                WorldOriginX = st.Coordinates.WorldOriginAbsX,
+                WorldOriginZ = st.Coordinates.WorldOriginAbsZ,
+            });
+        }
+    }
+
+    [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.HandleChatMessageInput), new[] { typeof(string), typeof(Network_UserId) })]
+    [HarmonyPrefix]
+    private static bool HandleChatMessageInputPrefix(string text)
+    {
+        try
+        {
+            if (!SeaChartSyncProtocol.TryDecode(text, out SeaChartSyncMessage? msg) || msg == null)
+            {
+                return true;
+            }
+
+            ApplyIncomingSync(msg);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log?.LogDebug($"SeaChart ağ senkron mesajı işlenemedi: {ex.Message}");
+            return true;
+        }
+    }
+
+    public static void BroadcastSyncMessage(SeaChartSyncMessage msg)
+    {
+        try
+        {
+            ChatManager? chat = ComponentManager<ChatManager>.Value;
+            Network_Player? local = ComponentManager<Network_Player>.Value ?? chat?.network?.GetLocalPlayer();
+            if (chat == null || chat.network == null || local == null)
+            {
+                return;
+            }
+
+            string wire = SeaChartSyncProtocol.Encode(msg);
+            chat.SendChatMessage(wire, local.steamID);
+        }
+        catch
+        {
+            // Tek oyunculu veya sohbet henüz hazır değilse yoksay
+        }
+    }
+
+    private static void ApplyIncomingSync(SeaChartSyncMessage msg)
+    {
+        SeaChartWorldStore.EnsureLoadedForCurrentWorld();
+        SeaChartWorldState state = SeaChartWorldStore.ActiveState;
+
+        switch (msg.Kind)
+        {
+            case SeaChartSyncKind.LearnRecipe:
+                if (msg.RecipeLearned)
+                {
+                    state.RecipeLearned = true;
+                    SeaChartRecipeRegistrar.SyncLearnedStateToMenu(true);
+                }
+
+                break;
+
+            case SeaChartSyncKind.CraftChart:
+                if (Plugin.Settings?.Cached.ShareCraftWithCrew == true && msg.ChartCrafted)
+                {
+                    SeaChartHudAndModalController.Instance?.NotifyRecipeLearnedOrCrafted(craftedNow: true);
+                }
+
+                break;
+
+            case SeaChartSyncKind.PinUpsert:
+                state.Waypoints.AddOrUpdate(
+                    msg.AbsX,
+                    msg.AbsZ,
+                    msg.Label,
+                    (PinIconKind)Math.Clamp((int)msg.IconKind, 0, 5),
+                    msg.ColorIndex,
+                    showOnCompass: true,
+                    forcedId: msg.PinId);
+                SeaChartBridge.SyncAllPinsToCompass(state);
+                break;
+
+            case SeaChartSyncKind.PinDelete:
+                if (state.Waypoints.RemoveById(msg.PinId))
+                {
+                    SeaChartBridge.SyncAllPinsToCompass(state);
+                }
+
+                break;
+
+            case SeaChartSyncKind.StateSnapshot:
+                if (msg.RecipeLearned)
+                {
+                    state.RecipeLearned = true;
+                    SeaChartRecipeRegistrar.SyncLearnedStateToMenu(true);
+                }
+
+                if (Plugin.Settings?.Cached.ShareCraftWithCrew == true && msg.ChartCrafted)
+                {
+                    state.ChartCrafted = true;
+                }
+
+                break;
+        }
+
+        SeaChartWorldStore.SaveCurrentWorld();
+    }
+}

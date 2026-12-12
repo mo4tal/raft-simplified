@@ -39,6 +39,11 @@ public sealed class HarvestEverythingConfig
 
     public HarvestSafetyOptions CachedSafetyOptions { get; private set; } = new();
     public HarvestBalanceOptions CachedBalanceOptions { get; private set; } = new();
+    public bool CachedEnabled { get; private set; } = true;
+    public KeyCode CachedToggleSafetyModeKey { get; private set; } = KeyCode.F9;
+    public float CachedHarvestRange { get; private set; } = 4.5f;
+    public bool CachedShowCrosshairIndicator { get; private set; } = true;
+    public bool CachedShowVanillaAimIcon { get; private set; } = true;
 
     public HarvestEverythingConfig(ConfigFile config)
     {
@@ -209,5 +214,11 @@ public sealed class HarvestEverythingConfig
             YieldMultiplier = Mathf.Clamp(YieldMultiplier.Value, 0.1f, 5.0f),
             ToolMode = ToolMode.Value,
         };
+
+        CachedEnabled = Enabled.Value;
+        CachedToggleSafetyModeKey = ToggleSafetyModeKey.Value;
+        CachedHarvestRange = Mathf.Clamp(HarvestRange.Value, 2f, 8f);
+        CachedShowCrosshairIndicator = ShowCrosshairIndicator.Value;
+        CachedShowVanillaAimIcon = ShowVanillaAimIcon.Value;
     }
 }
