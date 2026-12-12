@@ -87,7 +87,7 @@ internal static class StoryTerms
             "Şüphelendiğim gibi mürettebat tamamen beceriksiz. Şimdi de birkaç hafta içinde erzakımızın yarısını SIÇANLARIN yediğini iddia ediyorlar. Bu gülünç 'sinsi sıçanlardan' birini bana canlı getirebilirlerse tayınlarını artıracağıma söz verdim.\n\n" +
             "Elbette gıda kıtlığının çözülmesi gerekecek. Bu gece hangi personelin tasfiye edilmeye daha uygun olduğunu görüşeceğiz.\n~Olof Wilkstrom";
         d["Story/Vasagatan/OlofsLog3"] =
-            "Bu 'sinsi sıçanlarda' potansiyel var. Bir zamanlar sıradan sıçan oldukları açık; şimdi ise çok daha vahşi ama bir o kadar da zeki yaratıklara dönüşmüşler.\n\n" +
+            "Bu 'sinsi sıçanlarda' potansiyel var. Eskiden sıradan sıçan oldukları açık; şimdi çok daha vahşi ama bir o kadar da zekileşmişler.\n\n" +
             "Eğitimlerinde şimdiden ilerleme kaydettim. Ödül olarak yiyecek, ceza olarak acı kullanarak onları hizaya sokabiliyorum. Kanlarını paylaştıkça mutasyonları hızlanıyor. Acaba başka bir tür de aynı tepkiyi verir mi? Buradan çok uzak olmayan Karavan Kasabası adlı bir yerden yayın yakaladım.\n\n" +
             "Orada canlı hayvan sürüleri varmış. Artık bu derme çatma mürettebata ihtiyacım yok. Gerçek askerler yaratacağım. Sadık askerler.\n~Olof Wilkstrom";
         d["Story/Vasagatan/Recording1"] =
@@ -118,7 +118,7 @@ internal static class StoryTerms
             "Üç ay önce kardeşim Astrid ile birlikte Balboa Korucu İstasyonu'nun sorumluluğunu üstlendik. Ayı popülasyonunu kontrol altında tutuyor ve röle kulelerini çalışır halde tutuyorduk. Yeni vardiyanın haftalar önce gelmesi gerekiyordu. Ama yerimize kimse gelmedi.\n\n" +
             "Astrid ortadan kaybolduktan sonra kendimi bu kadar yalnız hissetmemem için HENRY düşüncelerimi yazmamı önerdi.\n~BRUNO";
         d["Story/BalboaIsland/CorreasDiary2"] =
-            "Çocuklar kavga ediyor. Astrid olsa onları nasıl susturacağını bilirdi. Açıklıkta onun ingiliz anahtarını buldum. Telsizden sürekli sesleniyorum. Lütfen. Sadece konuşmak istiyorum kardeşim.\n\n" +
+            "Çocuklar kavga ediyor. Astrid olsa onları nasıl susturacağını bilirdi. Açıklıkta onun İngiliz anahtarını buldum. Telsizden sürekli sesleniyorum. Lütfen. Sadece konuşmak istiyorum kardeşim.\n\n" +
             "MIRANDA dışarıda çığlık atıyor. Umarım HENRY ile yakında barışırlar.\n~BRUNO";
         d["Story/BalboaIsland/CorreasDiary3"] =
             "Bütün gece ERROL'u görmedim. MIRANDA'ya sordum ama HENRY ile birlikte bana tek kelime etmiyorlar. Bir şey saklıyorlar. Teknemde yalnızca ikisine yetecek yer olduğunu mu anladılar yoksa? Kararımı verdim. Kalan röle istasyonlarının başına ÜÇÜZLERİ bırakacağım. Ayılarla da BOBBY ilgilenecek. Evet. Böylesi herkes için en iyisi.\n\n" +
@@ -182,7 +182,7 @@ internal static class StoryTerms
             "Cakarta'nın sular altında kalması, karaya ulaşmaya çalışan bölge halkının birbirine bağlı dev sal yerleşimleri kurmasına yol açtı.\n\n" +
             "Bu sal kasabalarının ilk sakinlerinden Putri Reyes, muhabirlerimizin yaşam koşullarına ilişkin sorusuna \"Elimizdekilerle idare ediyoruz\" yanıtını verdi. Büyük ölçüde deniz akıntılarıyla sürüklenen bu yerleşimler hızla büyüyerek kıyı yönetimleri arasında ciddi endişe yaratıyor.";
         d["Story/CaravanIsland/RaftTownArticle2"] =
-            "Dışişleri bakanı bu sabah yaptığı açıklamada durumu \"yaklaşmakta olan bir denizcilik felaketi\" sözleriyle tanımladı. Tüm endişelere karşın pek çok kişi sal kasabalarının geçerli bir alternatif olabileceğine inanıyor. Güney yarımkürede sığınak kuleleri inşa edildiğine dair söylentiler ise gerilimi daha da artırdı.";
+            "Dışişleri bakanı bu sabahki açıklamasında durumu \"yaklaşan bir denizcilik felaketi\" diye niteledi. Tüm endişelere karşın pek çok kişi sal kasabalarının geçerli bir alternatif olabileceğine inanıyor. Güney yarımkürede sığınak kuleleri inşa edildiğine dair söylentiler ise gerilimi daha da artırdı.";
 
         // === Tangaroa ===
         d["Story/Tangaroa/Ruben1"] =
@@ -217,7 +217,7 @@ internal static class StoryTerms
             "(Kaptan Tulley) - *Boğuk emir.*\n" +
             "(Güvenlik) - \"Emredersiniz efendim. Hayır efendim.\"\n" +
             "(Telsiz paraziti kesilirken güvenlik görevlisinin sesi titrer.)\n" +
-            "(Güvenlik) - \"Tulley yaralamak için ateş açın mı dedi..?\"";
+            "(Güvenlik) - \"Tulley yaralamak için ateş açın mı dedi...?\"";
         d["Story/Tangaroa/TulleyNote"] =
             "Adım James Tulley. Bu benim son mesajım. Tangaroa Şehri neredeyse hiç test edilmemiş motorlarla, tamamen teorik temeller üzerine inşa edildi ve mürettebatımızın alın teriyle ayakta durdu. Ama hiçbir zaman sürdürülebilir değildik. Bunu aylar önce kabullenmeliydim.\n\n" +
             "Salcılar geldiğinde onları bizimle birlikte açlığa terk edebilirdim. Ama yapmadım. Tek doğru karar Tangaroa'yı dalgalara terk etmekti.\n\n" +
@@ -244,7 +244,7 @@ internal static class StoryTerms
             "Adam elinde uydu çanağıyla vincin en tepesine tırmandı. Küçük telsizinden 'Astrid' diye seslendi. Pek... başarılı görünmüyordu.\n\n" +
             "Bebeklerinden birini... çalmış olabilirim. Adı 'Miranda'ymış. Adam bütün gün çıldırdıktan sonra bir saat önce ayrıldı! Hah! Bugünlerde ne tuhaf insanlar var.\n~Kapkaççı";
         d["Story/Varuna/Grabber6"] =
-            "Aklımda 'ana hazine deposu' olmasa bugünlerde canım çok sıkılırdı. Yükselen sular onu benden çaldı. Daha erken davranmalıydım.\n\n" +
+            "Aklımda 'ana depo' olmasa bugünlerde canım çok sıkılırdı. Yükselen sular onu benden çaldı. Daha erken davranmalıydım.\n\n" +
             "Şimdi yolun ortasında büyük bir bela var. Uğraşmak riskli ama buna değebilir. Düşüncesi bile içimi kemiriyor.\n\n" +
             "Hem alt tarafı tek bir köpekbalığı. Ne kadar zor olabilir ki?\n~Kapkaççı";
 
@@ -262,7 +262,7 @@ internal static class StoryTerms
             "Detto beni Ruben adında bir adamla tanıştırdı. Yaralıydı. Ayı saldırısı izlerine benziyordu, ben de yaralarını sarmasına yardım ettim. Astrid de yaralarımı hep böyle sarardı.\n\n" +
             "Neredesin kardeşim?\n~Bruno";
         d["Story/Temperance/Bruno4"] =
-            "Şu Detto denen çocuk gerçekten çok zeki. Topladığımız hurda malzemelerle teknemi onarmayı başardı. Ruben de iyileşiyor ama... benimle pek konuşmak istemiyor gibi. Ne zaman HENRY ile konuşsam ikisi de dik dik bana bakıyor..?\n\n" +
+            "Şu Detto denen çocuk gerçekten çok zeki. Topladığımız hurda malzemelerle teknemi onarmayı başardı. Ruben de iyileşiyor ama... benimle pek konuşmak istemiyor gibi. Ne zaman HENRY ile konuşsam ikisi de dik dik bana bakıyor...?\n\n" +
             "HENRY bize bakışlarından hiç hoşlanmıyor. Sanırım bir şeyler yapmam gerek.\n~Bruno";
         d["Story/Temperance/Bruno5"] =
             "Tekne yola çıkmaya hazır. Detto havalı kornasıyla hazır bekliyor, Ruben de en azından yürüyebiliyor.\n\n" +
@@ -280,7 +280,7 @@ internal static class StoryTerms
         d["Story/Utopia/Captives"] =
             "UTOPIA HALKINDAN ÇAĞRI\n\n" +
             "Olof Wilkstrom'a SAKIN güvenmeyin. Buraya vardığında sözlerine iyi niyetle inandık. Her fırsatta bizi sömürdü. Şimdi tüm 'muhalifleri' demir parmaklıklar ardına kapattı. Ki saydığım kadarıyla bu herkes demek.\n\n" +
-            "Bunu okuyan kişi: Olof yukarıda, pazar meydanında olmalı. Kuduz canavarlarına DİKKAT ET! Lütfen ana anahtarı ondan al. Bizi kurtar! Utopia'yı ÖZGÜR BIRAK!\n~Hanne, Utopia Temsilcisi";
+            "Bunu okuyan kişi: Olof yukarıda, pazar meydanında olmalı. Kuduz canavarlarına DİKKAT ET! Lütfen baş anahtarı ondan al. Bizi kurtar! Utopia'yı ÖZGÜR BIRAK!\n~Hanne, Utopia Temsilcisi";
         d["Story/Utopia/DettoRaft"] =
             "DETTO'NUN UTOPIA GÜNLÜĞÜ -SÜPER GİZLİ-\n\n" +
             "Artık kendime ait bir salım var! Üstelik gerçek rüzgâr türbinlerine bağlı! Biraz daha gücüm olsa yapabileceğim tüm deneyleri bir düşünsenize...\n\n" +

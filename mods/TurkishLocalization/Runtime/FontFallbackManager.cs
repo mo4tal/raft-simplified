@@ -81,6 +81,7 @@ internal static class FontFallbackManager
     private static readonly Dictionary<int, bool> TmpFontSupportsTurkishById = new();
     private static readonly Dictionary<int, Font?> LegacyFontReplacementById = new();
     private static readonly Dictionary<int, OriginalTextFontEntry> SwappedLegacyTextsById = new();
+    private static readonly HashSet<int> PreservedCounterTextIds = new();
     private static readonly Dictionary<int, OriginalTmpFontEntry> SwappedTextWriterTmpsById = new();
     private static readonly List<MonoBehaviour> ParentBehavioursBuffer = new(16);
     private static readonly List<int> DeadLegacyTextIdsBuffer = new(64);
@@ -173,6 +174,7 @@ internal static class FontFallbackManager
         TmpFontSupportsTurkishById.Clear();
         LegacyFontReplacementById.Clear();
         SwappedLegacyTextsById.Clear();
+        PreservedCounterTextIds.Clear();
         SwappedTextWriterTmpsById.Clear();
         ParentBehavioursBuffer.Clear();
         DeadLegacyTextIdsBuffer.Clear();
@@ -207,6 +209,8 @@ internal static class FontFallbackManager
 
             SwappedLegacyTextsById.Clear();
         }
+
+        PreservedCounterTextIds.Clear();
 
         if (SwappedTextWriterTmpsById.Count > 0)
         {
@@ -339,9 +343,48 @@ internal static class FontFallbackManager
         }
 
         int textId = text.GetInstanceID();
-        if (ShouldPreserveLegacyCounterFont(text))
+
+        // Hızlı çıkış 1: Statik slot/sayaç bileşeni önbelleği (envanter/sandık [Tab] açılışlarında
+        // tekrarlayan GetComponentsInParent yerel çağrılarını tamamen ortadan kaldırır).
+        if (PreservedCounterTextIds.Contains(textId))
+        {
+            if (!LegacyTextFontPolicy.ContainsTurkishSpecificCharacters(text.text))
+            {
+                return;
+            }
+
+            PreservedCounterTextIds.Remove(textId);
+        }
+
+        // Hızlı çıkış 2: Zaten yükseltilmiş ve font/overflow/BestFit ayarları yerindeyse O(1) dön.
+        if (SwappedLegacyTextsById.TryGetValue(textId, out _))
+        {
+            Font? existingFont = text.font;
+            if (existingFont != null &&
+                (ReferenceEquals(existingFont, _regularTurkishFont) ||
+                 ReferenceEquals(existingFont, _boldTurkishFont) ||
+                 IsBundledRaftFontName(existingFont.name)))
+            {
+                bool stillNeedsOverflow = ShouldApplyVerticalOverflow(text);
+                int expectedMinSize = LegacyTextFontPolicy.ComputeAdjustedBestFitMinSize(
+                    text.resizeTextForBestFit,
+                    text.resizeTextMinSize,
+                    isPreservedCounter: false);
+                if (!stillNeedsOverflow && text.resizeTextMinSize == expectedMinSize)
+                {
+                    return;
+                }
+            }
+        }
+
+        if (ShouldPreserveLegacyCounterFont(text, out bool isStaticPreservedCounter))
         {
             RestoreSingleLegacyTextIfTracked(text, textId);
+            if (isStaticPreservedCounter && PreservedCounterTextIds.Count < MaxTrackedLegacyTexts)
+            {
+                PreservedCounterTextIds.Add(textId);
+            }
+
             return;
         }
 
@@ -457,7 +500,7 @@ internal static class FontFallbackManager
         }
     }
 
-    private static bool ShouldPreserveLegacyCounterFont(Text text)
+    private static bool ShouldPreserveLegacyCounterFont(Text text, out bool isStaticPreservedCounter)
     {
         string? rawText = text.text;
         string objectName = text.gameObject.name;
@@ -614,7 +657,7 @@ internal static class FontFallbackManager
             }
         }
 
-        return LegacyTextFontPolicy.ShouldPreserveOriginalSlotOrCounterFont(
+        bool shouldPreserve = LegacyTextFontPolicy.ShouldPreserveOriginalSlotOrCounterFont(
             rawText,
             objectName,
             fieldName,
@@ -622,11 +665,19 @@ internal static class FontFallbackManager
             hasI2Localize,
             isSlotOrCounterComponent,
             isExplicitDisplayOrDescriptionField);
+
+        isStaticPreservedCounter = shouldPreserve &&
+            (isSlotOrCounterComponent ||
+             LegacyTextFontPolicy.IsCounterFieldOrObjectName(fieldName) ||
+             LegacyTextFontPolicy.IsCounterFieldOrObjectName(objectName) ||
+             LegacyTextFontPolicy.IsSlotOrCounterHierarchyName(hierarchyName));
+
+        return shouldPreserve;
     }
 
     private static bool ShouldApplyVerticalOverflow(Text text)
     {
-        if (text.verticalOverflow != VerticalWrapMode.Truncate)
+        if (text.verticalOverflow != VerticalWrapMode.Truncate || text.resizeTextForBestFit)
         {
             return false;
         }
@@ -737,6 +788,7 @@ internal static class FontFallbackManager
     {
         try
         {
+            PreservedCounterTextIds.Clear();
             if (Plugin.Settings != null && Plugin.Settings.CachedEnabled && Plugin.Settings.CachedEnableFontFallback)
             {
                 ScanAndUpgradeLoadedFontsAndTexts();

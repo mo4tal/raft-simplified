@@ -88,6 +88,11 @@ public static class TurkishTextCasing
         }
 
         string src = text!;
+        if (!NeedsUpperFirstTransform(src))
+        {
+            return src;
+        }
+
         var sb = new StringBuilder(src.Length);
         bool capitalizedFirst = false;
         int i = 0;
@@ -127,6 +132,11 @@ public static class TurkishTextCasing
         }
 
         string src = text!;
+        if (!NeedsTitleTransform(src))
+        {
+            return src;
+        }
+
         var sb = new StringBuilder(src.Length);
         bool startOfWord = true;
         int i = 0;
@@ -201,13 +211,23 @@ public static class TurkishTextCasing
 
     private static bool NeedsUpperTransform(string src)
     {
-        for (int i = 0; i < src.Length; i++)
+        int i = 0;
+        while (i < src.Length)
         {
+            int protectedLen = GetProtectedTokenLength(src, i);
+            if (protectedLen > 0)
+            {
+                i += protectedLen;
+                continue;
+            }
+
             char c = src[i];
-            if (char.IsLower(c))
+            if (char.IsLower(c) && MapCharUpperTurkish(c) != c)
             {
                 return true;
             }
+
+            i++;
         }
 
         return false;
@@ -215,13 +235,84 @@ public static class TurkishTextCasing
 
     private static bool NeedsLowerTransform(string src)
     {
-        for (int i = 0; i < src.Length; i++)
+        int i = 0;
+        while (i < src.Length)
         {
+            int protectedLen = GetProtectedTokenLength(src, i);
+            if (protectedLen > 0)
+            {
+                i += protectedLen;
+                continue;
+            }
+
             char c = src[i];
-            if (char.IsUpper(c))
+            if (char.IsUpper(c) && MapCharLowerTurkish(c) != c)
             {
                 return true;
             }
+
+            i++;
+        }
+
+        return false;
+    }
+
+    private static bool NeedsUpperFirstTransform(string src)
+    {
+        int i = 0;
+        while (i < src.Length)
+        {
+            int protectedLen = GetProtectedTokenLength(src, i);
+            if (protectedLen > 0)
+            {
+                i += protectedLen;
+                continue;
+            }
+
+            char c = src[i];
+            if (char.IsLetter(c))
+            {
+                return MapCharUpperTurkish(c) != c;
+            }
+
+            i++;
+        }
+
+        return false;
+    }
+
+    private static bool NeedsTitleTransform(string src)
+    {
+        bool startOfWord = true;
+        int i = 0;
+
+        while (i < src.Length)
+        {
+            int protectedLen = GetProtectedTokenLength(src, i);
+            if (protectedLen > 0)
+            {
+                i += protectedLen;
+                startOfWord = false;
+                continue;
+            }
+
+            char c = src[i];
+            if (char.IsLetterOrDigit(c))
+            {
+                char mapped = startOfWord ? MapCharUpperTurkish(c) : MapCharLowerTurkish(c);
+                if (mapped != c)
+                {
+                    return true;
+                }
+
+                startOfWord = false;
+            }
+            else if (char.IsWhiteSpace(c) || c == '-' || c == '/' || c == ':' || c == '(' || c == '[')
+            {
+                startOfWord = true;
+            }
+
+            i++;
         }
 
         return false;
