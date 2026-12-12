@@ -6,6 +6,7 @@ using RaftSimplified.RaftQoL.Configuration;
 using RaftSimplified.RaftQoL.Core;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace RaftSimplified.RaftQoL.Runtime;
@@ -56,6 +57,9 @@ internal static class PlayerInventorySorterRuntime
     private static readonly List<Image> ImageScratch = new(48);
     private static readonly List<Text> LegacyTextScratch = new(16);
     private static readonly List<TMP_Text> TmpTextScratch = new(16);
+    private static readonly List<Graphic> GraphicScratch = new(16);
+    private static readonly List<Component> ComponentScratch = new(16);
+    private static readonly List<Transform> TransformScratch = new(16);
 
     private static GameObject? _attachedSortButton;
     private static Button? _attachedUiButton;
@@ -147,6 +151,7 @@ internal static class PlayerInventorySorterRuntime
         _hasMeasuredLiveChest = metrics.IsFromLiveChest;
 
         GameObject createdBtn;
+        bool clonedFromTemplate = templateBtn != null;
         if (templateBtn != null)
         {
             createdBtn = UnityEngine.Object.Instantiate(templateBtn, buttonHostRect, worldPositionStays: false);
@@ -159,7 +164,6 @@ internal static class PlayerInventorySorterRuntime
             }
 
             rt.localRotation = Quaternion.identity;
-            NormalizeClonedSortButtonHierarchy(createdBtn, buttonHostRect.gameObject.layer);
             _attachedButtonRect = rt;
             _attachedPanelRect = visualPanelRect;
         }
@@ -172,6 +176,11 @@ internal static class PlayerInventorySorterRuntime
         if (uiButton == null)
         {
             uiButton = createdBtn.AddComponent<Button>();
+        }
+
+        if (clonedFromTemplate)
+        {
+            NormalizeClonedSortButtonHierarchy(createdBtn, uiButton, buttonHostRect.gameObject.layer);
         }
 
         EnsureSortButtonInteractable(createdBtn, uiButton);
@@ -360,6 +369,13 @@ internal static class PlayerInventorySorterRuntime
             Inventory.fromSlot = null;
             Inventory.hoverSlot = null;
             playerInventory.ResetMoveSlots();
+            try
+            {
+                playerInventory.SetItemDescription(null);
+            }
+            catch
+            {
+            }
 
             int slotCount = playerInventory.allSlots.Count;
             var snapshots = new List<SortableSlotSnapshot>(slotCount);
@@ -416,6 +432,8 @@ internal static class PlayerInventorySorterRuntime
 
             if (!plan.ChangedAnySlot)
             {
+                Plugin.Log.LogDebug(
+                    $"Oyuncu envanteri zaten sıralı: birleştirilenYığın={plan.MergedStackCount}, sıralananYuva={plan.SortedItemSlotCount}.");
                 SoundManager? smNoChange = ComponentManager<SoundManager>.Value;
                 smNoChange?.PlayUI_MoveItem();
                 return;
@@ -465,6 +483,9 @@ internal static class PlayerInventorySorterRuntime
 
             SoundManager? soundManager = ComponentManager<SoundManager>.Value;
             soundManager?.PlayUI_MoveItem();
+
+            Plugin.Log.LogDebug(
+                $"Oyuncu envanteri sıralandı: birleştirilenYığın={plan.MergedStackCount}, sıralananYuva={plan.SortedItemSlotCount}.");
         }
         catch (Exception ex)
         {
@@ -651,18 +672,68 @@ internal static class PlayerInventorySorterRuntime
         return null;
     }
 
-    private static void NormalizeClonedSortButtonHierarchy(GameObject createdBtn, int targetLayer)
+    private static void NormalizeClonedSortButtonHierarchy(GameObject createdBtn, Button uiButton, int targetLayer)
     {
-        createdBtn.layer = targetLayer;
-        for (int i = 0; i < createdBtn.transform.childCount; i++)
+        Transform buttonRootTransform = uiButton.transform;
+
+        TransformScratch.Clear();
+        createdBtn.GetComponentsInChildren(includeInactive: true, TransformScratch);
+
+        for (int i = 0; i < TransformScratch.Count; i++)
         {
-            Transform child = createdBtn.transform.GetChild(i);
-            child.gameObject.layer = targetLayer;
+            Transform t = TransformScratch[i];
+            if (t == null)
+            {
+                continue;
+            }
+
+            t.gameObject.layer = targetLayer;
+
+            if (ReferenceEquals(t, buttonRootTransform))
+            {
+                continue;
+            }
+
+            // Alt nesnelerdeki ButtonSound/EventTrigger/UiMagnet/Button/Selectable veya işaretçi yakalayıcıları temizle;
+            // böylece hiçbir alt nesne IPointerDownHandler/IPointerClickHandler akışını üst Button'dan çalamaz.
+            ComponentScratch.Clear();
+            t.gameObject.GetComponents(ComponentScratch);
+            for (int c = 0; c < ComponentScratch.Count; c++)
+            {
+                Component comp = ComponentScratch[c];
+                if (comp == null || comp is Transform)
+                {
+                    continue;
+                }
+
+                bool shouldStrip =
+                    SortButtonHierarchyPolicy.ShouldStripChildPointerInterceptor(
+                        isButtonRootObject: false,
+                        comp.GetType().Name) ||
+                    comp is IPointerDownHandler ||
+                    comp is IPointerClickHandler ||
+                    comp is IPointerUpHandler ||
+                    comp is Selectable;
+
+                if (!shouldStrip)
+                {
+                    continue;
+                }
+
+                if (comp is Behaviour behaviour)
+                {
+                    behaviour.enabled = false;
+                }
+
+                UnityEngine.Object.Destroy(comp);
+            }
+
+            ComponentScratch.Clear();
 
             // Cloned "highlight" child has fixed pixel anchor=(0,0) in vanilla Storage_Small prefab;
             // normalize it to stretch cleanly across any pivot/sizeDelta.
-            if (child is RectTransform childRt &&
-                child.gameObject.name.IndexOf("highlight", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (t is RectTransform childRt &&
+                t.gameObject.name.IndexOf("highlight", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 childRt.anchorMin = Vector2.zero;
                 childRt.anchorMax = Vector2.one;
@@ -673,12 +744,15 @@ internal static class PlayerInventorySorterRuntime
                 childRt.localRotation = Quaternion.identity;
             }
         }
+
+        TransformScratch.Clear();
     }
 
     private static void EnsureSortButtonInteractable(GameObject createdBtn, Button uiButton)
     {
         uiButton.enabled = true;
         uiButton.interactable = true;
+        uiButton.navigation = new Navigation { mode = Navigation.Mode.None };
 
         CanvasGroup? group = createdBtn.GetComponent<CanvasGroup>();
         if (group != null)
@@ -691,17 +765,44 @@ internal static class PlayerInventorySorterRuntime
             }
         }
 
-        Image? rootImg = createdBtn.GetComponent<Image>();
-        if (rootImg != null)
+        Image? rootImg = uiButton.gameObject.GetComponent<Image>();
+        if (rootImg == null)
         {
-            rootImg.enabled = true;
-            rootImg.raycastTarget = true;
+            rootImg = uiButton.gameObject.AddComponent<Image>();
+            rootImg.color = new Color(1f, 1f, 1f, 0f);
         }
 
-        if (uiButton.targetGraphic != null)
+        rootImg.enabled = true;
+        rootImg.raycastTarget = true;
+
+        GraphicScratch.Clear();
+        createdBtn.GetComponentsInChildren(includeInactive: true, GraphicScratch);
+        for (int i = 0; i < GraphicScratch.Count; i++)
         {
-            uiButton.targetGraphic.raycastTarget = true;
+            Graphic g = GraphicScratch[i];
+            if (g == null)
+            {
+                continue;
+            }
+
+            bool isButtonRoot = ReferenceEquals(g.gameObject, uiButton.gameObject);
+            bool isTargetGraphic = ReferenceEquals(g, uiButton.targetGraphic);
+            bool enableRaycast = SortButtonHierarchyPolicy.ShouldEnableGraphicRaycastTarget(
+                isButtonRootObject: isButtonRoot,
+                isButtonTargetGraphic: isTargetGraphic);
+
+            if (enableRaycast)
+            {
+                g.enabled = true;
+                g.raycastTarget = true;
+            }
+            else
+            {
+                g.raycastTarget = false;
+            }
         }
+
+        GraphicScratch.Clear();
     }
 
     private static RectTransform ResolveMainInventoryPanelRect(Inventory inventory)

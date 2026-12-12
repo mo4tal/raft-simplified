@@ -464,4 +464,90 @@ public class RaftQoLEngineTests
         Assert.InRange(result.AnchoredPositionX, -12.01f, -11.99f);
         Assert.InRange(result.AnchoredPositionY, -21.01f, -20.99f);
     }
+
+    [Theory]
+    [InlineData(true, false, true)]   // Vanilla Sort button kök Image (targetGraphic olmasa bile raycast açık)
+    [InlineData(true, true, true)]    // Kök Image aynı zamanda targetGraphic (raycast açık)
+    [InlineData(false, true, false)]  // Vanilla highlight alt Image (targetGraphic OLSA BİLE raycast KAPALI!)
+    [InlineData(false, false, false)] // Diğer alt grafikler (örn. SortIcon; raycast kapalı)
+    public void SortButtonHierarchyPolicy_OnlyEnablesRaycastTargetOnButtonRootObject(
+        bool isButtonRootObject,
+        bool isButtonTargetGraphic,
+        bool expectedRaycastTarget)
+    {
+        Assert.Equal(
+            expectedRaycastTarget,
+            SortButtonHierarchyPolicy.ShouldEnableGraphicRaycastTarget(isButtonRootObject, isButtonTargetGraphic));
+    }
+
+    [Theory]
+    [InlineData(true, "ButtonSound", false)]
+    [InlineData(true, "Button", false)]
+    [InlineData(true, "UiMagnet", false)]
+    [InlineData(true, "EventTrigger", false)]
+    [InlineData(true, "Selectable", false)]
+    [InlineData(true, "IPointerDownHandler", false)]
+    [InlineData(false, "ButtonSound", true)]
+    [InlineData(false, "buttonsound", true)]
+    [InlineData(false, "EventTrigger", true)]
+    [InlineData(false, "UnityEngine.EventSystems.EventTrigger", true)]
+    [InlineData(false, "UiMagnet", true)]
+    [InlineData(false, "uimagnet", true)]
+    [InlineData(false, "Button", true)]
+    [InlineData(false, "UnityEngine.UI.Button", true)]
+    [InlineData(false, "Selectable", true)]
+    [InlineData(false, "IPointerDownHandler", true)]
+    [InlineData(false, "IPointerClickHandler", true)]
+    [InlineData(false, "IPointerUpHandler", true)]
+    [InlineData(false, "CustomPointerDownHandler", true)]
+    [InlineData(false, "PointerClickInterceptor", true)]
+    [InlineData(false, "MyPointerHandler", true)]
+    [InlineData(false, "Image", false)]
+    [InlineData(false, "RectTransform", false)]
+    [InlineData(false, "CanvasRenderer", false)]
+    [InlineData(false, "Text", false)]
+    [InlineData(false, "TextMeshProUGUI", false)]
+    [InlineData(false, "CanvasGroup", false)]
+    [InlineData(false, "LayoutElement", false)]
+    [InlineData(false, "ButtonHighlight", false)]
+    [InlineData(false, null, false)]
+    [InlineData(false, "", false)]
+    [InlineData(false, "   ", false)]
+    public void SortButtonHierarchyPolicy_StripsChildPointerInterceptorsOnly(
+        bool isButtonRootObject,
+        string? componentTypeName,
+        bool expectedStrip)
+    {
+        Assert.Equal(
+            expectedStrip,
+            SortButtonHierarchyPolicy.ShouldStripChildPointerInterceptor(isButtonRootObject, componentTypeName));
+    }
+
+    [Fact]
+    public void SortButtonHierarchyPolicy_VanillaStorageSmallSortButtonAndHighlightHierarchySimulation()
+    {
+        // Vanilla Inventory_Storage_Small prefab'ındaki gerçek Sort button + highlight hiyerarşisi:
+        // - Kök "Sort button": [RectTransform, CanvasRenderer, Image(raycast=true), Button(targetGraphic=highlight.Image), ButtonSound, UiMagnet]
+        // - Alt "highlight":   [RectTransform, CanvasRenderer, Image(raycast=false, targetGraphic!), ButtonSound]
+        string[] rootComponents = { "RectTransform", "CanvasRenderer", "Image", "Button", "ButtonSound", "UiMagnet" };
+        string[] highlightComponents = { "RectTransform", "CanvasRenderer", "Image", "ButtonSound" };
+
+        // Kök nesnedeki hiçbir bileşen temizlenmez ve kök grafik raycastTarget=true alır
+        Assert.All(rootComponents, comp =>
+            Assert.False(SortButtonHierarchyPolicy.ShouldStripChildPointerInterceptor(isButtonRootObject: true, comp)));
+        Assert.True(SortButtonHierarchyPolicy.ShouldEnableGraphicRaycastTarget(
+            isButtonRootObject: true,
+            isButtonTargetGraphic: false));
+
+        // Alt highlight nesnesindeki ButtonSound temizlenir, görsel bileşenler korunur,
+        // ve highlight Image'ı Button.targetGraphic olsa bile raycastTarget=false zorlanır!
+        string[] strippedFromHighlight = highlightComponents
+            .Where(comp => SortButtonHierarchyPolicy.ShouldStripChildPointerInterceptor(isButtonRootObject: false, comp))
+            .ToArray();
+        Assert.Equal(new[] { "ButtonSound" }, strippedFromHighlight);
+
+        Assert.False(SortButtonHierarchyPolicy.ShouldEnableGraphicRaycastTarget(
+            isButtonRootObject: false,
+            isButtonTargetGraphic: true));
+    }
 }
