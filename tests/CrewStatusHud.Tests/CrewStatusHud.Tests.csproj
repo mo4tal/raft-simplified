@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\mods\CrewStatusHud\Core\CrewEnums.cs" Link="Core\CrewEnums.cs" />
+    <Compile Include="..\..\mods\CrewStatusHud\Core\CrewWidgetMetrics.cs" Link="Core\CrewWidgetMetrics.cs" />
     <Compile Include="..\..\mods\CrewStatusHud\Core\CrewSyncProtocol.cs" Link="Core\CrewSyncProtocol.cs" />
     <Compile Include="..\..\mods\CrewStatusHud\Core\CrewAdaptiveSyncScheduler.cs" Link="Core\CrewAdaptiveSyncScheduler.cs" />
     <Compile Include="..\..\mods\CrewStatusHud\Core\CrewDamageChipState.cs" Link="Core\CrewDamageChipState.cs" />

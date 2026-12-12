@@ -130,6 +130,24 @@ internal static class CrewLifecyclePatches
     }
 
     [HarmonyPostfix]
+    [HarmonyPatch(typeof(Player), nameof(Player.OnRespawnComplete))]
+    private static void OnRespawnCompletePostfix(Player __instance)
+    {
+        if (__instance == null)
+        {
+            return;
+        }
+
+        __instance.IsDead = false;
+
+        Network_Player? owner = __instance.GetComponent<Network_Player>();
+        if (owner != null && owner.IsLocalPlayer)
+        {
+            CrewStatusHudController.NotifyLocalRespawnCompleted();
+        }
+    }
+
+    [HarmonyPostfix]
     [HarmonyPatch(typeof(Pickup), nameof(Pickup.OnSceneEvent), new[] { typeof(SceneEvent) })]
     private static void OnSceneEventPostfix(SceneEvent sceneEvent)
     {

@@ -469,4 +469,44 @@ public class PlayerCompassCoreTests
         Assert.Equal("[!] Tromb", CompassMath.FormatEmergencyPlayerLabel("Tromb", supportsWarningGlyph: false));
         Assert.Equal("⚠ Arkadaş", CompassMath.FormatEmergencyPlayerLabel("", supportsWarningGlyph: true));
     }
+
+    [Fact]
+    public void EvaluateVanillaRemotePlayerEmergency_NeverFlagsAliveZeroHpAsDownedOrCritical()
+    {
+        // Hayattaki uzak oyuncuda bayat 0 HP asla BAYGIN veya kritik sayılmamalı (hp=1f olarak düzeltilir)
+        CompassMath.EvaluateVanillaRemotePlayerEmergency(
+            vanillaDead: false,
+            vanillaHealthNormalized: 0f,
+            criticalThreshold: 0.15f,
+            out float hpAliveZero,
+            out bool downedAliveZero,
+            out bool criticalAliveZero);
+        Assert.Equal(1f, hpAliveZero, precision: 3);
+        Assert.False(downedAliveZero);
+        Assert.False(criticalAliveZero);
+
+        // Hayattaki uzak oyuncuda düşük pozitif HP (%10) -> baygın değil, kritik
+        CompassMath.EvaluateVanillaRemotePlayerEmergency(
+            vanillaDead: false,
+            vanillaHealthNormalized: 0.10f,
+            criticalThreshold: 0.15f,
+            out float hpLow,
+            out bool downedLow,
+            out bool criticalLow);
+        Assert.Equal(0.10f, hpLow, precision: 3);
+        Assert.False(downedLow);
+        Assert.True(criticalLow);
+
+        // Gerçek baygın (vanillaDead=true) -> hp=0, downed=true, critical=false
+        CompassMath.EvaluateVanillaRemotePlayerEmergency(
+            vanillaDead: true,
+            vanillaHealthNormalized: 0.60f,
+            criticalThreshold: 0.15f,
+            out float hpDead,
+            out bool downedDead,
+            out bool criticalDead);
+        Assert.Equal(0f, hpDead, precision: 3);
+        Assert.True(downedDead);
+        Assert.False(criticalDead);
+    }
 }

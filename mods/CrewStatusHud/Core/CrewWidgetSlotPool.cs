@@ -95,6 +95,7 @@ public sealed class CrewSlotState
     public int BoundEntityId { get; private set; } = UnboundEntityId;
     public bool IsActiveThisFrame { get; internal set; }
     public float SubBarsExpandFactor { get; set; } = 1f;
+    public float FocusAlphaFactor { get; set; } = CrewStatusVisibilityEvaluator.DefaultBarOpacity;
     public string CachedNameText { get; private set; } = string.Empty;
     public CrewBadgeKind CachedBadgeKind { get; private set; } = CrewBadgeKind.None;
     public string CachedBadgeText { get; private set; } = string.Empty;
@@ -107,6 +108,7 @@ public sealed class CrewSlotState
         ChipState = default;
         ChipState.BindInitial(normalizedHp);
         SubBarsExpandFactor = 1f;
+        FocusAlphaFactor = CrewStatusVisibilityEvaluator.DefaultBarOpacity;
         InvalidateTextCaches();
     }
 
@@ -116,6 +118,7 @@ public sealed class CrewSlotState
         IsActiveThisFrame = false;
         ChipState = default;
         SubBarsExpandFactor = 1f;
+        FocusAlphaFactor = CrewStatusVisibilityEvaluator.DefaultBarOpacity;
         InvalidateTextCaches();
     }
 

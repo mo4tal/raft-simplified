@@ -397,4 +397,40 @@ public static class CompassMath
         string clean = string.IsNullOrWhiteSpace(playerName) ? "Arkadaş" : playerName.Trim();
         return supportsWarningGlyph ? string.Concat("⚠ ", clean) : string.Concat("[!] ", clean);
     }
+
+    /// <summary>
+    /// CrewStatusHud kurulu değilken uzak oyuncunun vanilla baygınlık/kritik durumunu güvenli biçimde hesaplar.
+    /// Raft pasif HP yenilenmesini uzak istemcilere senkronlamadığı için hayattaki (!vanillaDead) oyuncunun
+    /// bayat &lt;= 0 HP değeri asla baygın veya kritik sayılmaz.
+    /// </summary>
+    public static void EvaluateVanillaRemotePlayerEmergency(
+        bool vanillaDead,
+        float vanillaHealthNormalized,
+        float criticalThreshold,
+        out float hpNormalized,
+        out bool isDowned,
+        out bool isCritical)
+    {
+        float safeHp = float.IsNaN(vanillaHealthNormalized) || float.IsInfinity(vanillaHealthNormalized)
+            ? (vanillaDead ? 0f : 1f)
+            : Math.Clamp(vanillaHealthNormalized, 0f, 1f);
+
+        isDowned = vanillaDead;
+        if (vanillaDead)
+        {
+            hpNormalized = 0f;
+            isCritical = false;
+            return;
+        }
+
+        if (safeHp <= 0f)
+        {
+            hpNormalized = 1f;
+            isCritical = false;
+            return;
+        }
+
+        hpNormalized = safeHp;
+        isCritical = safeHp <= criticalThreshold;
+    }
 }
