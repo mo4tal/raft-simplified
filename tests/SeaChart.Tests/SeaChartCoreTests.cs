@@ -425,4 +425,103 @@ public sealed class SeaChartCoreTests
         Assert.Equal(-22f, brX, 1);
         Assert.Equal(24f, brY, 1);
     }
+
+    [Fact]
+    public void SeaChartAtmosphereMath_EvaluateSeaColor_DistinguishesPhasesWraps24hAndGuardsNaN()
+    {
+        SeaColorRgb night0 = SeaChartAtmosphereMath.EvaluateSeaColor(0f);
+        SeaColorRgb night24 = SeaChartAtmosphereMath.EvaluateSeaColor(24f);
+        SeaColorRgb dawn = SeaChartAtmosphereMath.EvaluateSeaColor(6.5f);
+        SeaColorRgb day = SeaChartAtmosphereMath.EvaluateSeaColor(12.5f);
+        SeaColorRgb sunset = SeaChartAtmosphereMath.EvaluateSeaColor(19.0f);
+
+        Assert.Equal(night0.R, night24.R, 4);
+        Assert.Equal(night0.G, night24.G, 4);
+        Assert.Equal(night0.B, night24.B, 4);
+
+        // Gece, gün ışığından belirgin şekilde koyu olmalı; şafak/günbatımı kırmızı kanalı öğleden sıcak olmalı
+        Assert.True(night0.G < day.G);
+        Assert.True(night0.B < day.B);
+        Assert.True(dawn.R > day.R);
+        Assert.True(sunset.R > day.R);
+
+        // Gece yarısı geçişi sürekli olmalı (23.95 vs 0.05)
+        SeaColorRgb late = SeaChartAtmosphereMath.EvaluateSeaColor(23.95f);
+        SeaColorRgb early = SeaChartAtmosphereMath.EvaluateSeaColor(0.05f);
+        Assert.InRange(MathF.Abs(late.R - early.R), 0f, 0.02f);
+        Assert.InRange(MathF.Abs(late.G - early.G), 0f, 0.02f);
+
+        // Negatif, >24 ve NaN/Infinity güvenli sarılmalı
+        SeaColorRgb neg = SeaChartAtmosphereMath.EvaluateSeaColor(-11.5f);
+        Assert.Equal(day.R, neg.R, 3);
+        SeaColorRgb nan = SeaChartAtmosphereMath.EvaluateSeaColor(float.NaN);
+        SeaColorRgb noon = SeaChartAtmosphereMath.EvaluateSeaColor(12f);
+        Assert.Equal(noon.R, nan.R, 4);
+        Assert.Equal(noon.G, nan.G, 4);
+        Assert.Equal(noon.B, nan.B, 4);
+    }
+
+    [Fact]
+    public void SeaChartAtmosphereMath_WrapUv01AndScrollingOceanUv_ArePeriodicAndSafe()
+    {
+        Assert.Equal(0f, SeaChartAtmosphereMath.WrapUv01(0.0), 5);
+        Assert.Equal(0f, SeaChartAtmosphereMath.WrapUv01(1.0), 5);
+        Assert.Equal(0.25f, SeaChartAtmosphereMath.WrapUv01(3.25), 5);
+        Assert.Equal(0.75f, SeaChartAtmosphereMath.WrapUv01(-0.25), 5);
+        Assert.Equal(0f, SeaChartAtmosphereMath.WrapUv01(double.NaN));
+        Assert.Equal(0f, SeaChartAtmosphereMath.WrapUv01(float.PositiveInfinity));
+
+        SeaChartAtmosphereMath.ComputeScrollingOceanUv(120.0, -60.0, 120.0, 3.2f, out float u1, out float v1);
+        SeaChartAtmosphereMath.ComputeScrollingOceanUv(240.0, -180.0, 120.0, 3.2f, out float u2, out float v2);
+        Assert.InRange(u1, 0f, 0.999999f);
+        Assert.InRange(v1, 0f, 0.999999f);
+        Assert.Equal(u1, u2, 4); // Tam 1 karo (120m) kaymada UV özdeş olmalı
+        Assert.Equal(v1, v2, 4);
+
+        // Dünya kaymasıyla çok büyük mutlak koordinatlarda bile [0, 1) aralığı korunmalı
+        SeaChartAtmosphereMath.ComputeScrollingOceanUv(-48723.5, 49123.25, 120.0, 3.2f, out float uBig, out float vBig);
+        Assert.InRange(uBig, 0f, 0.999999f);
+        Assert.InRange(vBig, 0f, 0.999999f);
+    }
+
+    [Fact]
+    public void SeaChartAtmosphereMath_TryComputeRaftDriftVector_ComputesCardinalsAndFiltersAnchorOrLowSpeed()
+    {
+        Assert.False(SeaChartAtmosphereMath.TryComputeRaftDriftVector(2.5f, 0f, isAnchored: true, 0.14f, out _, out _));
+        Assert.False(SeaChartAtmosphereMath.TryComputeRaftDriftVector(0.05f, 0.05f, isAnchored: false, 0.14f, out _, out _));
+        Assert.False(SeaChartAtmosphereMath.TryComputeRaftDriftVector(float.NaN, 1f, isAnchored: false, 0.14f, out _, out _));
+
+        Assert.True(SeaChartAtmosphereMath.TryComputeRaftDriftVector(0f, 2.0f, isAnchored: false, 0.14f, out float northDeg, out float northSpd));
+        Assert.InRange(northDeg, 0f, 0.01f);
+        Assert.Equal(2.0f, northSpd, 3);
+
+        Assert.True(SeaChartAtmosphereMath.TryComputeRaftDriftVector(3.0f, 0f, isAnchored: false, 0.14f, out float eastDeg, out _));
+        Assert.InRange(eastDeg, 89.9f, 90.1f);
+
+        Assert.True(SeaChartAtmosphereMath.TryComputeRaftDriftVector(-1.5f, -1.5f, isAnchored: false, 0.14f, out float swDeg, out _));
+        Assert.InRange(swDeg, 224.9f, 225.1f);
+    }
+
+    [Fact]
+    public void SeaChartAtmosphereMath_EmergencyPulseAndTelemetryFormatting_BehaveDeterministically()
+    {
+        SeaChartAtmosphereMath.EvaluateEmergencyPulseColor(0f, isDowned: true, isCritical: false, out byte r0, out byte g0, out _, out float a0);
+        SeaChartAtmosphereMath.EvaluateEmergencyPulseColor(0.33f, isDowned: true, isCritical: false, out byte r1, out byte g1, out _, out float a1);
+        Assert.True(r0 >= 220 && r1 >= 220);
+        Assert.NotEqual(g0, g1);
+        Assert.InRange(a0, 0.85f, 1.0f);
+        Assert.InRange(a1, 0.85f, 1.0f);
+
+        SeaChartAtmosphereMath.EvaluateEmergencyPulseColor(float.NaN, isDowned: false, isCritical: true, out byte cr, out byte cg, out byte cb, out _);
+        Assert.True(cr > cb && cg >= 80);
+
+        Assert.Equal("⚠ Ahmet", SeaChartAtmosphereMath.FormatEmergencyPlayerLabel("Ahmet", supportsWarningGlyph: true));
+        Assert.Equal("[!] Ahmet", SeaChartAtmosphereMath.FormatEmergencyPlayerLabel("Ahmet", supportsWarningGlyph: false));
+        Assert.Equal("⚠ Arkadaş", SeaChartAtmosphereMath.FormatEmergencyPlayerLabel("  ", supportsWarningGlyph: true));
+
+        Assert.Equal("14:05 • Çapa • Alıcı 640m", SeaChartAtmosphereMath.FormatTelemetryText(true, 14, 5, true, -1, true, 640));
+        Assert.Equal("06:30 • 2.4 m/s • Alıcı 1.4km", SeaChartAtmosphereMath.FormatTelemetryText(true, 6, 30, false, 24, true, 1400));
+        Assert.Equal("21:15 • 1.8 m/s • [M]", SeaChartAtmosphereMath.FormatTelemetryText(true, 21, 15, false, 18, false, -1));
+        Assert.Equal("Çapa İnik • [M] Harita", SeaChartAtmosphereMath.FormatTelemetryText(false, 0, 0, true, -1, false, -1));
+    }
 }

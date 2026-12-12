@@ -17,6 +17,10 @@ internal static class ParchmentProceduralArt
     public static Sprite? CartographicSeaBackdropSprite { get; private set; }
     public static Sprite? CartographicGridOverlaySprite { get; private set; }
     public static Sprite? BrassBezelFrame { get; private set; }
+    public static Sprite? MinimapInnerVignetteSprite { get; private set; }
+    public static Sprite? ScrollingNauticalGridSprite { get; private set; }
+    public static Sprite? FovConeSprite { get; private set; }
+    public static Sprite? DriftVectorSprite { get; private set; }
     public static Sprite? MinimapCircularMask { get; private set; }
     public static Sprite? WoodInsetPanel { get; private set; }
     public static Sprite? WoodButtonSprite { get; private set; }
@@ -38,6 +42,10 @@ internal static class ParchmentProceduralArt
         CartographicSeaBackdropSprite = BuildCartographicSeaBackdropSprite();
         CartographicGridOverlaySprite = BuildCartographicGridOverlaySprite();
         BrassBezelFrame = BuildBrassBezelSprite();
+        MinimapInnerVignetteSprite = BuildMinimapInnerVignetteSprite();
+        ScrollingNauticalGridSprite = BuildScrollingNauticalGridSprite();
+        FovConeSprite = BuildFovConeSprite(128);
+        DriftVectorSprite = BuildDriftVectorSprite(40);
         MinimapCircularMask = BuildCircleMaskSprite(128);
         WoodInsetPanel = BuildRoundedPanelSprite("SeaChart_WoodInset", 32, 6f, new Color32(34, 24, 17, 250), new Color32(22, 15, 10, 252), new Color32(168, 134, 82, 225));
         WoodButtonSprite = BuildRoundedPanelSprite("SeaChart_WoodBtn", 28, 5f, new Color32(82, 58, 35, 252), new Color32(52, 37, 23, 252), new Color32(204, 165, 102, 235));
@@ -273,50 +281,303 @@ internal static class ParchmentProceduralArt
 
     private static Sprite BuildBrassBezelSprite()
     {
-        const int size = 128;
+        const int size = 256;
         var pixels = new Color32[size * size];
         float c = size * 0.5f;
-        float outerR = c - 2f;
-        float innerR = c - 10.5f;
+        float outerR = c - 1.5f;         // 126.5
+        float outerWoodInnerR = 119.0f;  // #3E2816 dış sal ahşabı bandı
+        float bevelInnerR = 114.2f;      // #593B21 iç ahşap pah bandı
+        float grooveInnerR = 112.8f;     // #2A190C koyu pah oluğu
+        float dialInnerR = 105.0f;       // #C4AA72 parşömen derece kadranı
+        float innerR = 103.8f;           // İç koyu kontur sınırı
+
+        Color outerContour = new(0.145f, 0.086f, 0.043f, 1f);
+        Color darkRaftWood = new(0.243f, 0.157f, 0.086f, 1f);   // #3E2816
+        Color innerWoodBevel = new(0.349f, 0.231f, 0.129f, 1f); // #593B21
+        Color bevelHighlight = new(0.455f, 0.314f, 0.184f, 1f);
+        Color grooveDark = new(0.157f, 0.094f, 0.047f, 1f);
+        Color parchmentDial = new(0.769f, 0.667f, 0.447f, 1f);  // #C4AA72
+        Color parchmentRimShade = new(0.643f, 0.533f, 0.337f, 1f);
+        Color tickBrown = new(0.200f, 0.122f, 0.059f, 1f);
+        Color bronzeStud = new(0.686f, 0.561f, 0.341f, 1f);
 
         for (int y = 0; y < size; y++)
         {
             float py = (y + 0.5f) - c;
-            float v = (float)y / (size - 1);
             for (int x = 0; x < size; x++)
             {
                 float px = (x + 0.5f) - c;
-                float r = MathF.Sqrt(px * px + py * py);
-                if (r > outerR + 0.8f || r < innerR - 0.8f)
+                float r = MathF.Sqrt((px * px) + (py * py));
+                if (r > outerR + 1.0f || r < innerR - 1.0f)
                 {
-                    pixels[y * size + x] = new Color32(0, 0, 0, 0);
+                    pixels[(y * size) + x] = new Color32(0, 0, 0, 0);
                     continue;
                 }
 
-                float covOuter = Mathf.Clamp01(outerR + 0.5f - r);
+                float covOuter = Mathf.Clamp01((outerR + 0.5f) - r);
                 float covInner = Mathf.Clamp01(r - (innerR - 0.5f));
                 float cov = Mathf.Min(covOuter, covInner);
 
-                float midRing = 1f - Mathf.Clamp01(MathF.Abs(r - ((outerR + innerR) * 0.5f)) / 4.2f);
-                Color brassDark = new(0.28f, 0.20f, 0.11f, 1f);
-                Color brassLight = new(0.84f, 0.66f, 0.34f, 1f);
-                Color col = Color.Lerp(brassDark, brassLight, midRing * (0.68f + 0.32f * v));
+                // İnce ahşap damarı varyasyonu (dönerken titreşim yapmaması için radyal simetrik)
+                float grain = Mathf.Sin(r * 2.1f) * 0.015f;
+                Color col;
 
-                if (MathF.Abs(px) < 2.2f || MathF.Abs(py) < 2.2f)
+                if (r >= outerWoodInnerR)
                 {
-                    float distToMid = MathF.Abs(r - ((outerR + innerR) * 0.5f));
-                    if (distToMid < 1.9f)
+                    float edgeFactor = Mathf.Clamp01((r - (outerR - 2.6f)) / 2.6f);
+                    col = Color.Lerp(darkRaftWood, outerContour, edgeFactor);
+                    col.r = Mathf.Clamp01(col.r + grain);
+                    col.g = Mathf.Clamp01(col.g + (grain * 0.8f));
+                    col.b = Mathf.Clamp01(col.b + (grain * 0.5f));
+                }
+                else if (r >= bevelInnerR)
+                {
+                    float midBevel = (outerWoodInnerR + bevelInnerR) * 0.5f;
+                    float crest = 1f - Mathf.Clamp01(MathF.Abs(r - midBevel) / 2.4f);
+                    col = Color.Lerp(innerWoodBevel, bevelHighlight, crest * 0.72f);
+                    col.r = Mathf.Clamp01(col.r + grain);
+                    col.g = Mathf.Clamp01(col.g + (grain * 0.8f));
+                }
+                else if (r >= grooveInnerR)
+                {
+                    col = grooveDark;
+                }
+                else if (r >= dialInnerR)
+                {
+                    float dialNorm = Mathf.Clamp01((r - dialInnerR) / (grooveInnerR - dialInnerR));
+                    float dialEdge = MathF.Abs(dialNorm - 0.5f) * 2f;
+                    col = Color.Lerp(parchmentDial, parchmentRimShade, dialEdge * 0.45f);
+
+                    // 15° ve 45° koyu kahve derece çentikleri (0° = +Y Kuzey)
+                    float thetaRad = MathF.Atan2(px, py);
+                    float thetaDeg = thetaRad * (180f / MathF.PI);
+
+                    float step15 = ((thetaDeg % 15f) + 15f) % 15f;
+                    if (step15 > 7.5f) step15 = 15f - step15;
+                    float arc15 = step15 * (MathF.PI / 180f) * r;
+
+                    float step45 = ((thetaDeg % 45f) + 45f) % 45f;
+                    if (step45 > 22.5f) step45 = 45f - step45;
+                    float arc45 = step45 * (MathF.PI / 180f) * r;
+
+                    float tick45Alpha = 0f;
+                    if (r >= 105.6f && r <= 112.5f)
                     {
-                        col = Color.Lerp(col, new Color(0.98f, 0.88f, 0.56f, 1f), 0.72f);
+                        tick45Alpha = Mathf.Clamp01(1.35f - arc45);
+                    }
+
+                    float tick15Alpha = 0f;
+                    if (r >= 108.3f && r <= 112.5f)
+                    {
+                        tick15Alpha = Mathf.Clamp01(0.95f - arc15);
+                    }
+
+                    float tickAlpha = MathF.Max(tick45Alpha, tick15Alpha * 0.88f);
+                    if (tickAlpha > 0.002f)
+                    {
+                        col = Color.Lerp(col, tickBrown, tickAlpha * 0.92f);
                     }
                 }
+                else
+                {
+                    col = darkRaftWood;
+                }
 
-                col.a = cov * 0.98f;
-                pixels[y * size + x] = col;
+                // 90° ana yönlerde dış ahşap pah üzerinde sade pirinç-bronz yön perçini (sarı patlama olmadan)
+                float distToMidWood = MathF.Abs(r - 117.6f);
+                if (distToMidWood < 2.2f && (MathF.Abs(px) < 2.2f || MathF.Abs(py) < 2.2f))
+                {
+                    float studCov = Mathf.Clamp01(1.8f - distToMidWood) * Mathf.Clamp01(1.8f - MathF.Min(MathF.Abs(px), MathF.Abs(py)));
+                    col = Color.Lerp(col, bronzeStud, studCov * 0.78f);
+                }
+
+                col.a = cov * 0.99f;
+                pixels[(y * size) + x] = col;
             }
         }
 
-        return CreateManagedSprite("SeaChart_BrassBezel", size, size, pixels, Vector4.zero);
+        return CreateManagedSprite("SeaChart_WoodDialBezel", size, size, pixels, Vector4.zero);
+    }
+
+    private static Sprite BuildMinimapInnerVignetteSprite()
+    {
+        const int size = 256;
+        var pixels = new Color32[size * size];
+        float c = size * 0.5f;
+        float startR = 68f;
+        float endR = 124f;
+
+        Color innerParchmentTint = new(0.46f, 0.35f, 0.20f, 1f);
+        Color deepEdgeShadow = new(0.14f, 0.09f, 0.05f, 1f);
+
+        for (int y = 0; y < size; y++)
+        {
+            float py = (y + 0.5f) - c;
+            for (int x = 0; x < size; x++)
+            {
+                float px = (x + 0.5f) - c;
+                float r = MathF.Sqrt((px * px) + (py * py));
+                if (r <= startR)
+                {
+                    pixels[(y * size) + x] = new Color32(0, 0, 0, 0);
+                    continue;
+                }
+
+                float t = Mathf.Clamp01((r - startR) / (endR - startR));
+                float smooth = t * t * (3f - (2f * t));
+                float alpha = smooth * 0.58f;
+                Color col = Color.Lerp(innerParchmentTint, deepEdgeShadow, smooth);
+                col.a = alpha;
+                pixels[(y * size) + x] = col;
+            }
+        }
+
+        return CreateManagedSprite("SeaChart_MinimapInnerVignette", size, size, pixels, Vector4.zero);
+    }
+
+    private static Sprite BuildScrollingNauticalGridSprite()
+    {
+        const int size = 256;
+        var pixels = new Color32[size * size];
+        Color gridInk = new(0.84f, 0.92f, 0.90f, 1f);
+        Color flowFoam = new(0.68f, 0.86f, 0.88f, 1f);
+
+        for (int y = 0; y < size; y++)
+        {
+            float ny = (float)y / size;
+            float gyMain = MathF.Abs(MathF.Sin(MathF.PI * y / 64f));
+            float gyHalf = MathF.Abs(MathF.Cos(MathF.PI * y / 64f));
+
+            for (int x = 0; x < size; x++)
+            {
+                float nx = (float)x / size;
+                float gxMain = MathF.Abs(MathF.Sin(MathF.PI * x / 64f));
+                float gxHalf = MathF.Abs(MathF.Cos(MathF.PI * x / 64f));
+
+                // 64px ana kartografik enlem-boylam çizgileri (0..256 tam periyodik)
+                float lineX = Mathf.Clamp01(1f - (gxMain / 0.048f));
+                float lineY = Mathf.Clamp01(1f - (gyMain / 0.048f));
+                float mainLine = MathF.Max(lineX, lineY);
+
+                // 32px kesik ikincil kartografik meridyeni
+                float dashX = MathF.Sin(2f * MathF.PI * ny * 16f) > 0.25f ? Mathf.Clamp01(1f - (gxHalf / 0.036f)) : 0f;
+                float dashY = MathF.Sin(2f * MathF.PI * nx * 16f) > 0.25f ? Mathf.Clamp01(1f - (gyHalf / 0.036f)) : 0f;
+                float minorLine = MathF.Max(dashX, dashY) * 0.45f;
+
+                // İnce akıntı akış dokusu (256x256 tam döngüsel harmonikler)
+                float c1 = MathF.Sin(2f * MathF.PI * ((nx * 2f) + (0.26f * MathF.Sin(2f * MathF.PI * ny * 2f))));
+                float c2 = MathF.Cos(2f * MathF.PI * ((ny * 3f) - (0.20f * MathF.Cos(2f * MathF.PI * nx * 2f))));
+                float contour = MathF.Abs(c1 + (c2 * 0.65f));
+                float flowAlpha = contour < 0.28f ? (1f - (contour / 0.28f)) * 0.34f : 0f;
+                float shimmer = (0.5f + (0.5f * MathF.Sin(2f * MathF.PI * ((nx * 4f) - (ny * 3f))))) * 0.12f;
+
+                float gridA = MathF.Max(mainLine * 0.78f, minorLine);
+                float totalA = Mathf.Clamp01(MathF.Max(gridA, flowAlpha + shimmer));
+
+                if (totalA <= 0.002f)
+                {
+                    pixels[(y * size) + x] = new Color32(0, 0, 0, 0);
+                    continue;
+                }
+
+                float gridWeight = gridA / MathF.Max(0.001f, totalA);
+                Color col = Color.Lerp(flowFoam, gridInk, Mathf.Clamp01(gridWeight));
+                col.a = totalA;
+                pixels[(y * size) + x] = col;
+            }
+        }
+
+        return CreateManagedSprite(
+            "SeaChart_ScrollingNauticalGrid",
+            size,
+            size,
+            pixels,
+            Vector4.zero,
+            TextureWrapMode.Repeat);
+    }
+
+    private static Sprite BuildFovConeSprite(int size)
+    {
+        var pixels = new Color32[size * size];
+        float c = size * 0.5f;
+        float maxR = c - 2f;
+        const float halfConeRad = 36f * (MathF.PI / 180f);
+
+        for (int y = 0; y < size; y++)
+        {
+            float py = (y + 0.5f) - c;
+            for (int x = 0; x < size; x++)
+            {
+                float px = (x + 0.5f) - c;
+                if (py <= 0f)
+                {
+                    pixels[(y * size) + x] = new Color32(0, 0, 0, 0);
+                    continue;
+                }
+
+                float r = MathF.Sqrt((px * px) + (py * py));
+                if (r < 4f || r > maxR)
+                {
+                    pixels[(y * size) + x] = new Color32(0, 0, 0, 0);
+                    continue;
+                }
+
+                float angFromNorth = MathF.Abs(MathF.Atan2(px, py));
+                if (angFromNorth > halfConeRad + 0.08f)
+                {
+                    pixels[(y * size) + x] = new Color32(0, 0, 0, 0);
+                    continue;
+                }
+
+                float angNorm = Mathf.Clamp01(angFromNorth / halfConeRad);
+                float angFade = 1f - (angNorm * angNorm * (3f - (2f * angNorm)));
+
+                float innerFade = Mathf.Clamp01((r - 4f) / 6f);
+                float radialNorm = Mathf.Clamp01((r - 4f) / (maxR - 4f));
+                float radialFade = (1f - radialNorm) * (1f - (radialNorm * 0.45f));
+
+                float alpha = innerFade * radialFade * angFade;
+                byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(alpha * 255f), 0, 255);
+                pixels[(y * size) + x] = new Color32(255, 255, 255, a);
+            }
+        }
+
+        return CreateManagedSprite("SeaChart_FovCone", size, size, pixels, Vector4.zero);
+    }
+
+    private static Sprite BuildDriftVectorSprite(int size)
+    {
+        var pixels = new Color32[size * size];
+        float c = size * 0.5f;
+        var tip = new Vector2(c, size - 3.5f);
+        var right = new Vector2(c + 7.5f, c + 1.5f);
+        var left = new Vector2(c - 7.5f, c + 1.5f);
+
+        for (int y = 0; y < size; y++)
+        {
+            float py = (y + 0.5f) - c;
+            for (int x = 0; x < size; x++)
+            {
+                float px = (x + 0.5f) - c;
+                var p = new Vector2(x + 0.5f, y + 0.5f);
+                float dHead = SdTriangle(p, tip, right, left);
+                float dShaft = SdRoundedBox(px, py + 5.0f, 2.2f, 9.0f, 0.8f);
+                float d = MathF.Min(dHead, dShaft);
+                float cov = Mathf.Clamp01(0.6f - d);
+                if (cov <= 0.002f)
+                {
+                    pixels[(y * size) + x] = new Color32(0, 0, 0, 0);
+                    continue;
+                }
+
+                float rim = Mathf.Clamp01(1.35f + d);
+                Color col = Color.Lerp(Color.white, new Color(0.12f, 0.07f, 0.02f, 1f), rim * 0.88f);
+                col.a = cov;
+                pixels[(y * size) + x] = col;
+            }
+        }
+
+        return CreateManagedSprite("SeaChart_DriftVector", size, size, pixels, Vector4.zero);
     }
 
     private static Sprite BuildCircleMaskSprite(int size)
@@ -560,13 +821,19 @@ internal static class ParchmentProceduralArt
         return -Mathf.Sqrt(d.x) * Mathf.Sign(d.y);
     }
 
-    private static Sprite CreateManagedSprite(string name, int width, int height, Color32[] pixels, Vector4 border)
+    private static Sprite CreateManagedSprite(
+        string name,
+        int width,
+        int height,
+        Color32[] pixels,
+        Vector4 border,
+        TextureWrapMode wrapMode = TextureWrapMode.Clamp)
     {
         var tex = new Texture2D(width, height, TextureFormat.RGBA32, mipChain: false)
         {
             name = name + "_Tex",
             filterMode = FilterMode.Bilinear,
-            wrapMode = TextureWrapMode.Clamp,
+            wrapMode = wrapMode,
             hideFlags = HideFlags.HideAndDontSave,
         };
         tex.SetPixels32(pixels);
@@ -602,6 +869,10 @@ internal static class ParchmentProceduralArt
         CartographicSeaBackdropSprite = null;
         CartographicGridOverlaySprite = null;
         BrassBezelFrame = null;
+        MinimapInnerVignetteSprite = null;
+        ScrollingNauticalGridSprite = null;
+        FovConeSprite = null;
+        DriftVectorSprite = null;
         MinimapCircularMask = null;
         WoodInsetPanel = null;
         WoodButtonSprite = null;

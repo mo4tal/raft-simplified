@@ -1,7 +1,7 @@
-# 🛡️ `RaftQoL` (`v1.3.0`) — Bildirim Birleştirici, 2x Zırh Savunması & Oyuncu Envanteri Sıralama
+# 🛡️ `RaftQoL` (`v1.3.1`) — Bildirim Birleştirici, 2x Zırh Savunması & Oyuncu Envanteri Sıralama
 
 Plugin GUID: `com.mo4tal.raft.raft-qol`  
-Sürüm: `1.3.0`  
+Sürüm: `1.3.1`  
 Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
 **RaftQoL**, Raft'ın vanilla görsel dilini ve kayıt dosyası (`.rgd`) uyumluluğunu hiç bozmadan üç temel oynanış iyileştirmesi sunar:
@@ -28,7 +28,8 @@ Hedef: Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 - `[ArmoredDefense]`: `EnableArmoredBlockDefense`, `ArmoredEffectiveHealthMultiplier` (`2.0`), `IncludeReinforcedFoundations`, `IncludeSolidTier3Foundations`, `BroadcastGlobalAttackAlerts`, `MirrorAttackAlertsToChat` (`false`), `GlobalAttackAlertCooldownSeconds`
 - `[InventorySort]`: `EnablePlayerInventorySortButton`, `TopUpHotbarStacksOnSort`, `IncludeHotbarInFullSort`, `InventorySortHotkey`, `SortButtonOffsetX`, `SortButtonOffsetY`
 
-### `v1.3.0` İyileştirmeleri
+### `v1.3.1` İyileştirmeleri
+- **Modal / Altyazı Uyumu, `O(1)` Sohbet Çıkışı & Tam Önbellekli Ofsetler:** `SeaChartHudAndModalController.IsMapModalOpen` veya `Dialogue_UI.IsShowingDialogue` açıkken Sırala butonu ve kısayol tetiklemesi örtüşmeyi önlemek için otomatik gizlenir; `SortButtonOffsetX/Y` değerleri `CachedSortRuntimeOptions` içinde önbelleğe alınarak her kare `0 B/frame` çalışır ve `[RSG|1|...]` saldırı düşüm prefix'i ilk karakterden `O(1)` çıkış yapar.
 - **Panel-İçi Doğru Sağ Üst Sırala Butonu Yerleşimi (`InventoryHeaderLayoutMath`):** Önceki sürümde dev `PlayerInventory` kök nesnesine bağlandığı için panonun dışında havada kalan Sırala (`[↓≡]`) butonu artık gerçek kahverengi **"Envanter"** panelini (`RectTransform` sınırları ve başlık metni/slot ızgarası ölçümleriyle) doğrudan ebeveyn alır ve tıpkı sandıklardaki ("Depo") gibi sağ üst başlık şeridine sıfır çakışmayla oturur.
 - **Tüm Çözünürlüklere Uyarlı Konumlandırma & `0 B/frame` Önbellek:** `4:3`, `16:10` Steam Deck, `16:9` ve `21:9` / `32:9` ekranlarda panel boyutu, sırt çantası genişletmesi (`SetBackpackActiveSlots`) veya `SortButtonOffsetX/Y` değiştikçe tek seferlik yeniden hizalar; durağan karelerde bellek tahsisatı `0 B/frame` düzeyindedir ve prosedürel ikon varlıkları `ReleaseAssets()` ile serbest bırakılır.
 - **Sürekli Korunan Özellikler (`v1.2.0`):** `BarrelLootBoost` sağ üst Toast bildirim köprüsü entegrasyonu, `KeybindInterface.AssigningKey` koruması ve Linux/Proton `NotoSemiCondensedRussian*` font eşliği.

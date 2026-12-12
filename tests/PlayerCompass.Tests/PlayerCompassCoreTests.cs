@@ -443,4 +443,30 @@ public class PlayerCompassCoreTests
         Assert.True(float.IsFinite(nanSafe.SafeScale));
         Assert.InRange(nanSafe.SafeScale, 0.70f, 1.60f);
     }
+
+    [Fact]
+    public void EmergencyPulseAndLabel_ProducesRedAmberPulseAndWarningPrefixWithoutThrowingOnNaN()
+    {
+        CompassMath.EvaluateEmergencyPulseColor(0f, isDowned: true, isCritical: false, out byte dr0, out byte dg0, out byte db0, out float da0);
+        CompassMath.EvaluateEmergencyPulseColor(0.32f, isDowned: true, isCritical: false, out byte dr1, out byte dg1, out byte db1, out float da1);
+        Assert.True(dr0 >= 230 && dr1 >= 230);
+        Assert.True(db0 < 80 && db1 < 80);
+        Assert.NotEqual(dg0, dg1);
+        Assert.InRange(da0, 0.85f, 1.0f);
+        Assert.InRange(da1, 0.85f, 1.0f);
+
+        CompassMath.EvaluateEmergencyPulseColor(float.NaN, isDowned: false, isCritical: true, out byte cr, out byte cg, out byte cb, out float ca);
+        Assert.True(cr >= 220 && cg >= 80 && cb < 100);
+        Assert.InRange(ca, 0.85f, 1.0f);
+
+        CompassMath.EvaluateEmergencyPulseColor(1.0f, isDowned: false, isCritical: false, out byte hr, out byte hg, out byte hb, out float ha);
+        Assert.Equal(250, hr);
+        Assert.Equal(245, hg);
+        Assert.Equal(233, hb);
+        Assert.Equal(1f, ha);
+
+        Assert.Equal("⚠ Tromb", CompassMath.FormatEmergencyPlayerLabel("Tromb", supportsWarningGlyph: true));
+        Assert.Equal("[!] Tromb", CompassMath.FormatEmergencyPlayerLabel("Tromb", supportsWarningGlyph: false));
+        Assert.Equal("⚠ Arkadaş", CompassMath.FormatEmergencyPlayerLabel("", supportsWarningGlyph: true));
+    }
 }

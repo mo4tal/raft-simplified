@@ -346,4 +346,55 @@ public static class CompassMath
 
         return CompassTickKind.MinorFiveDegree;
     }
+
+    /// <summary>
+    /// Baygın (isDowned) veya kritik (isCritical) co-op arkadaşları için nabız yapan kırmızı-kehribar renk üretir.
+    /// </summary>
+    public static void EvaluateEmergencyPulseColor(
+        float unscaledTimeSeconds,
+        bool isDowned,
+        bool isCritical,
+        out byte r,
+        out byte g,
+        out byte b,
+        out float alphaScale)
+    {
+        if (!isDowned && !isCritical)
+        {
+            r = 250;
+            g = 245;
+            b = 233;
+            alphaScale = 1f;
+            return;
+        }
+
+        float safeTime = float.IsNaN(unscaledTimeSeconds) || float.IsInfinity(unscaledTimeSeconds)
+            ? 0f
+            : unscaledTimeSeconds;
+
+        float freq = isDowned ? 4.8f : 3.0f;
+        float phase = 0.5f + (0.5f * MathF.Sin(safeTime * freq));
+
+        float r0 = isDowned ? 236f : 226f;
+        float g0 = isDowned ? 54f : 86f;
+        float b0 = isDowned ? 44f : 52f;
+
+        float r1 = 250f;
+        float g1 = isDowned ? 174f : 192f;
+        float b1 = isDowned ? 52f : 68f;
+
+        r = (byte)Math.Clamp((int)MathF.Round(r0 + ((r1 - r0) * phase)), 0, 255);
+        g = (byte)Math.Clamp((int)MathF.Round(g0 + ((g1 - g0) * phase)), 0, 255);
+        b = (byte)Math.Clamp((int)MathF.Round(b0 + ((b1 - b0) * phase)), 0, 255);
+        alphaScale = (isDowned ? 0.86f : 0.88f) + ((isDowned ? 0.14f : 0.12f) * phase);
+    }
+
+    /// <summary>
+    /// Acil durum co-op arkadaşı etiketi üretir (yalnızca önbellek dolumunda çağrılmalıdır).
+    /// </summary>
+    public static string FormatEmergencyPlayerLabel(string? playerName, bool supportsWarningGlyph = true)
+    {
+        string clean = string.IsNullOrWhiteSpace(playerName) ? "Arkadaş" : playerName.Trim();
+        return supportsWarningGlyph ? string.Concat("⚠ ", clean) : string.Concat("[!] ", clean);
+    }
 }

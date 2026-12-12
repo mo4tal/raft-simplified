@@ -53,7 +53,7 @@ internal static class I2IntegrationManager
 
     public static bool IsTurkishCurrentlyActive()
     {
-        bool enabled = Plugin.Settings != null && Plugin.Settings.Enabled.Value;
+        bool enabled = Plugin.Settings != null && Plugin.Settings.CachedEnabled;
         return LocalizationLifecycleGuard.EvaluateIsTurkishActive(enabled, ReadCurrentLanguageRaw);
     }
 
@@ -77,7 +77,7 @@ internal static class I2IntegrationManager
             RegisterTurkishIntoAllSources();
             FontFallbackManager.EnsureInitialized();
 
-            if (Plugin.Settings.AutoSelectTurkishOnStartup.Value)
+            if (Plugin.Settings.CachedAutoSelectTurkishOnStartup)
             {
                 ActivateTurkishLanguage();
             }
@@ -116,7 +116,7 @@ internal static class I2IntegrationManager
         _isUpdatingSources = true;
         try
         {
-            if (Plugin.Settings != null && Plugin.Settings.Enabled.Value)
+            if (Plugin.Settings != null && Plugin.Settings.CachedEnabled)
             {
                 RegisterTurkishIntoAllSources();
                 FontFallbackManager.RefreshAfterSourceUpdate();
@@ -148,7 +148,7 @@ internal static class I2IntegrationManager
     {
         if (_isHandlingLocalizeEvent ||
             Plugin.Settings == null ||
-            !Plugin.Settings.Enabled.Value ||
+            !Plugin.Settings.CachedEnabled ||
             !LifecycleGuard.TryEnterLocalizeEvent())
         {
             return;
@@ -192,7 +192,7 @@ internal static class I2IntegrationManager
     {
         if (_isRegisteringSources ||
             Plugin.Settings == null ||
-            !Plugin.Settings.Enabled.Value ||
+            !Plugin.Settings.CachedEnabled ||
             !LifecycleGuard.TryEnterRegisteringSources())
         {
             return;
@@ -231,7 +231,7 @@ internal static class I2IntegrationManager
 
     public static void ToggleTurkishLanguage()
     {
-        if (Plugin.Settings == null || !Plugin.Settings.Enabled.Value || _isActivatingLanguage)
+        if (Plugin.Settings == null || !Plugin.Settings.CachedEnabled || _isActivatingLanguage)
         {
             return;
         }
@@ -289,7 +289,7 @@ internal static class I2IntegrationManager
     public static void ActivateTurkishLanguage()
     {
         if (Plugin.Settings == null ||
-            !Plugin.Settings.Enabled.Value ||
+            !Plugin.Settings.CachedEnabled ||
             _isActivatingLanguage ||
             !LifecycleGuard.TryEnterActivatingLanguage())
         {

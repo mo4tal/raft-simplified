@@ -93,6 +93,11 @@ internal static class ProgressionCachePatches
     [HarmonyPrefix]
     private static bool HandleChatMessageInputPrefix(string text, Network_UserId textWriterSteamID)
     {
+        if (string.IsNullOrEmpty(text) || text[0] != '[')
+        {
+            return true;
+        }
+
         try
         {
             if (GlobalSyncProtocol.TryDecode(text, out GlobalSyncPayload? payload) && payload != null)

@@ -9,8 +9,8 @@ internal static class StoryTerms
         // === Giriş, Öncü Gözcü Kuralları ve Not Defteri Kapağı ===
         const string prologueText =
             "Daha önce duyduysan sözümü kes: tüm fırtınaların anası kopmadan altı gün önce, on beş sal kara bulmak umuduyla denize açıldı.\n\n" +
-            "Hazırlanmamız üç ay sürdü. Fırtınanın bizi paramparça edip dört bir yana savurması ise yalnızca dört gün.\n \n" +
-            "Şimdi geriye bir tek ben, Salım, dalgaların sesi ve karnımın gurultusu kaldı. Karamsarlığa kapılırdım ama sanırım az önce bir köpekbalığı gördüm.\n \n" +
+            "Hazırlanmamız üç ay sürdü. Fırtınanın bizi paramparça edip dört bir yana savurması ise yalnızca dört gün.\n\n" +
+            "Şimdi geriye bir tek ben, Salım, dalgaların sesi ve karnımın gurultusu kaldı. Karamsarlığa kapılırdım ama sanırım az önce bir köpekbalığı gördüm.\n\n" +
             "İşe koyulma vakti.";
 
         d["Story/Prologue"] = prologueText;
@@ -56,7 +56,7 @@ internal static class StoryTerms
             "9 Oca ~Cuckoo gerçekleri kabullenmiyor.\n" +
             "2 Şub ~Uzaktan silah sesleri. Tangaroa Şehri mi?\n" +
             "14 Şub ~Sparrow'un telsizi. Selene'de mi?\n" +
-            "6 Mar ~Yeni bir yardım çağrısı. Varuna Point. Kayıp çocuk?\n" +
+            "6 Mar ~Yeni bir yardım çağrısı. Varuna Noktası. Kayıp çocuk?\n" +
             "16 Nis ~Salcılar UTOPIA hayali kuruyor. Boş bir umut.";
 
         // === Vasagatan ===
@@ -223,9 +223,9 @@ internal static class StoryTerms
             "Salcılar geldiğinde onları bizimle birlikte açlığa terk edebilirdim. Ama yapmadım. Tek doğru karar Tangaroa'yı dalgalara terk etmekti.\n\n" +
             "Şimdi burada, bir zamanlar dünyayı yöneten iki düzine aptalla birlikte köprü üstünde kilitli kalacağım. Merak etmeyin. Sonumuz gelmeden günahlarımızın bedelini ödeyeceğiz.\n~Kaptan Tulley";
 
-        // === Varuna Point ===
+        // === Varuna Noktası ===
         d["Story/Varuna/Grabber1"] =
-            "Varuna Point delik deşik bir yer. Fark edilmeden dolaşmayı çok kolaylaştırıyor.\n\n" +
+            "Varuna Noktası delik deşik bir yer. Fark edilmeden dolaşmayı çok kolaylaştırıyor.\n\n" +
             "Bugün bir çekiç yürüttüm. Dün de ustabaşının zulasından kurutulmuş et almıştım. Yiyecek aşırmak o kadar eğlenceli değil, sonunda bozuluyor. Geveze sondajcıdan aldığım saat çok daha heyecan vericiydi.\n\n" +
             "Bu gece çok daha iyi bir şey kapmak istiyorum.";
         d["Story/Varuna/Grabber2"] =

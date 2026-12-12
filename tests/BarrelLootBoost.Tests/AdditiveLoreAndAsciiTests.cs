@@ -333,4 +333,26 @@ public class AdditiveLoreAndAsciiTests
         Assert.True(onLatestDefault.CanNavigatePreviousLore);
         Assert.False(onLatestDefault.CanNavigateNextLore);
     }
+
+    [Fact]
+    public void LoreAndStageGuidance_UseAlignedTurkishLocalizationTerms()
+    {
+        LoreChapter? varunaChapter = LoreCatalog.GetById(12);
+        Assert.NotNull(varunaChapter);
+        Assert.Contains("Varuna Noktası", varunaChapter!.StoryText, StringComparison.Ordinal);
+        Assert.Contains("Elektrikli Eritme Fırını", varunaChapter.NextHint, StringComparison.Ordinal);
+        Assert.Contains("Pil Şarj Cihazı", varunaChapter.NextHint, StringComparison.Ordinal);
+
+        string hybridStage3 = ProgressionEvaluator.GetNextStageGuidance(
+            ProgressionStage.Stage3_BiofuelIndustry,
+            new ProgressionOptions(true, ProgressionMode.Hybrid));
+        Assert.Contains("Elektrikli Eritme Fırını", hybridStage3, StringComparison.Ordinal);
+        Assert.Contains("Pil Şarj Cihazı", hybridStage3, StringComparison.Ordinal);
+        Assert.Contains("Varuna Noktası", hybridStage3, StringComparison.Ordinal);
+
+        string storyStage3 = ProgressionEvaluator.GetNextStageGuidance(
+            ProgressionStage.Stage3_BiofuelIndustry,
+            new ProgressionOptions(true, ProgressionMode.StoryOnly));
+        Assert.Contains("Varuna Noktası", storyStage3, StringComparison.Ordinal);
+    }
 }

@@ -23,5 +23,6 @@
     <Compile Include="..\..\mods\SeaChart\Core\WaypointRegistry.cs" Link="Core\WaypointRegistry.cs" />
     <Compile Include="..\..\mods\SeaChart\Core\SeaChartSyncProtocol.cs" Link="Core\SeaChartSyncProtocol.cs" />
     <Compile Include="..\..\mods\SeaChart\Core\MapViewportMath.cs" Link="Core\MapViewportMath.cs" />
+    <Compile Include="..\..\mods\SeaChart\Core\SeaChartAtmosphereMath.cs" Link="Core\SeaChartAtmosphereMath.cs" />
   </ItemGroup>
 </Project>

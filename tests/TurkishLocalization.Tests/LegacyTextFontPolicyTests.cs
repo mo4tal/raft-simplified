@@ -55,6 +55,12 @@ public class LegacyTextFontPolicyTests
     [InlineData("EŞYA", true)]
     [InlineData("Yün", true)]
     [InlineData("ÜRÜN", true)]
+    [InlineData("âlem", true)]
+    [InlineData("ÂLEM", true)]
+    [InlineData("îman", true)]
+    [InlineData("ÎMAN", true)]
+    [InlineData("sükût", true)]
+    [InlineData("SÜKÛT", true)]
     public void ContainsTurkishSpecificCharacters_DetectsAllTurkishDiacritics(string? text, bool expected)
     {
         Assert.Equal(expected, LegacyTextFontPolicy.ContainsTurkishSpecificCharacters(text));
@@ -134,13 +140,61 @@ public class LegacyTextFontPolicyTests
     [InlineData("x4")]
     [InlineData("12/20")]
     [InlineData("75%")]
-    [InlineData("")]
     public void ShouldPreserveOriginalSlotOrCounterFont_WhenNoI2LocalizeAndNumericOnly_ReturnsTrue(string text)
     {
         bool preserve = LegacyTextFontPolicy.ShouldPreserveOriginalSlotOrCounterFont(
             text: text,
             objectName: "Text",
             hasI2Localize: false);
+
+        Assert.True(preserve);
+    }
+
+    [Theory]
+    [InlineData(null, "Text")]
+    [InlineData("", "Text")]
+    [InlineData("   ", "Text")]
+    [InlineData("\t\n ", "InputText")]
+    [InlineData("", "Placeholder")]
+    [InlineData(null, "Label")]
+    [InlineData("", "SubtitleText")]
+    public void ShouldPreserveOriginalSlotOrCounterFont_WhenOrdinaryEmptyOrWhitespaceText_ReturnsFalse(
+        string? text,
+        string objectName)
+    {
+        bool preserve = LegacyTextFontPolicy.ShouldPreserveOriginalSlotOrCounterFont(
+            text: text,
+            objectName: objectName,
+            hasI2Localize: false);
+
+        Assert.False(preserve);
+    }
+
+    [Theory]
+    [InlineData(null, "Text", null, null, true)]
+    [InlineData("", "Text", null, null, true)]
+    [InlineData(null, "AmountText", null, null, false)]
+    [InlineData("", "DraggingText", null, null, false)]
+    [InlineData("", "CraftAmountText", null, null, false)]
+    [InlineData(null, "Text", "costLabel", null, false)]
+    [InlineData("", "Text", null, "Slot", false)]
+    [InlineData(null, "Text", null, "Hotbar", false)]
+    [InlineData("", "Text", null, "ItemCostBox", false)]
+    [InlineData("", "Text", null, "UI_Cost", false)]
+    public void ShouldPreserveOriginalSlotOrCounterFont_WhenEmptyOrNullInRealSlotOrCounter_ReturnsTrue(
+        string? text,
+        string objectName,
+        string? fieldName,
+        string? hierarchyName,
+        bool isSlotOrCounterComponent)
+    {
+        bool preserve = LegacyTextFontPolicy.ShouldPreserveOriginalSlotOrCounterFont(
+            text: text,
+            objectName: objectName,
+            fieldName: fieldName,
+            hierarchyComponentOrPath: hierarchyName,
+            hasI2Localize: false,
+            isSlotOrCounterComponent: isSlotOrCounterComponent);
 
         Assert.True(preserve);
     }

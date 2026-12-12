@@ -94,7 +94,8 @@ internal static class PlayerInventorySortPatches
                 sortOpts.SortHotkey == KeyCode.None ||
                 CanvasHelper.ActiveMenu != MenuType.Inventory ||
                 ChatTextFieldController.IsChatWindowSelected ||
-                KeybindInterface.AssigningKey)
+                KeybindInterface.AssigningKey ||
+                PlayerInventorySorterRuntime.IsUiOverlayBlockingSort())
             {
                 return;
             }

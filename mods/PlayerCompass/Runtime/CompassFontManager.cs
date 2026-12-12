@@ -22,6 +22,8 @@ internal static class CompassFontManager
     private static Material? _shadowedMaterial;
     private static bool _isEnsuringI2Sources;
 
+    public static bool SupportsWarningGlyph { get; private set; }
+
     public static TMP_FontAsset? GetOrCreateCrispFont(out Material? sharedShadowMaterial)
     {
         if (_primaryFontAsset != null)
@@ -38,6 +40,7 @@ internal static class CompassFontManager
             _primaryFontAsset = sharedFallback;
             _shadowedMaterial = CreateCrispUnderlayShadowMaterial(sharedFallback.material);
             sharedShadowMaterial = _shadowedMaterial ?? sharedFallback.material;
+            ProbeWarningGlyph(_primaryFontAsset);
             return _primaryFontAsset;
         }
 
@@ -74,6 +77,7 @@ internal static class CompassFontManager
                     _primaryFontAsset = created;
                     _shadowedMaterial = CreateCrispUnderlayShadowMaterial(created.material);
                     sharedShadowMaterial = _shadowedMaterial ?? created.material;
+                    ProbeWarningGlyph(_primaryFontAsset);
                     return _primaryFontAsset;
                 }
             }
@@ -89,11 +93,30 @@ internal static class CompassFontManager
             _primaryFontAsset = existingGameTmp;
             _shadowedMaterial = CreateCrispUnderlayShadowMaterial(existingGameTmp.material);
             sharedShadowMaterial = _shadowedMaterial ?? existingGameTmp.material;
+            ProbeWarningGlyph(_primaryFontAsset);
             return _primaryFontAsset;
         }
 
         sharedShadowMaterial = null;
         return null;
+    }
+
+    private static void ProbeWarningGlyph(TMP_FontAsset? font)
+    {
+        SupportsWarningGlyph = false;
+        if (font == null)
+        {
+            return;
+        }
+
+        try
+        {
+            SupportsWarningGlyph = font.HasCharacter('\u26A0', searchFallbacks: true, tryAddCharacter: true);
+        }
+        catch
+        {
+            SupportsWarningGlyph = false;
+        }
     }
 
     public static void ReleaseOnApplicationQuit()
@@ -112,6 +135,7 @@ internal static class CompassFontManager
         }
 
         _primaryFontAsset = null;
+        SupportsWarningGlyph = false;
     }
 
     private static TMP_FontAsset? TryFindSharedTurkishTmpFallback()

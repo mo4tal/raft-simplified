@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using RaftSimplified.RaftQoL.Configuration;
 using RaftSimplified.RaftQoL.Core;
@@ -81,6 +82,9 @@ internal static class PlayerInventorySorterRuntime
     private static float _lastSyncCanvasScale = -1f;
     private static float _lastSyncPanelW = -1f;
     private static float _lastSyncPanelH = -1f;
+    private static bool _hiddenByOverlay;
+    private static bool _seaChartProbeDone;
+    private static Func<bool>? _seaChartModalOpenFn;
 
     // Prosedurel fallback [↓≡] kare dugme varliklari (kapanista ReleaseAssets() ile temizlenir)
     private static Texture2D? _fallbackButtonTex;
@@ -215,6 +219,18 @@ internal static class PlayerInventorySorterRuntime
             return;
         }
 
+        bool blocked = IsUiOverlayBlockingSort();
+        if (blocked != _hiddenByOverlay)
+        {
+            _hiddenByOverlay = blocked;
+            SetAttachedButtonEnabledOnInventory(playerInventory, enabled: !blocked);
+        }
+
+        if (blocked)
+        {
+            return;
+        }
+
         float canvasScale = ResolveCanvasScaleFactor(playerInventory);
         float panelW = _attachedPanelRect != null ? _attachedPanelRect.rect.width : 0f;
         float panelH = _attachedPanelRect != null ? _attachedPanelRect.rect.height : 0f;
@@ -283,6 +299,41 @@ internal static class PlayerInventorySorterRuntime
         _lastSyncCanvasScale = -1f;
         _lastSyncPanelW = -1f;
         _lastSyncPanelH = -1f;
+        _hiddenByOverlay = false;
+    }
+
+    internal static bool IsUiOverlayBlockingSort()
+    {
+        if (Dialogue_UI.IsShowingDialogue)
+        {
+            return true;
+        }
+
+        if (!_seaChartProbeDone && Raft_Network.WorldHasBeenRecieved)
+        {
+            _seaChartProbeDone = true;
+            try
+            {
+                Type? seaChartType = AccessTools.TypeByName("RaftSimplified.SeaChart.Runtime.SeaChartHudAndModalController");
+                MethodInfo? getter = seaChartType?.GetProperty(
+                    "IsMapModalOpen",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+                    ?.GetGetMethod(nonPublic: true);
+                if (getter != null)
+                {
+                    _seaChartModalOpenFn = Delegate.CreateDelegate(
+                        typeof(Func<bool>),
+                        getter,
+                        throwOnBindFailure: false) as Func<bool>;
+                }
+            }
+            catch
+            {
+                _seaChartModalOpenFn = null;
+            }
+        }
+
+        return _seaChartModalOpenFn != null && _seaChartModalOpenFn();
     }
 
     public static void ReleaseAssets()
@@ -1025,7 +1076,9 @@ internal static class PlayerInventorySorterRuntime
             return;
         }
 
-        if (enabled)
+        bool blocked = IsUiOverlayBlockingSort();
+        _hiddenByOverlay = enabled && blocked;
+        if (enabled && !blocked)
         {
             bool gamepad = SimpleMonoBehaviourSingleton<CustomInputConfig>.Instance != null &&
                            SimpleMonoBehaviourSingleton<CustomInputConfig>.Instance.Gamepad;
@@ -1051,9 +1104,10 @@ internal static class PlayerInventorySorterRuntime
             return;
         }
 
+        CachedSortRuntimeOptions sortOpts = Plugin.Settings.SortRuntimeOptions;
         _attachedButtonRect.anchoredPosition = _baseAnchoredPos + new Vector2(
-            Plugin.Settings.SortButtonOffsetX.Value,
-            Plugin.Settings.SortButtonOffsetY.Value);
+            sortOpts.SortButtonOffsetX,
+            sortOpts.SortButtonOffsetY);
     }
 
     private static void CleanupButtonListeners()

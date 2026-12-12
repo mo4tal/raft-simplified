@@ -13,11 +13,12 @@ namespace RaftSimplified.SeaChart;
 [BepInDependency("com.mo4tal.raft.turkish-localization", BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency("com.mo4tal.raft.barrel-loot-boost", BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency("com.mo4tal.raft.player-compass", BepInDependency.DependencyFlags.SoftDependency)]
+[BepInDependency("com.mo4tal.raft.crew-status-hud", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.sea-chart";
     public const string PluginName = "SeaChart";
-    public const string PluginVersion = "1.1.0";
+    public const string PluginVersion = "1.2.0";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static SeaChartConfig Settings { get; private set; } = null!;

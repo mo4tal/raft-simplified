@@ -27,16 +27,17 @@ import config  # noqa: E402
 
 HAS_RAFT_INSTALL = config.RAFT_ASSEMBLY_CSHARP.is_file()
 
-# v3.2.0 koleksiyonundaki 8 mod: ad -> (GUID, sürüm)
+# v3.3.0 koleksiyonundaki 9 mod: ad -> (GUID, sürüm)
 EXPECTED_MODS: dict[str, tuple[str, str]] = {
-    "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.1"),
-    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.0.3"),
-    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.1.1"),
-    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.1"),
-    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.3.0"),
-    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.1.0"),
-    "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.3"),
-    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.0.4"),
+    "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.2"),
+    "CrewStatusHud": ("com.mo4tal.raft.crew-status-hud", "1.0.0"),
+    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.0.4"),
+    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.1.2"),
+    "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.2"),
+    "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.3.1"),
+    "SeaChart": ("com.mo4tal.raft.sea-chart", "1.2.0"),
+    "StackSizeBoost": ("com.mo4tal.raft.stack-size-boost", "1.3.4"),
+    "TurkishLocalization": ("com.mo4tal.raft.turkish-localization", "1.1.0"),
 }
 
 # Varsayılan kısayollar: mod -> KeyCode listesi (KeyCode.None olanlar hariç)
@@ -47,6 +48,7 @@ EXPECTED_DEFAULT_HOTKEYS: dict[str, set[str]] = {
     "BarrelLootBoost": {"F8"},
     "HarvestEverything": {"F9"},
     "SeaChart": {"F10", "M"},
+    "CrewStatusHud": {"F11"},
 }
 
 _KEYCODE_BIND_RE = re.compile(
@@ -1604,14 +1606,13 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
 
     def test_chat_sync_wire_protocols_are_ascii_and_turkish_chat_has_fallback(self) -> None:
         # Ağ protokolü önekleri saf ASCII ve birbirinden ayrı olmalı (Windows <-> Linux/Proton eşliği).
+        protocol_files = sorted((PROJECT_ROOT / "mods").glob("*/Core/*SyncProtocol*.cs"))
+        self.assertGreaterEqual(len(protocol_files), 4, f"En az 4 SyncProtocol dosyası bekleniyordu: {protocol_files}")
         prefixes: dict[str, str] = {}
-        for rel in (
-            "mods/BarrelLootBoost/Core/GlobalSyncProtocol.cs",
-            "mods/HarvestEverything/Core/HarvestSyncProtocol.cs",
-            "mods/SeaChart/Core/SeaChartSyncProtocol.cs",
-        ):
-            text = (PROJECT_ROOT / rel).read_text(encoding="utf-8")
-            match = re.search(r'public const string Prefix = "([^"]+)";', text)
+        for proto_path in protocol_files:
+            rel = proto_path.relative_to(PROJECT_ROOT).as_posix()
+            text = proto_path.read_text(encoding="utf-8")
+            match = re.search(r'(?:public|internal|private)?\s*const\s+string\s+\w+\s*=\s*"(\[RS[^"]+)";', text)
             self.assertIsNotNone(match, f"Prefix sabiti bulunamadı: {rel}")
             prefix = match.group(1)  # type: ignore[union-attr]
             self.assertTrue(prefix.isascii(), f"Ağ öneki ASCII olmalı: {prefix}")
@@ -1837,11 +1838,11 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
 
 
 class TestV3SevenModSuiteContract(unittest.TestCase):
-    """v3.2.0: 8 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
+    """v3.3.0: 9 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
 
     def test_all_seven_mods_have_expected_identity_versions_and_tests(self) -> None:
         projects = {p.stem: p for p in config.list_mod_projects()}
-        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.2.0 listesiyle uyuşmuyor")
+        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.3.0 listesiyle uyuşmuyor")
 
         seen_guids: set[str] = set()
         for name, (guid, version) in EXPECTED_MODS.items():
@@ -1917,9 +1918,9 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
             for kind, extra in (("Full", ["--bepinex-zip", str(bep_zip)]), ("ModOnly", [])):
                 with self.subTest(kind=kind):
-                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.2.0-{kind}.zip"
+                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.3.0-{kind}.zip"
                     proc = run_script(
-                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.2.0", *extra, "--out", str(out_zip)
+                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.3.0", *extra, "--out", str(out_zip)
                     )
                     self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                     with zipfile.ZipFile(out_zip, "r") as zf:
@@ -1950,8 +1951,8 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
                         for readme in ("KURULUM-WINDOWS.txt", "KURULUM-LINUX.txt"):
                             text = zf.read(readme).decode("utf-8")
-                            self.assertIn("v3.2.0", text)
-                            self.assertIn("Mod DLL'leri (8)", text)
+                            self.assertIn("v3.3.0", text)
+                            self.assertIn("Mod DLL'leri (9)", text)
                             for name in EXPECTED_MODS:
                                 self.assertIn(f"{name}.dll", text)
                             for key_set in EXPECTED_DEFAULT_HOTKEYS.values():
@@ -2012,14 +2013,14 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
     def test_makefile_version_and_release_targets(self) -> None:
         makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.2\.0$")
+        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.3\.0$")
         self.assertIn("RaftSimplified-v$(VERSION)-Full.zip", makefile)
         self.assertIn("RaftSimplified-v$(VERSION)-ModOnly.zip", makefile)
         self.assertIn("SHA256SUMS-v$(VERSION).txt", makefile)
 
     def test_readme_documents_all_seven_mods_and_hotkeys(self) -> None:
         readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("v3.2.0", readme)
+        self.assertIn("v3.3.0", readme)
         for name in EXPECTED_MODS:
             self.assertIn(name, readme)
         for key_set in EXPECTED_DEFAULT_HOTKEYS.values():
@@ -2060,7 +2061,7 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
                 f"LocalizationManager.CurrentLanguage/Code getter çağrısı yasak (StackOverflow riski): {cs_path}",
             )
 
-        # 2) Diğer 6 modun tamamı TurkishLocalization için SoftDependency tanımlamalı (deterministik yükleme sırası).
+        # 2) Diğer 8 modun tamamı TurkishLocalization için SoftDependency tanımlamalı (deterministik yükleme sırası).
         for mod_name in EXPECTED_MODS:
             if mod_name == "TurkishLocalization":
                 continue
@@ -2289,6 +2290,267 @@ class TestV32ArchitectureAndRegressionContracts(unittest.TestCase):
                     r"ReleaseAll|ReleaseAssets|DestroyIfQuitting|DestroyInstance|Release\(",
                     f"{mod_name}/Plugin.cs OnDestroy içinde GPU/varlık temizliği çağrılmalıdır.",
                 )
+
+
+def _extract_cs_translation_entries(cs_paths: list[Path]) -> dict[str, str]:
+    """C# sözlük dosyalarındaki d["key"] = "..." + "..."; atamalarını ReDoS riski olmadan ayrıştırır."""
+    entries: dict[str, str] = {}
+    assign_re = re.compile(r'(?:d|dict)\["([^"]+)"\]\s*=')
+    esc_map = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\"}
+    for cs_path in cs_paths:
+        src = cs_path.read_text(encoding="utf-8")
+        i = 0
+        n = len(src)
+        while i < n:
+            m = assign_re.search(src, i)
+            if not m:
+                break
+            key = m.group(1)
+            j = m.end()
+            parts: list[str] = []
+            while j < n:
+                ch = src[j]
+                if ch == ";":
+                    j += 1
+                    break
+                if ch == '"':
+                    j += 1
+                    buf: list[str] = []
+                    while j < n:
+                        c2 = src[j]
+                        if c2 == "\\" and j + 1 < n:
+                            buf.append(esc_map.get(src[j + 1], src[j + 1]))
+                            j += 2
+                        elif c2 == '"':
+                            j += 1
+                            break
+                        else:
+                            buf.append(c2)
+                            j += 1
+                    parts.append("".join(buf))
+                elif ch == "/" and j + 1 < n and src[j + 1] == "/":
+                    nl = src.find("\n", j)
+                    j = n if nl < 0 else nl + 1
+                else:
+                    j += 1
+            entries[key] = "".join(parts)
+            i = j
+    return entries
+
+
+def _read_i2languages_text_terms(resources_assets_path: Path) -> dict[str, str]:
+    """resources.assets içindeki I2Languages tablosundan boş olmayan metin (TermType=0) terimlerini okur."""
+    import struct
+
+    data = resources_assets_path.read_bytes()
+    marker = b"\x0b\x00\x00\x00I2Languages\x00"
+    start = data.find(marker)
+    assert start >= 0, "resources.assets içinde I2Languages kaydı bulunamadı."
+
+    def read_str(offset: int) -> tuple[str, int]:
+        (length,) = struct.unpack_from("<i", data, offset)
+        offset += 4
+        text = data[offset : offset + length].decode("utf-8", errors="replace")
+        offset += (length + 3) & ~3
+        return text, offset
+
+    pos = start + len(marker) + 12  # padding/header sonrası mTerms uzunluğu
+    (count,) = struct.unpack_from("<i", data, pos)
+    pos += 4
+    assert 1000 < count < 10000, f"Beklenmeyen I2Languages mTerms sayısı: {count}"
+
+    terms: dict[str, str] = {}
+    for _ in range(count):
+        term, pos = read_str(pos)
+        (term_type,) = struct.unpack_from("<i", data, pos)
+        pos += 4
+        (lang_count,) = struct.unpack_from("<i", data, pos)
+        pos += 4
+        langs: list[str] = []
+        for _ in range(lang_count):
+            lang_text, pos = read_str(pos)
+            langs.append(lang_text)
+        (flag_count,) = struct.unpack_from("<i", data, pos)
+        pos += 4 + ((flag_count + 3) & ~3)
+        (touch_count,) = struct.unpack_from("<i", data, pos)
+        pos += 4
+        for _ in range(touch_count):
+            _, pos = read_str(pos)
+        if term_type == 0 and langs and langs[0]:
+            terms[term] = langs[0]
+    return terms
+
+
+class TestV330Contracts(unittest.TestCase):
+    """v3.3.0: CrewStatusHud ikili/protokol/font sözleşmesi, overlay uyumları ve %100 I2Languages kapsamı."""
+
+    @unittest.skipUnless(HAS_RAFT_INSTALL, "Yerel Steam Raft kurulumu bulunamadı (CI ortamı).")
+    def test_crew_status_hud_raft_binary_targets_exist(self) -> None:
+        expected_targets = [
+            ("Network_Player", "playerNameTextMesh"),
+            ("Network_Player", "visualName"),
+            ("Network_Player", "characterSettings"),
+            ("Network_Player", "currentModel"),
+            ("Network_Player", "steamID"),
+            ("Network_Player", "SetNameTagVisibility"),
+            ("Network_Player", "get_IsLocalPlayer"),
+            ("Network_Player", "get_Stats"),
+            ("Network_Player", "get_RessurectComponent"),
+            ("Network_Player", "get_BedComponent"),
+            ("Network_Player", "get_PlayerScript"),
+            ("PlayerStats", "stat_hunger"),
+            ("PlayerStats", "stat_thirst"),
+            ("PlayerStats", "stat_BonusHealth"),
+            ("PlayerStats", "stat_oxygen"),
+            ("PlayerStats", "hasDeathPrevention"),
+            ("RessurectComponent", "get_BeingCarried"),
+            ("RessurectComponent", "get_IsCarrying"),
+            ("BedComponent", "get_Sleeping"),
+            ("GeneralSettingsBox", "ShowNameTag"),
+            ("GeneralSettingsBox", "ApplyNameTagSettingToGame"),
+            ("ChatManager", "HandleChatMessageInput"),
+            ("ChatTextFieldController", "CreatePlayerJoinText"),
+            ("Dialogue_UI", "IsShowingDialogue"),
+        ]
+        members_cache: dict[str, set[str]] = {}
+        for type_name, member_name in expected_targets:
+            if type_name not in members_cache:
+                proc = run_script("inspect-raft.py", "show", type_name, "--json")
+                self.assertEqual(proc.returncode, 0, f"{type_name}: {proc.stderr}")
+                entries = json.loads(proc.stdout)
+                exact = [e for e in entries if e.get("full_name") == type_name or e.get("name") == type_name]
+                self.assertTrue(exact, f"{type_name} tam eşleşmesi bulunamadı")
+                names: set[str] = set()
+                for entry in exact:
+                    names |= {f["name"] for f in entry["fields"]} | {m["name"] for m in entry["methods"]}
+                members_cache[type_name] = names
+            self.assertIn(member_name, members_cache[type_name], f"{type_name}.{member_name} Assembly-CSharp.dll içinde yok")
+
+    def test_rsc_protocol_is_pure_ascii_and_disjoint_from_other_rs_prefixes(self) -> None:
+        crew_dir = PROJECT_ROOT / "mods" / "CrewStatusHud"
+        self.assertTrue(crew_dir.is_dir(), "mods/CrewStatusHud dizini eksik.")
+        cs_files = sorted(p for p in crew_dir.glob("**/*.cs") if "/obj/" not in p.as_posix() and "/bin/" not in p.as_posix())
+        combined = "\n".join(_strip_cs_comments_preserving_literals(p.read_text(encoding="utf-8")) for p in cs_files)
+
+        prefix_matches = re.findall(r'"(\[RSC\|[^"]*)"', combined)
+        self.assertTrue(prefix_matches, "CrewStatusHud içinde [RSC|1|... protokol öneki bulunamadı.")
+        for pfx in prefix_matches:
+            self.assertTrue(pfx.isascii(), f"[RSC] protokolü saf ASCII olmalı: {pfx}")
+            self.assertTrue(pfx.startswith("[RSC|1|"), f"Beklenen sürüm öneki [RSC|1|: {pfx}")
+
+        # Diğer [RS*|1|...] önekleriyle çakışmamalı
+        other_prefixes = ("[RSG|1|", "[RSH|1|BREAK|", "[RSM|1|")
+        for rsc_pfx in prefix_matches:
+            for other in other_prefixes:
+                self.assertFalse(rsc_pfx.startswith(other))
+                self.assertFalse(other.startswith(rsc_pfx))
+
+        # O(1) fast-exit ve InvariantCulture doğrulaması
+        self.assertRegex(combined, r"\[0\]\s*!=\s*'\['")
+        self.assertIn("InvariantCulture", combined)
+        self.assertIn("CrewStatusExternalApi", combined)
+        self.assertIn("TryGetPlayerSummary", combined)
+
+    def test_v330_ui_overlay_o1_exit_and_term_alignment_contracts(self) -> None:
+        # 1) Tüm ChatManager.HandleChatMessageInput prefix'lerinde O(1) '[' çıkışı olmalı
+        for rel in (
+            "mods/BarrelLootBoost/Patches/ProgressionCachePatches.cs",
+            "mods/HarvestEverything/Patches/HarvestToolAndWorldPatches.cs",
+            "mods/RaftQoL/Patches/ArmoredBlockDefensePatches.cs",
+        ):
+            src = _strip_cs_comments_preserving_literals((PROJECT_ROOT / rel).read_text(encoding="utf-8"))
+            self.assertIn("text[0] != '['", src, f"{rel}: O(1) '[' fast-exit eksik")
+
+        # 2) Modal harita & altyazı (Dialogue_UI) çakışmasızlık koruması
+        for rel in (
+            "mods/BarrelLootBoost/Runtime/BarrelStatusUiController.cs",
+            "mods/HarvestEverything/Runtime/HarvestHudController.cs",
+            "mods/RaftQoL/Runtime/PlayerInventorySorterRuntime.cs",
+        ):
+            src = _strip_cs_comments_preserving_literals((PROJECT_ROOT / rel).read_text(encoding="utf-8"))
+            self.assertIn("IsMapModalOpen", src, f"{rel}: SeaChart IsMapModalOpen uyumu eksik")
+            self.assertIn("Dialogue_UI.IsShowingDialogue", src, f"{rel}: Dialogue_UI.IsShowingDialogue uyumu eksik")
+
+        # 3) BarrelLootBoost terim tutarlılığı & inceltilmiş sesli harfler (ÂâÎîÛû)
+        lore_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Core" / "LoreCatalog.cs").read_text(encoding="utf-8")
+        )
+        prog_src = _strip_cs_comments_preserving_literals(
+            (PROJECT_ROOT / "mods" / "BarrelLootBoost" / "Core" / "ProgressionEvaluator.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("Varuna Noktası", lore_src)
+        self.assertNotIn("Varuna Point", lore_src)
+        self.assertIn("Varuna Noktası", prog_src)
+        self.assertNotIn("Varuna Point", prog_src)
+        for style_rel in (
+            "mods/BarrelLootBoost/Runtime/BarrelUiStyle.cs",
+            "mods/HarvestEverything/Runtime/HarvestHudController.cs",
+        ):
+            style_src = _strip_cs_comments_preserving_literals((PROJECT_ROOT / style_rel).read_text(encoding="utf-8"))
+            for ch in ("Â", "â", "Î", "î", "Û", "û"):
+                self.assertIn(ch, style_src, f"{style_rel}: prewarm karakteri eksik ({ch})")
+
+        # 4) CrewStatusHud font & SoftDependency sözleşmesi
+        crew_files = sorted(
+            p for p in (PROJECT_ROOT / "mods" / "CrewStatusHud").glob("**/*.cs")
+            if "/obj/" not in p.as_posix() and "/bin/" not in p.as_posix()
+        )
+        crew_combined = "\n".join(_strip_cs_comments_preserving_literals(p.read_text(encoding="utf-8")) for p in crew_files)
+        self.assertIn("com.mo4tal.raft.turkish-localization", crew_combined)
+        self.assertIn("RaftTurkishFallback_DynamicSDF", crew_combined)
+
+        # 5) SeaChart v1.2.0 & PlayerCompass v1.1.2 acil durum köprüsü ve terim tutarlılığı
+        sea_files = sorted(
+            p for p in (PROJECT_ROOT / "mods" / "SeaChart").glob("**/*.cs")
+            if "/obj/" not in p.as_posix() and "/bin/" not in p.as_posix()
+        )
+        compass_files = sorted(
+            p for p in (PROJECT_ROOT / "mods" / "PlayerCompass").glob("**/*.cs")
+            if "/obj/" not in p.as_posix() and "/bin/" not in p.as_posix()
+        )
+        sea_combined = "\n".join(_strip_cs_comments_preserving_literals(p.read_text(encoding="utf-8")) for p in sea_files)
+        compass_combined = "\n".join(_strip_cs_comments_preserving_literals(p.read_text(encoding="utf-8")) for p in compass_files)
+        self.assertNotIn("Asma Yapışkanı", sea_combined)
+        self.assertIn("TryGetPlayerSummary", sea_combined)
+        self.assertIn("TryGetPlayerSummary", compass_combined)
+
+    def test_turkish_localization_covers_all_story_voicelines_and_placeholders(self) -> None:
+        tr_core = PROJECT_ROOT / "mods" / "TurkishLocalization" / "Core"
+        cs_files = [tr_core / "TranslationCatalog.cs", *sorted((tr_core / "TranslationDictionary").glob("*.cs"))]
+        tr_dict = _extract_cs_translation_entries(cs_files)
+        self.assertGreaterEqual(
+            len(tr_dict),
+            1716,
+            f"TurkishLocalization v1.1.0 sözlüğü en az 1716 terim kapsamalıdır (bulunan: {len(tr_dict)}).",
+        )
+
+        resources_assets = config.RAFT_DIR / "Raft_Data" / "resources.assets"
+        if not resources_assets.is_file():
+            return
+
+        i2_terms = _read_i2languages_text_terms(resources_assets)
+        self.assertGreaterEqual(len(i2_terms), 1716)
+
+        missing = sorted(set(i2_terms) - set(tr_dict))
+        self.assertEqual(
+            missing,
+            [],
+            f"I2Languages içinde eksik {len(missing)} Türkçe terim var: {missing[:15]}",
+        )
+
+        ph_re = re.compile(r"\{\[[^\]]+\]\}|\{\d+\}")
+        ph_mismatches: list[tuple[str, list[str], list[str]]] = []
+        for term, en_text in i2_terms.items():
+            tr_text = tr_dict.get(term, "")
+            en_ph = sorted(ph_re.findall(en_text))
+            tr_ph = sorted(ph_re.findall(tr_text))
+            if en_ph != tr_ph:
+                ph_mismatches.append((term, en_ph, tr_ph))
+        self.assertEqual(
+            ph_mismatches,
+            [],
+            f"Yer tutucu ({{[...]}} / {{0}}) uyuşmazlığı tespit edildi: {ph_mismatches[:10]}",
+        )
 
 
 if __name__ == "__main__":

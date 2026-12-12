@@ -191,9 +191,10 @@ Bu rapor, yerel Steam Raft kurulumu (`~/.local/share/Steam/steamapps/common/Raft
   - Sahne olayları `Pickup.OnSceneEvent(SceneEvent)` üzerinden güvenli şekilde yakalanır.
 - **Vanilla Kısayol ve Arayüz Durumu Korumaları (`Cheat`, `KeybindInterface`, `CanvasHelper`):**
   - `Player.Update` içindeki vanilla `F1–F11` ve `Insert` kısayollarının tamamı `Cheat.UseCheats` kontrolü arkasındadır.
-  - Mod kısayolları (`Insert`, `F6`, `F7`, `F8`, `F9`, `F10`, `M`) yalnızca `!ChatTextFieldController.IsChatWindowSelected && !KeybindInterface.AssigningKey` durumunda işlenir; HUD görünürlüğü `CanvasHelper.UIState` (`F2` arayüz gizleme), `CanvasHelper.ActiveMenu` ve `Player.LocalPlayerIsDead` durumlarına uyar.
+  - Mod kısayolları (`Insert`, `F6`, `F7`, `F8`, `F9`, `F10`, `F11`, `M`) yalnızca `!ChatTextFieldController.IsChatWindowSelected && !KeybindInterface.AssigningKey` durumunda işlenir; HUD görünürlüğü `CanvasHelper.UIState` (`F2` arayüz gizleme), `CanvasHelper.ActiveMenu` ve `Player.LocalPlayerIsDead` durumlarına uyar.
+  - Altyazı ve modal örtüşme koruması için `Dialogue_UI.IsShowingDialogue` (alanlar: `subtitleText`, `displayText`, `backgroundImage`, `inputCancel`; `DisplayTextManager.Update()` de aynı statik bayrağı kullanır) ve `SeaChartHudAndModalController.IsMapModalOpen` denetlenir.
 
-### 2.14. Araştırma Masası, Üretim Menüsü, Harita Sisi/Adalar ve Kamera Katmanları (`SeaChart` & `v3.2.0` İkili Doğrulamaları)
+### 2.14. Araştırma Masası, Üretim Menüsü, Harita Sisi/Adalar ve Kamera Katmanları (`SeaChart` & `v3.2.0 / v3.3.0` İkili Doğrulamaları)
 
 - **Özel Eşya, `ItemInstance_Equipment` & Araştırma Masası (`ItemManager`, `RGD_ResearchTableWorld`, `ResearchMenuItem`, `Inventory_ResearchTable`, `CraftingMenu`):**
   - `ItemManager.GetAllItems()` her çağrıda koşulsuz olarak `LoadAllItems()` çağırdığı için `LoadAllItems`/`PreloadAllItems` postfix'leri içerisinden `ItemManager.GetAllItems()` çağrılamaz; bunun yerine `allAvailableItems` statik listesi doğrudan okunarak (`_isRegisteringItems` yeniden-giriş kilidiyle) mevcut `Compass` şablonundan klonlanan `SeaChart_Parchment` (`UniqueIndex = 24701`) `CraftingCategory.Navigation` altına kaydedilir. Araştırma Masası tarifi `2x VineGoo + 1x CopperIngot + 2x Feather + 4x Rope` şeklindedir.
@@ -211,7 +212,18 @@ Bu rapor, yerel Steam Raft kurulumu (`~/.local/share/Steam/steamapps/common/Raft
   - `ChunkManager.chunkPoints` (`Dictionary<ChunkPointType, List<ChunkPoint>>`) üzerinden keşfedilen ada konumları okunur; `WorldShiftManager.ResetToCenter` sonrası çalışan `ChunkManager.DelayedShift` gecikmesine karşı `0.18s` koruma penceresi uygulanır.
   - 2.5D sal kat planı `BlockCreator.CreateBlock` ve `BlockCreator.RemoveBlock` postfixes ile olay-tabanlı yenilenir.
   - Yarı-3D izometrik kamera (`Semi3DReliefRenderer`), `camera.enabled = false` disipliniyle su/UI katmanlarını dışlayıp yalnızca zamanlayıcı aralığında (`15 Hz`) manuel `Camera.Render()` çalıştırır.
-  - `CanvasHelper.OpenMenu(MenuType.PauseMenu, ...)` sırasında harita modalı `Esc` ile kapatıldıysa `LastEscCloseFrame` korumasıyla Pause menüsünün aynı karede açılması önlenir.
+  ### 2.15. Co-op Oyuncu Durumu, Dinamik Gökyüzü/Sal Telemetrisi ve `I2Languages` / Tabela İncelemeleri (`v3.3.0` Doğrulamaları)
+
+- **Oyuncu Baş Üstü Durum, Baygınlık, Taşınma & İsim Etiketi (`Network_Player`, `PlayerStats`, `RessurectComponent`, `BedComponent`, `GeneralSettingsBox`, `ChatTextFieldController`):**
+  - `Network_Player` üzerindeki durum alan ve metodları: `visualName`, `characterSettings`, `playerNameTextMesh`, `currentModel`, `steamID`, `get_IsLocalPlayer()`, `get_Stats()`, `get_RessurectComponent()`, `get_BedComponent()`, `get_PlayerScript()`, `SetNameTagVisibility()`, `Serialize_Create()`, `Serialize_Update()`, `Deserialize()`.
+  - `PlayerStats` alanları: `stat_hunger`, `stat_thirst`, `stat_BonusHealth`, `stat_oxygen`, `hasDeathPrevention`, `OnDeath`; metodları: `Damage()`, `Consume()`, `SendOnDeath()`, `UpdateUISliders()`, `HandleBonusSlider()`. `Stat_WellBeing.WellBeingLimit` (`0.15f`) kritik çentik eşiği barların %15 çizgisi için referans alınır.
+  - `RessurectComponent` (`get_BeingCarried()`, `get_IsCarrying()`, `StartCarryingPlayer()`, `StopCarryingPlayer()`, `PlaceInBed()`) ve `BedComponent` (`get_Sleeping()`, `Sleep()`, `StopSleep()`) ile baygın, taşınan ve uyuyan co-op oyuncuları belirlenir.
+  - `GeneralSettingsBox.ShowNameTag` ve `ApplyNameTagSettingToGame()` sayesinde `Network_Player.playerNameTextMesh` görünürlüğü mod/kısayol aç-kapa sonrasında vanilla ayarla senkron geri yüklenir; yeni katılan oyuncular `ChatTextFieldController.CreatePlayerJoinText()` kancasıyla `[RSC|1|REQ]` durum isteği tetikleyebilir (`SetVisualName` / `RetrieveAvatar` çift çağrısına karşı soğuma korumalı).
+- **Gökyüzü Saati, Sal Hızı, Ada Türleri & Ahşap Tabela (`AzureSkyController`, `Raft`, `ChunkPointType`, `TextWriterObject`, `I2Languages`):**
+  - `UnityEngine.AzureSky.AzureSkyController`: `timeOfDay` (`AzureSkyTimeOfDayComponent.GetTime()`, `setTimeByCurve`, `hourByCurve`), `TimelineGradientTime`, `get_IsDaytime()` alan/özellikleriyle günün saati okunarak `SeaChart` minimap deniz rengi tonlanır.
+  - `Raft`: `get_Velocity()`, `get_VelocityDirection()`, `get_IsAnchored()`, `get_Moving()` ve `direction` ile sal sürüklenme vektörü ve çapa durumu okunur; `ChunkPointType` enum değerleri (`Landmark_RadioTower=4`, `Landmark_Vasagatan..Landmark_Utopia=8..14`) adaları ayırt eder.
+  - `TextWriterObject`: `private textMesh` (`TMPro.TextMeshPro`), `SetText()`, `SetTextFiltered()`, `SetTextNetworked()` ile ahşap tabelalarda Türkçe dinamik SDF font yedeği desteklenir (`Network_Player.playerNameTextMesh` kapsam dışı bırakılır).
+  - `Raft_Data/resources.assets` içindeki `I2Languages` tablosu `1848` `mTerms` girdisi barındırır (`TermType = 0`: `1842` metin girişi, `4` boş İngilizce girdi hariç **`1.838`** aktif terim; `6` diğer girdi varlık/font referansıdır).
 
 ---
 

@@ -66,7 +66,7 @@ internal static class GameplayAndHudTerms
         d["CraftingSub/Backpacks"] = "Sırt Çantaları";
         d["CraftingSub/Shovels"] = "Kürekler";
         d["CraftingSub/CookingTable"] = "Mutfak Tezgahları";
-        d["CraftingSub/ZiplineTools"] = "Zipline Aletleri";
+        d["CraftingSub/ZiplineTools"] = "Zipline Makaraları";
         d["CraftingSub/Batteries"] = "Piller";
         d["CraftingSub/Scarecrows"] = "Korkuluklar";
         d["CraftingSub/Smelters"] = "Eritme Fırınları";
@@ -164,7 +164,7 @@ internal static class GameplayAndHudTerms
         d["Game/DoorLockedOneWay"] = "Kapı diğer taraftan kilitli";
         d["Game/DoorLockedOneWay2"] = "Kapı içeriden kilitli";
         d["Game/Balboa/RelayStationsActive"] = "{[ItemX]} röle istasyonu etkin";
-        d["Game/Zipline/RequiresTool"] = "Zipline aleti gerekiyor";
+        d["Game/Zipline/RequiresTool"] = "Zipline makarası gerekiyor";
         d["Game/Zipline/Attach"] = "Zipline hattına tutun";
         d["Game/Zipline/Detach"] = "Zipline hattından atla";
         d["Game/Zipline/StartRope"] = "Halat çekmeye başla";

@@ -92,7 +92,7 @@ public static class LegacyTextFontPolicy
 
     /// <summary>
     /// Metnin klasik <c>ChineseRocks</c> / <c>calibrib</c> bitmap fontlarında eksik olan Türkçe
-    /// özel gliflerden (<c>çÇğĞıİöÖşŞüÜ</c>) en az birini içerip içermediğini O(N) ve 0 B tahsisatla denetler.
+    /// özel gliflerden (<c>çÇğĞıİöÖşŞüÜâÂîÎûÛ</c>) en az birini içerip içermediğini O(N) ve 0 B tahsisatla denetler.
     /// </summary>
     public static bool ContainsTurkishSpecificCharacters(string? text)
     {
@@ -118,6 +118,12 @@ public static class LegacyTextFontPolicy
                 case 'Ş':
                 case 'ü':
                 case 'Ü':
+                case 'â':
+                case 'Â':
+                case 'î':
+                case 'Î':
+                case 'û':
+                case 'Û':
                     return true;
             }
         }
@@ -180,7 +186,7 @@ public static class LegacyTextFontPolicy
             return true;
         }
 
-        return !hasI2Localize && IsNumericOrCountOnlyText(text);
+        return !hasI2Localize && !string.IsNullOrWhiteSpace(text) && IsNumericOrCountOnlyText(text);
     }
 
     /// <summary>

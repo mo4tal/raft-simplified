@@ -409,7 +409,7 @@ public static class CreatureCatalog
             [TypeStoneBird] = new(
                 TypeStoneBird,
                 MobCategory.Hostile,
-                "Taş Atan Kuş",
+                "Çığlıkçı Kuş",
                 "Screecher",
                 baselineHeight: 1.25f,
                 minHeight: 0.85f,
@@ -419,7 +419,7 @@ public static class CreatureCatalog
             [TypeStoneBirdCaravan] = new(
                 TypeStoneBirdCaravan,
                 MobCategory.Hostile,
-                "Beyaz Taş Atan Kuş",
+                "Beyaz Çığlıkçı Kuş",
                 "White Screecher",
                 baselineHeight: 1.25f,
                 minHeight: 0.85f,
@@ -459,7 +459,7 @@ public static class CreatureCatalog
             [TypeRat] = new(
                 TypeRat,
                 MobCategory.Hostile,
-                "İri Fare",
+                "Sinsi Sıçan",
                 "Lurker",
                 baselineHeight: 0.58f,
                 minHeight: 0.35f,
@@ -469,7 +469,7 @@ public static class CreatureCatalog
             [TypeRatTangaroa] = new(
                 TypeRatTangaroa,
                 MobCategory.Hostile,
-                "Mutant Fare",
+                "Laboratuvar Sıçanı",
                 "Lab Lurker",
                 baselineHeight: 0.62f,
                 minHeight: 0.38f,

@@ -12,18 +12,19 @@ using UnityEngine.UI;
 namespace RaftSimplified.TurkishLocalization.Runtime;
 
 /// <summary>
-/// Windows ve Linux (Proton / Steam Deck) uzerinde hem TextMeshPro (SDF) hem klasik
-/// UnityEngine.UI.Text bilesenlerinde Turkce karakterlerin (ç, ğ, ı, İ, ö, ş, ü, Ç, Ğ, Ö, Ş, Ü)
-/// kutu (□) olmadan jilet gibi keskin cizilmesini saglayan sifir-sizinti font yedek motoru.
+/// Windows ve Linux (Proton / Steam Deck) uzerinde hem TextMeshPro (SDF, 3B tabelalar dahil)
+/// hem klasik UnityEngine.UI.Text bilesenlerinde Turkce karakterlerin
+/// (ç, ğ, ı, İ, ö, ş, ü, â, î, û) ve tipografik noktalama isaretlerinin kutu (□) olmadan
+/// jilet gibi keskin cizilmesini saglayan sifir-sizinti font yedek motoru.
 /// </summary>
 internal static class FontFallbackManager
 {
     public const string SharedTurkishSdfAssetName = "RaftTurkishFallback_DynamicSDF";
-    private const string TurkishRequiredGlyphs = "çÇğĞıİöÖşŞüÜ";
+    private const string TurkishRequiredGlyphs = "çÇğĞıİöÖşŞüÜâÂîÎûÛ’‘“”–—…";
 
     private const string PrewarmCharacterSet =
-        " ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZabcçdefgğhıijklmnoöprsştuüvyz" +
-        "0123456789.,:;!?+-*/=()[]{}<>%#|'\"‹›«»•–—…“”";
+        " ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZÂÎÛabcçdefgğhıijklmnoöprsştuüvyzâîû" +
+        "0123456789.,:;!?+-*/=()[]{}<>%#|'\"’‘“”‹›«»•–—…";
 
     private static readonly string[] PreferredOsRegularFonts =
     {
@@ -66,6 +67,9 @@ internal static class FontFallbackManager
     private static readonly AccessTools.FieldRef<DisplayText, Text?> DisplayTextComponentRef =
         AccessTools.FieldRefAccess<DisplayText, Text?>("textComponent");
 
+    private static readonly AccessTools.FieldRef<TextWriterObject, TextMeshPro?> TextWriterMeshRef =
+        AccessTools.FieldRefAccess<TextWriterObject, TextMeshPro?>("textMesh");
+
     private readonly struct OriginalTextFontEntry
     {
         public readonly Text TextComponent;
@@ -83,11 +87,31 @@ internal static class FontFallbackManager
         }
     }
 
+    private readonly struct OriginalTmpFontEntry
+    {
+        public readonly TextMeshPro TmpComponent;
+        public readonly TMP_FontAsset? OriginalFont;
+        public readonly Material? OriginalSharedMaterial;
+
+        public OriginalTmpFontEntry(
+            TextMeshPro tmpComponent,
+            TMP_FontAsset? originalFont,
+            Material? originalSharedMaterial)
+        {
+            TmpComponent = tmpComponent;
+            OriginalFont = originalFont;
+            OriginalSharedMaterial = originalSharedMaterial;
+        }
+    }
+
     private static readonly HashSet<int> ProcessedTmpFontAssetIds = new();
+    private static readonly Dictionary<int, bool> TmpFontSupportsTurkishById = new();
     private static readonly Dictionary<int, Font?> LegacyFontReplacementById = new();
     private static readonly Dictionary<int, OriginalTextFontEntry> SwappedLegacyTextsById = new();
+    private static readonly Dictionary<int, OriginalTmpFontEntry> SwappedTextWriterTmpsById = new();
     private static readonly List<MonoBehaviour> ParentBehavioursBuffer = new(16);
     private static readonly List<int> DeadLegacyTextIdsBuffer = new(64);
+    private static readonly List<int> DeadTmpIdsBuffer = new(32);
 
     private static Font? _regularTurkishFont;
     private static Font? _boldTurkishFont;
@@ -103,7 +127,7 @@ internal static class FontFallbackManager
 
     public static void EnsureInitialized()
     {
-        if (Plugin.Settings == null || !Plugin.Settings.Enabled.Value || !Plugin.Settings.EnableFontFallback.Value)
+        if (Plugin.Settings == null || !Plugin.Settings.CachedEnabled || !Plugin.Settings.CachedEnableFontFallback)
         {
             return;
         }
@@ -120,7 +144,7 @@ internal static class FontFallbackManager
 
     public static void RefreshAfterSourceUpdate()
     {
-        if (Plugin.Settings == null || !Plugin.Settings.Enabled.Value || !Plugin.Settings.EnableFontFallback.Value)
+        if (Plugin.Settings == null || !Plugin.Settings.CachedEnabled || !Plugin.Settings.CachedEnableFontFallback)
         {
             return;
         }
@@ -143,10 +167,13 @@ internal static class FontFallbackManager
         }
 
         ProcessedTmpFontAssetIds.Clear();
+        TmpFontSupportsTurkishById.Clear();
         LegacyFontReplacementById.Clear();
         SwappedLegacyTextsById.Clear();
+        SwappedTextWriterTmpsById.Clear();
         ParentBehavioursBuffer.Clear();
         DeadLegacyTextIdsBuffer.Clear();
+        DeadTmpIdsBuffer.Clear();
         _regularTurkishFont = null;
         _boldTurkishFont = null;
         _dynamicTmpFallback = null;
@@ -156,29 +183,144 @@ internal static class FontFallbackManager
     }
 
     /// <summary>
-    /// Aktif dil Türkçe'den baska bir dile cevrildiginde klasik UI.Text bilesenlerinin
-    /// orijinal vanilya fontlarini (orn. ChineseRocks, calibrib) ve dikey sarma modlarini
-    /// eksiksiz geri yukler.
+    /// Aktif dil Türkçe'den baska bir dile cevrildiginde veya font yedegi kapatildiginda
+    /// klasik UI.Text ve TextWriterObject (3B tabela) bilesenlerinin orijinal fontlarini eksiksiz geri yukler.
+    /// Uzak oyuncu isim etiketi (Network_Player.playerNameTextMesh) kesinlikle kapsam disindadir.
     /// </summary>
     public static void RestoreOriginalLegacyFonts()
     {
-        if (SwappedLegacyTextsById.Count == 0)
+        if (SwappedLegacyTextsById.Count > 0)
+        {
+            foreach (KeyValuePair<int, OriginalTextFontEntry> kv in SwappedLegacyTextsById)
+            {
+                Text txt = kv.Value.TextComponent;
+                if (txt == null)
+                {
+                    continue;
+                }
+
+                RestoreEntryToText(txt, kv.Value);
+            }
+
+            SwappedLegacyTextsById.Clear();
+        }
+
+        if (SwappedTextWriterTmpsById.Count > 0)
+        {
+            foreach (KeyValuePair<int, OriginalTmpFontEntry> kv in SwappedTextWriterTmpsById)
+            {
+                TextMeshPro tmp = kv.Value.TmpComponent;
+                if (tmp == null)
+                {
+                    continue;
+                }
+
+                if (kv.Value.OriginalFont != null && !ReferenceEquals(tmp.font, kv.Value.OriginalFont))
+                {
+                    tmp.font = kv.Value.OriginalFont;
+                }
+
+                if (kv.Value.OriginalSharedMaterial != null &&
+                    !ReferenceEquals(tmp.fontSharedMaterial, kv.Value.OriginalSharedMaterial))
+                {
+                    tmp.fontSharedMaterial = kv.Value.OriginalSharedMaterial;
+                }
+
+                tmp.SetVerticesDirty();
+                tmp.SetLayoutDirty();
+            }
+
+            SwappedTextWriterTmpsById.Clear();
+        }
+    }
+
+    public static bool IsLegacyTextAlreadyUpgraded(Text? text)
+    {
+        if (text == null)
+        {
+            return false;
+        }
+
+        Font? currentFont = text.font;
+        if (currentFont == null)
+        {
+            return false;
+        }
+
+        return (ReferenceEquals(currentFont, _regularTurkishFont) ||
+                ReferenceEquals(currentFont, _boldTurkishFont)) &&
+               (text.verticalOverflow == VerticalWrapMode.Overflow ||
+                SwappedLegacyTextsById.ContainsKey(text.GetInstanceID()));
+    }
+
+    /// <summary>
+    /// Ahşap tabela ve trofe yazıları (TextWriterObject.textMesh — TMPro.TextMeshPro) için
+    /// Türkçe aktifken dinamik SDF Türkçe font yedeğini bağlar ve orijinal font/materyali korur.
+    /// Uzak oyuncunun Network_Player.playerNameTextMesh (UnityEngine.TextMesh) bileşenine asla dokunmaz.
+    /// </summary>
+    public static void UpgradeTextWriterObjectIfNeeded(TextWriterObject? writer)
+    {
+        if (!_initialized ||
+            writer == null ||
+            Plugin.Settings == null ||
+            !Plugin.Settings.CachedEnabled ||
+            !Plugin.Settings.CachedEnableFontFallback ||
+            !I2IntegrationManager.IsTurkishCurrentlyActive())
         {
             return;
         }
 
-        foreach (KeyValuePair<int, OriginalTextFontEntry> kv in SwappedLegacyTextsById)
+        TMP_FontAsset? fallback = _dynamicTmpFallback;
+        if (fallback == null)
         {
-            Text txt = kv.Value.TextComponent;
-            if (txt == null)
-            {
-                continue;
-            }
-
-            RestoreEntryToText(txt, kv.Value);
+            return;
         }
 
-        SwappedLegacyTextsById.Clear();
+        TextMeshPro? tmp = TextWriterMeshRef(writer);
+        if (tmp == null || ReferenceEquals(tmp.font, fallback))
+        {
+            return;
+        }
+
+        TMP_FontAsset? currentFont = tmp.font;
+        if (currentFont != null)
+        {
+            AttachFallbackToTmpFont(currentFont, fallback);
+            if (DoesTmpFontSupportTurkish(currentFont))
+            {
+                return;
+            }
+        }
+
+        int tmpId = tmp.GetInstanceID();
+        if (!SwappedTextWriterTmpsById.ContainsKey(tmpId))
+        {
+            if (SwappedTextWriterTmpsById.Count >= MaxTrackedLegacyTexts)
+            {
+                PruneDeadTextWriterTmpEntries();
+            }
+
+            if (SwappedTextWriterTmpsById.Count < MaxTrackedLegacyTexts)
+            {
+                SwappedTextWriterTmpsById[tmpId] = new OriginalTmpFontEntry(
+                    tmp,
+                    currentFont,
+                    tmp.fontSharedMaterial);
+            }
+        }
+
+        Material? origMat = tmp.fontSharedMaterial;
+        tmp.font = fallback;
+        if (origMat != null &&
+            fallback.material != null &&
+            origMat.HasProperty(ShaderUtilities.ID_GradientScale) &&
+            fallback.material.HasProperty(ShaderUtilities.ID_GradientScale))
+        {
+            tmp.fontSharedMaterial = TMP_MaterialManager.GetFallbackMaterial(origMat, fallback.material);
+        }
+
+        tmp.SetVerticesDirty();
+        tmp.SetLayoutDirty();
     }
 
     /// <summary>
@@ -501,11 +643,74 @@ internal static class FontFallbackManager
         DeadLegacyTextIdsBuffer.Clear();
     }
 
+    private static void PruneDeadTextWriterTmpEntries()
+    {
+        DeadTmpIdsBuffer.Clear();
+        foreach (KeyValuePair<int, OriginalTmpFontEntry> kv in SwappedTextWriterTmpsById)
+        {
+            if (kv.Value.TmpComponent == null)
+            {
+                DeadTmpIdsBuffer.Add(kv.Key);
+            }
+        }
+
+        for (int i = 0; i < DeadTmpIdsBuffer.Count; i++)
+        {
+            SwappedTextWriterTmpsById.Remove(DeadTmpIdsBuffer[i]);
+        }
+
+        DeadTmpIdsBuffer.Clear();
+    }
+
+    private static void AttachFallbackToTmpFont(TMP_FontAsset font, TMP_FontAsset fallback)
+    {
+        if (ReferenceEquals(font, fallback))
+        {
+            return;
+        }
+
+        int id = font.GetInstanceID();
+        if (!ProcessedTmpFontAssetIds.Add(id))
+        {
+            return;
+        }
+
+        List<TMP_FontAsset>? table = font.fallbackFontAssetTable;
+        if (table == null)
+        {
+            font.fallbackFontAssetTable = new List<TMP_FontAsset>(2) { fallback };
+        }
+        else if (!table.Contains(fallback))
+        {
+            table.Add(fallback);
+        }
+    }
+
+    private static bool DoesTmpFontSupportTurkish(TMP_FontAsset font)
+    {
+        int id = font.GetInstanceID();
+        if (TmpFontSupportsTurkishById.TryGetValue(id, out bool supported))
+        {
+            return supported;
+        }
+
+        string fontName = font.name ?? string.Empty;
+        if (fontName.IndexOf("ChineseRocks", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            TmpFontSupportsTurkishById[id] = false;
+            return false;
+        }
+
+        bool hasAll = font.HasCharacters(TurkishRequiredGlyphs);
+        TmpFontSupportsTurkishById[id] = hasAll;
+        return hasAll;
+    }
+
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         try
         {
-            if (Plugin.Settings != null && Plugin.Settings.Enabled.Value && Plugin.Settings.EnableFontFallback.Value)
+            if (Plugin.Settings != null && Plugin.Settings.CachedEnabled && Plugin.Settings.CachedEnableFontFallback)
             {
                 ScanAndUpgradeLoadedFontsAndTexts();
             }
@@ -580,6 +785,7 @@ internal static class FontFallbackManager
                     _dynamicTmpFallback = created;
                     _dynamicTmpFromBundledFont = true;
                     ProcessedTmpFontAssetIds.Clear();
+                    TmpFontSupportsTurkishById.Clear();
                 }
             }
         }
@@ -769,6 +975,11 @@ internal static class FontFallbackManager
                 PruneDeadLegacyTextEntries();
             }
 
+            if (SwappedTextWriterTmpsById.Count > 0)
+            {
+                PruneDeadTextWriterTmpEntries();
+            }
+
             EnsureBaseFontsResolved();
             EnsureTmpFallbackCreatedAndAttached();
 
@@ -778,26 +989,12 @@ internal static class FontFallbackManager
                 for (int i = 0; i < allTmpFonts.Length; i++)
                 {
                     TMP_FontAsset fa = allTmpFonts[i];
-                    if (fa == null || ReferenceEquals(fa, _dynamicTmpFallback))
+                    if (fa == null)
                     {
                         continue;
                     }
 
-                    int id = fa.GetInstanceID();
-                    if (!ProcessedTmpFontAssetIds.Add(id))
-                    {
-                        continue;
-                    }
-
-                    List<TMP_FontAsset>? table = fa.fallbackFontAssetTable;
-                    if (table == null)
-                    {
-                        fa.fallbackFontAssetTable = new List<TMP_FontAsset>(2) { _dynamicTmpFallback };
-                    }
-                    else if (!table.Contains(_dynamicTmpFallback))
-                    {
-                        table.Add(_dynamicTmpFallback);
-                    }
+                    AttachFallbackToTmpFont(fa, _dynamicTmpFallback);
                 }
             }
 
@@ -807,6 +1004,12 @@ internal static class FontFallbackManager
                 for (int i = 0; i < allTexts.Length; i++)
                 {
                     UpgradeLegacyTextIfNeeded(allTexts[i]);
+                }
+
+                TextWriterObject[] writers = Resources.FindObjectsOfTypeAll<TextWriterObject>();
+                for (int i = 0; i < writers.Length; i++)
+                {
+                    UpgradeTextWriterObjectIfNeeded(writers[i]);
                 }
             }
             else

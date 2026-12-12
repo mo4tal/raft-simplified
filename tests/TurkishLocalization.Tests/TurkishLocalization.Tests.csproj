@@ -22,10 +22,6 @@
     <Compile Include="..\..\mods\TurkishLocalization\Core\TurkishTextCasing.cs" Link="Core\TurkishTextCasing.cs" />
     <Compile Include="..\..\mods\TurkishLocalization\Core\TranslationOverrideSerializer.cs" Link="Core\TranslationOverrideSerializer.cs" />
     <Compile Include="..\..\mods\TurkishLocalization\Core\TranslationCatalog.cs" Link="Core\TranslationCatalog.cs" />
-    <Compile Include="..\..\mods\TurkishLocalization\Core\TranslationDictionary\MenuAndSettingsTerms.cs" Link="Core\TranslationDictionary\MenuAndSettingsTerms.cs" />
-    <Compile Include="..\..\mods\TurkishLocalization\Core\TranslationDictionary\GameplayAndHudTerms.cs" Link="Core\TranslationDictionary\GameplayAndHudTerms.cs" />
-    <Compile Include="..\..\mods\TurkishLocalization\Core\TranslationDictionary\ItemTerms.cs" Link="Core\TranslationDictionary\ItemTerms.cs" />
-    <Compile Include="..\..\mods\TurkishLocalization\Core\TranslationDictionary\BlockTerms.cs" Link="Core\TranslationDictionary\BlockTerms.cs" />
-    <Compile Include="..\..\mods\TurkishLocalization\Core\TranslationDictionary\StoryTerms.cs" Link="Core\TranslationDictionary\StoryTerms.cs" />
+    <Compile Include="..\..\mods\TurkishLocalization\Core\TranslationDictionary\*.cs" Link="Core\TranslationDictionary\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

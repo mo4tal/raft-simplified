@@ -217,14 +217,14 @@ public static class ProgressionEvaluator
             ProgressionStage.Stage2_NavigationCopper => mode switch
             {
                 ProgressionMode.ResearchOnly => "Biyoyakıt Arıtıcı, Geri Dönüştürücü (Recycler), Bal Peteği veya Biyoyakıt araştır.",
-                ProgressionMode.StoryOnly => "Karavan Adası veya Tangaroa frekansını Not Defterinde aç.",
-                _ => "Biyoyakıt Arıtıcı veya Geri Dönüştürücü araştır ya da Karavan Adası / Tangaroa'ya ulaş.",
+                ProgressionMode.StoryOnly => "Karavan Kasabası veya Tangaroa frekansını Not Defterinde aç.",
+                _ => "Biyoyakıt Arıtıcı veya Geri Dönüştürücü araştır ya da Karavan Kasabası / Tangaroa'ya ulaş.",
             },
             ProgressionStage.Stage3_BiofuelIndustry => mode switch
             {
-                ProgressionMode.ResearchOnly => "Elektrikli Fırın, Pil Şarj Cihazı, Rüzgâr Türbini veya Titanyum Külçe araştır.",
-                ProgressionMode.StoryOnly => "Varuna Point, Temperance veya Utopia frekansını Not Defterinde aç.",
-                _ => "Elektrikli Fırın, Şarj Cihazı veya Titanyum araştır ya da Varuna Point'e ulaş.",
+                ProgressionMode.ResearchOnly => "Elektrikli Eritme Fırını, Pil Şarj Cihazı, Rüzgâr Türbini veya Titanyum Külçe araştır.",
+                ProgressionMode.StoryOnly => "Varuna Noktası, Temperance veya Utopia frekansını Not Defterinde aç.",
+                _ => "Elektrikli Eritme Fırını, Pil Şarj Cihazı veya Titanyum araştır ya da Varuna Noktası'na ulaş.",
             },
             ProgressionStage.Stage4_TitaniumElectric =>
                 "En üst teknoloji evresindesin! Konvoy kayıtlarını ve Sv. 15 ustalığını tamamla.",

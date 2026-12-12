@@ -189,6 +189,7 @@ internal sealed class CompassHudController : MonoBehaviour
         _nextReceiverScanTime = 0f;
         _lastHeadingBucket = -1;
         CompassExternalMarkerApi.ClearAllPins();
+        CrewEmergencyBridge.ResetSession();
         SetHudRootVisible(false);
     }
 
@@ -1232,19 +1233,56 @@ internal sealed class CompassHudController : MonoBehaviour
 
                     fallbackIdx++;
 
-                    TryAppendCandidate(
-                        ref count,
-                        stableId: remote.GetInstanceID(),
-                        kind: CompassMarkerKind.RemotePlayer,
-                        label: playerName!,
-                        eyePos: eyePos,
-                        targetPos: targetPos,
-                        distanceMeters: dist,
-                        baseVisibilityAlpha: 1f,
-                        headingDegrees: headingDegrees,
-                        halfSpanDegrees: halfSpanDegrees,
-                        halfWidthPx: halfWidthPx,
-                        clampOffscreen: clampOffscreen);
+                    CrewEmergencyBridge.TryResolveRemotePlayerState(remote, out _, out bool isDowned, out bool isCritical);
+                    if (isDowned || isCritical)
+                    {
+                        CompassMath.EvaluateEmergencyPulseColor(
+                            Time.unscaledTime,
+                            isDowned,
+                            isCritical,
+                            out byte pr,
+                            out byte pg,
+                            out byte pb,
+                            out float pulseAlpha);
+
+                        string emergencyLabel = CrewEmergencyBridge.GetCachedEmergencyLabel(
+                            remote.steamID.Id,
+                            playerName,
+                            CompassFontManager.SupportsWarningGlyph);
+
+                        TryAppendCandidate(
+                            ref count,
+                            stableId: remote.GetInstanceID(),
+                            kind: CompassMarkerKind.RemotePlayer,
+                            label: emergencyLabel,
+                            eyePos: eyePos,
+                            targetPos: targetPos,
+                            distanceMeters: dist,
+                            baseVisibilityAlpha: pulseAlpha,
+                            headingDegrees: headingDegrees,
+                            halfSpanDegrees: halfSpanDegrees,
+                            halfWidthPx: halfWidthPx,
+                            clampOffscreen: clampOffscreen || isDowned,
+                            customIconVariant: 3,
+                            hasCustomTint: true,
+                            customColor: new Color32(pr, pg, pb, 255));
+                    }
+                    else
+                    {
+                        TryAppendCandidate(
+                            ref count,
+                            stableId: remote.GetInstanceID(),
+                            kind: CompassMarkerKind.RemotePlayer,
+                            label: playerName!,
+                            eyePos: eyePos,
+                            targetPos: targetPos,
+                            distanceMeters: dist,
+                            baseVisibilityAlpha: 1f,
+                            headingDegrees: headingDegrees,
+                            halfSpanDegrees: halfSpanDegrees,
+                            halfWidthPx: halfWidthPx,
+                            clampOffscreen: clampOffscreen);
+                    }
                 }
             }
         }
@@ -1500,6 +1538,7 @@ internal sealed class CompassHudController : MonoBehaviour
                 CompassMarkerKind.ReceiverTarget => CompassProceduralSprites.RadarRing,
                 CompassMarkerKind.QuickPing => CompassProceduralSprites.PinFlag ?? CompassProceduralSprites.RaftDiamond,
                 CompassMarkerKind.CustomPin => CompassProceduralSprites.GetCustomPinSprite(item.CustomIconVariant),
+                CompassMarkerKind.RemotePlayer when item.CustomIconVariant == 3 => CompassProceduralSprites.PinWarning ?? CompassProceduralSprites.PlayerChevron,
                 _ => CompassProceduralSprites.PlayerChevron,
             };
             widget.LastKind = item.Kind;

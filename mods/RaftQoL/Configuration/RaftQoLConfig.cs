@@ -6,11 +6,18 @@ namespace RaftSimplified.RaftQoL.Configuration;
 
 internal readonly struct CachedSortRuntimeOptions
 {
-    public CachedSortRuntimeOptions(bool enabled, bool enableSortButton, KeyCode sortHotkey)
+    public CachedSortRuntimeOptions(
+        bool enabled,
+        bool enableSortButton,
+        KeyCode sortHotkey,
+        float sortButtonOffsetX,
+        float sortButtonOffsetY)
     {
         Enabled = enabled;
         EnableSortButton = enableSortButton;
         SortHotkey = sortHotkey;
+        SortButtonOffsetX = sortButtonOffsetX;
+        SortButtonOffsetY = sortButtonOffsetY;
     }
 
     public bool Enabled { get; }
@@ -18,6 +25,10 @@ internal readonly struct CachedSortRuntimeOptions
     public bool EnableSortButton { get; }
 
     public KeyCode SortHotkey { get; }
+
+    public float SortButtonOffsetX { get; }
+
+    public float SortButtonOffsetY { get; }
 }
 
 internal sealed class RaftQoLConfig
@@ -169,7 +180,9 @@ internal sealed class RaftQoLConfig
         _cachedSortOptions = new CachedSortRuntimeOptions(
             enabled: Enabled.Value,
             enableSortButton: EnablePlayerInventorySortButton.Value,
-            sortHotkey: InventorySortHotkey.Value);
+            sortHotkey: InventorySortHotkey.Value,
+            sortButtonOffsetX: SortButtonOffsetX.Value,
+            sortButtonOffsetY: SortButtonOffsetY.Value);
     }
 
     /// <summary>

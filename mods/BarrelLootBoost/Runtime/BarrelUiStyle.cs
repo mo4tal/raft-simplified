@@ -20,7 +20,8 @@ internal static class BarrelUiStyle
 
     private const string PrewarmChars =
         " ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZabcçdefgğhıijklmnoöprsştuüvyz" +
-        "0123456789.,:;!?+-*/=()[]{}<>%#|'\"‹›«»•–—…“”";
+        "ÂâÎîÛû" +
+        "0123456789.,:;!?+-*/=()[]{}<>%#|'\"‹›«»•–—…“”’‘";
 
     private static TMP_FontAsset? _crispTmpFont;
     private static TMP_FontAsset? _ownedDynamicFont;

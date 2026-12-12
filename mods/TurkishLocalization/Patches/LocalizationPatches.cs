@@ -21,7 +21,7 @@ internal static class LocalizationPatches
     [HarmonyPrefix]
     private static void PreventGlobalCultureMutationPrefix(ref bool bEnable)
     {
-        if (Plugin.Settings != null && Plugin.Settings.Enabled.Value)
+        if (Plugin.Settings != null && Plugin.Settings.CachedEnabled)
         {
             bEnable = false;
         }
@@ -96,7 +96,7 @@ internal static class LocalizationPatches
         string? overrideLanguage,
         ref bool __result)
     {
-        if (Plugin.Settings == null || !Plugin.Settings.Enabled.Value || string.IsNullOrEmpty(Term))
+        if (Plugin.Settings == null || !Plugin.Settings.CachedEnabled || string.IsNullOrEmpty(Term))
         {
             return true;
         }
@@ -244,12 +244,34 @@ internal static class LocalizationPatches
     private static void LegacyTextOnEnablePostfix(Text __instance)
     {
         if (Plugin.Settings != null &&
-            Plugin.Settings.Enabled.Value &&
-            Plugin.Settings.EnableFontFallback.Value &&
+            Plugin.Settings.CachedEnabled &&
+            Plugin.Settings.CachedEnableFontFallback &&
             I2IntegrationManager.IsTurkishCurrentlyActive())
         {
             FontFallbackManager.UpgradeLegacyTextIfNeeded(__instance);
         }
+    }
+
+    /// <summary>
+    /// Sonradan metni Turkce ozel karakter icerecek sekilde guncellenen klasik UnityEngine.UI.Text
+    /// bilesenlerini yukseltir; bos veya sayisal/ASCII metinlerde 0 B tahsisatla hizli cikis yapar.
+    /// </summary>
+    [HarmonyPatch(typeof(Text), nameof(Text.text), MethodType.Setter)]
+    [HarmonyPostfix]
+    private static void LegacyTextSetTextPostfix(Text __instance, string? value)
+    {
+        if (string.IsNullOrEmpty(value) ||
+            Plugin.Settings == null ||
+            !Plugin.Settings.CachedEnabled ||
+            !Plugin.Settings.CachedEnableFontFallback ||
+            !LegacyTextFontPolicy.ContainsTurkishSpecificCharacters(value) ||
+            !I2IntegrationManager.IsTurkishCurrentlyActive() ||
+            FontFallbackManager.IsLegacyTextAlreadyUpgraded(__instance))
+        {
+            return;
+        }
+
+        FontFallbackManager.UpgradeLegacyTextIfNeeded(__instance);
     }
 
     /// <summary>
@@ -267,12 +289,37 @@ internal static class LocalizationPatches
         if (__instance != null &&
             __instance.mTarget != null &&
             Plugin.Settings != null &&
-            Plugin.Settings.Enabled.Value &&
-            Plugin.Settings.EnableFontFallback.Value &&
+            Plugin.Settings.CachedEnabled &&
+            Plugin.Settings.CachedEnableFontFallback &&
             I2IntegrationManager.IsTurkishCurrentlyActive())
         {
             FontFallbackManager.UpgradeLegacyTextIfNeeded(__instance.mTarget);
         }
+    }
+
+    /// <summary>
+    /// Ahsap tabela ve trofe yazilarinin (TextWriterObject.textMesh — TMPro.TextMeshPro)
+    /// Turkce aktifken keskin dinamik SDF font yedegine gecisini saglar.
+    /// </summary>
+    [HarmonyPatch(typeof(TextWriterObject), "Start", new Type[0])]
+    [HarmonyPostfix]
+    private static void TextWriterObjectStartPostfix(TextWriterObject __instance)
+    {
+        FontFallbackManager.UpgradeTextWriterObjectIfNeeded(__instance);
+    }
+
+    [HarmonyPatch(typeof(TextWriterObject), nameof(TextWriterObject.SetText), new[] { typeof(string), typeof(bool) })]
+    [HarmonyPostfix]
+    private static void TextWriterObjectSetTextPostfix(TextWriterObject __instance)
+    {
+        FontFallbackManager.UpgradeTextWriterObjectIfNeeded(__instance);
+    }
+
+    [HarmonyPatch(typeof(TextWriterObject), nameof(TextWriterObject.SetTextFiltered), new[] { typeof(string) })]
+    [HarmonyPostfix]
+    private static void TextWriterObjectSetTextFilteredPostfix(TextWriterObject __instance)
+    {
+        FontFallbackManager.UpgradeTextWriterObjectIfNeeded(__instance);
     }
 
     /// <summary>

@@ -1,10 +1,10 @@
-# BarrelLootBoost (`v3.1.1`)
+# BarrelLootBoost (`v3.1.2`)
 
 **GUID:** `com.mo4tal.raft.barrel-loot-boost`  
-**Sürüm:** `3.1.1`  
+**Sürüm:** `3.1.2`  
 **Hedef:** Raft (`netstandard2.1`, BepInEx 5 + HarmonyX + TextMeshPro SDF)
 
-## Öne Çıkan Özellikler (`v3.1.1`)
+## Öne Çıkan Özellikler (`v3.1.2`)
 
 Denizdeki tüm yüzen variller (`Pickup_Floating_Barrel`), yüzen kasalar (`Pickup_Floating_Box`) ve ada/kule/sal kasaları (`LandmarkCrate*`) toplandığında **elle toplama**, **basılı tutma (`PickupChanneling`)**, **kanca (`Hook`)** ve **toplama ağı (`ItemCollector`)** yollarının tamamında **%100 Saf ADD (Üstüne Ekleme)** mantığıyla çalışır.
 
@@ -22,10 +22,10 @@ Denizdeki tüm yüzen variller (`Pickup_Floating_Barrel`), yüzen kasalar (`Pick
 
 Ayrıca büyük **Konvoy İkramiye Kademeleri** (`%5.0` Bereketli Akıntı `+5x`, `%3.0` Konvoy Zulası `+7x`, `%1.0` Efsanevi Tufan Kasası `+10x`) hem `MinBarrelsBetweenTriggers = 3` ardışık patlama korumasına hem de `SoftPityThreshold = 16` şanssızlık korumasına sahiptir.
 
-### 3. `v3.1.1` Sağ Üst Zengin Bildirim Kartları (Toast UI), Uyarlamalı Ekran Düzeni & `0 B/kare` Tahsisat
+### 3. `v3.1.2` Sağ Üst Zengin Bildirim Kartları (Toast UI), Uyarlamalı Ekran Düzeni & `0 B/kare` Tahsisat
 - **Sohbet Kirliliği Olmadan Sağ Üst Geçici Bildirimler (`ToastNotificationQueue` + `BarrelStatusUiController`):**
   - Konvoy Kaydı (`Lore`), Ustalık Seviyesi (`1..15`), Sal Evresi (`Evre 1..4`), Efsanevi İkramiye (`10x`) ve Sal Savunma uyarıları artık sol alt sohbet kutusuna (`CreateLocalChatMessage`) kesilerek düşmek yerine **sağ üst köşede** 9-dilimli sıcak ahşap/parşömen bildirim kartları olarak görünür (`MirrorAutomaticEventsToChat = false` varsayılan).
-  - Her kartta kategori vurgu şeridi, yüksek kontrastlı prosedürel ikon, tek satır üst etiket, `%100` net `WordWrap` açıklama ve yumuşak süre çubuğu bulunur; aynı olaylar `CoalesceKey` ile yerinde güncellenir, envanter/harita açıkken süreler otomatik duraklatılır.
+  - Her kartta kategori vurgu şeridi, yüksek kontrastlı prosedürel ikon, tek satır üst etiket, `%100` net `WordWrap` açıklama ve yumuşak süre çubuğu bulunur; aynı olaylar `CoalesceKey` ile yerinde güncellenir, envanter, `SeaChart` tam ekran haritası ve `Dialogue_UI` altyazıları açıkken örtüşmeyi önlemek için gizlenip süreleri otomatik duraklatılır.
   - `BarrelStatusUiController.EnqueueExternalToast(...)` köprüsü sayesinde diğer modlar (`RaftQoL`, `SeaChart`) da aynı sağ üst bildirim tasarımını kullanır.
 - **Jilet Gibi Keskin SDF Türkçe Tipografi (`BarrelUiStyle` + `TextMeshProUGUI`):**
   - Eski ALL-CAPS `ChineseRocks` bitmap başlık fontu ve küçük puntoda harfleri birbirine karıştıran `Outline` efekti tamamen kaldırıldı.

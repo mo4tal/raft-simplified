@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
 using RaftSimplified.BarrelLootBoost.Configuration;
 using RaftSimplified.BarrelLootBoost.Core;
 using TMPro;
@@ -93,6 +95,8 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
     private bool _hudUserHidden;
     private int _selectedLoreChapterId;
     private bool _forceDirty = true;
+    private static bool _seaChartProbeDone;
+    private static Func<bool>? _seaChartModalOpenFn;
     private float _nextStateCheckTime;
 
     // Ortak (Global) Sal durumu
@@ -204,9 +208,13 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
     {
         try
         {
-            if (Plugin.Settings == null ||
-                !Plugin.Settings.Enabled.Value ||
-                !Plugin.Settings.ShowTopRightToastNotifications.Value)
+            if (Plugin.Settings == null)
+            {
+                return;
+            }
+
+            CachedBarrelUiOptions uiOpts = Plugin.Settings.CachedUiOptions;
+            if (!uiOpts.Enabled || !uiOpts.ShowTopRightToasts)
             {
                 return;
             }
@@ -287,6 +295,40 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         {
             _instance = null;
         }
+
+        if (GameManager.IsQuittingApplication)
+        {
+            BarrelUiStyle.ReleaseAll();
+        }
+    }
+
+    private static bool IsSeaChartModalOpen()
+    {
+        if (!_seaChartProbeDone && Raft_Network.WorldHasBeenRecieved)
+        {
+            _seaChartProbeDone = true;
+            try
+            {
+                Type? seaChartType = AccessTools.TypeByName("RaftSimplified.SeaChart.Runtime.SeaChartHudAndModalController");
+                MethodInfo? getter = seaChartType?.GetProperty(
+                    "IsMapModalOpen",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+                    ?.GetGetMethod(nonPublic: true);
+                if (getter != null)
+                {
+                    _seaChartModalOpenFn = Delegate.CreateDelegate(
+                        typeof(Func<bool>),
+                        getter,
+                        throwOnBindFailure: false) as Func<bool>;
+                }
+            }
+            catch
+            {
+                _seaChartModalOpenFn = null;
+            }
+        }
+
+        return _seaChartModalOpenFn != null && _seaChartModalOpenFn();
     }
 
     private void Update()
@@ -319,8 +361,12 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
                 return;
             }
 
+            bool mapModalOpen = IsSeaChartModalOpen();
+            bool dialogueShowing = Dialogue_UI.IsShowingDialogue;
+
             KeyCode toggleKey = uiOpts.ToggleHudKey;
-            if (toggleKey != KeyCode.None &&
+            if (!mapModalOpen &&
+                toggleKey != KeyCode.None &&
                 !ChatTextFieldController.IsChatWindowSelected &&
                 !KeybindInterface.AssigningKey &&
                 Input.GetKeyDown(toggleKey))
@@ -340,22 +386,26 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
                 playerInv.secondInventory == null;
 
             bool pauseOrOtherBlockingMenu =
+                mapModalOpen ||
                 CanvasHelper.ActiveMenu == MenuType.PauseMenu ||
                 CanvasHelper.ActiveMenu == MenuType.Cutscene ||
                 CanvasHelper.ActiveMenu == MenuType.DeathMenu;
 
             bool showGuide = !pauseOrOtherBlockingMenu &&
+                             !dialogueShowing &&
                              inventoryAloneOpen &&
                              uiOpts.ShowInventoryGuidePanel;
 
             bool showHud = vanillaHudVisible &&
                            !pauseOrOtherBlockingMenu &&
+                           !dialogueShowing &&
                            !showGuide &&
                            !_hudUserHidden &&
                            uiOpts.ShowCompactHudStatus;
 
             bool showToasts = vanillaHudVisible &&
                               !pauseOrOtherBlockingMenu &&
+                              !dialogueShowing &&
                               !showGuide &&
                               CanvasHelper.ActiveMenu == MenuType.None &&
                               uiOpts.ShowTopRightToasts;
@@ -436,7 +486,7 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
             ? _activeAttackBanner
             : string.Empty;
 
-        KeyCode currentHotkey = Plugin.Settings.ToggleHudKey.Value;
+        KeyCode currentHotkey = Plugin.Settings.CachedUiOptions.ToggleHudKey;
 
         // Sifir-tahsisat kapisi: tum durum degerleri ayniysa HICBIR string bicimlendirmesi yapma!
         if (!_forceDirty &&
@@ -611,7 +661,9 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
         for (int i = 0; i < allLabels.Length; i++)
         {
             allLabels[i].font = _sdfFont;
-            if (_sdfUnderlayMaterial != null && allLabels[i].name.StartsWith("Toast", StringComparison.Ordinal))
+            if (_sdfUnderlayMaterial != null &&
+                (allLabels[i].name.StartsWith("Toast", StringComparison.Ordinal) ||
+                 allLabels[i].name.StartsWith("Hud", StringComparison.Ordinal)))
             {
                 allLabels[i].fontSharedMaterial = _sdfUnderlayMaterial;
             }
@@ -1436,7 +1488,9 @@ internal sealed class BarrelStatusUiController : MonoBehaviour
             tmp.font = _sdfFont;
         }
 
-        if (_sdfUnderlayMaterial != null && name.StartsWith("Toast", StringComparison.Ordinal))
+        if (_sdfUnderlayMaterial != null &&
+            (name.StartsWith("Toast", StringComparison.Ordinal) ||
+             name.StartsWith("Hud", StringComparison.Ordinal)))
         {
             tmp.fontSharedMaterial = _sdfUnderlayMaterial;
         }

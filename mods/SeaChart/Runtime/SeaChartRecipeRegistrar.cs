@@ -14,7 +14,7 @@ namespace RaftSimplified.SeaChart.Runtime;
 /// birebir senkronize tutar.
 /// <para>
 /// Gereken 4 Araştırma Masası Bingo malzemesi:
-/// 2x Asma Yapışkanı (<c>VineGoo</c>) + 1x Bakır Külçe (<c>CopperIngot</c>) + 2x Tüy (<c>Feather</c>) + 4x İp (<c>Rope</c>).
+/// 2x Yosun Yapışkanı (<c>VineGoo</c>) + 1x Bakır Külçe (<c>CopperIngot</c>) + 2x Tüy (<c>Feather</c>) + 4x Halat (<c>Rope</c>).
 /// </para>
 /// </summary>
 internal static class SeaChartRecipeRegistrar

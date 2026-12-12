@@ -313,8 +313,8 @@ internal static class ItemTerms
         d["Item/BlueprintStorageLarge"] = "Taslak: Büyük depo@Araştırma masasında öğrenilebilir.";
         d["Item/BlueprintMetalDetector"] = "Taslak: Metal dedektörü@Araştırma masasında öğrenilebilir.";
         d["Item/BlueprintBatteryCharger"] = "Taslak: Pil şarj cihazı@Araştırma masasında öğrenilebilir.";
-        d["Item/BlueprintZiplineTool"] = "Taslak: Zipline aleti@Araştırma masasında öğrenilebilir.";
-        d["Item/BlueprintZiplineToolElectric"] = "Taslak: Elektrikli zipline aleti@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintZiplineTool"] = "Taslak: Zipline makarası@Araştırma masasında öğrenilebilir.";
+        d["Item/BlueprintZiplineToolElectric"] = "Taslak: Elektrikli zipline makarası@Araştırma masasında öğrenilebilir.";
         d["Item/BlueprintZiplineBase"] = "Taslak: Zipline direği@Araştırma masasında öğrenilebilir.";
         d["Item/BlueprintElectricPurifier"] = "Taslak: Elektrikli su arıtıcı@Araştırma masasında öğrenilebilir.";
         d["Item/BlueprintPipe_Water"] = "Taslak: Su borusu@Araştırma masasında öğrenilebilir.";

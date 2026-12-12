@@ -365,8 +365,8 @@ public static class LoreCatalog
                 title: "Derin Suların Çağrısı: Varuna",
                 storyText:
                     "Tangaroa kulesi denize fırladığında son seyir defteri ortaya çıktı: " +
-                    "Yarısı sulara gömülü dev vinç ikizleri Varuna Point'te titanyum ve elektrik çağı başlıyor.",
-                nextHint: "Evre 4 için Elektrikli Fırın, Şarj Cihazı, Titanyum araştır veya Varuna'ya ulaş.",
+                    "Yarısı sulara gömülü dev vinç ikizleri Varuna Noktası'nda titanyum ve elektrik çağı başlıyor.",
+                nextHint: "Evre 4 için Elektrikli Eritme Fırını, Pil Şarj Cihazı, Titanyum araştır veya Varuna Noktası'na ulaş.",
                 relicRewards: new[]
                 {
                     new ItemGrant("BioFuel", 3),

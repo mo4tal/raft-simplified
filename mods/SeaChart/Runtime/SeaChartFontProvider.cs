@@ -24,6 +24,7 @@ internal static class SeaChartFontProvider
     private static bool _isEnsuringI2;
 
     public static Material? UnderlayMaterial => _underlayMaterial;
+    public static bool SupportsWarningGlyph { get; private set; }
 
     public static TMP_FontAsset? GetOrCreateFont()
     {
@@ -43,6 +44,7 @@ internal static class SeaChartFontProvider
             shared.TryAddCharacters(PrewarmChars, out _);
             _fontAsset = shared;
             _underlayMaterial = CreateUnderlay(shared.material);
+            ProbeWarningGlyph(_fontAsset);
             return _fontAsset;
         }
 
@@ -78,6 +80,7 @@ internal static class SeaChartFontProvider
                     _ownedDynamicFont = created;
                     _fontAsset = created;
                     _underlayMaterial = CreateUnderlay(created.material);
+                    ProbeWarningGlyph(_fontAsset);
                     return _fontAsset;
                 }
             }
@@ -93,9 +96,28 @@ internal static class SeaChartFontProvider
         if (_fontAsset != null)
         {
             _underlayMaterial = CreateUnderlay(_fontAsset.material);
+            ProbeWarningGlyph(_fontAsset);
         }
 
         return _fontAsset;
+    }
+
+    private static void ProbeWarningGlyph(TMP_FontAsset? font)
+    {
+        SupportsWarningGlyph = false;
+        if (font == null)
+        {
+            return;
+        }
+
+        try
+        {
+            SupportsWarningGlyph = font.HasCharacter('\u26A0', searchFallbacks: true, tryAddCharacter: true);
+        }
+        catch
+        {
+            SupportsWarningGlyph = false;
+        }
     }
 
     public static void Release()
@@ -129,6 +151,7 @@ internal static class SeaChartFontProvider
         }
 
         _fontAsset = null;
+        SupportsWarningGlyph = false;
     }
 
     private static TMP_FontAsset? FindTmpAssetByName(string name)

@@ -378,7 +378,7 @@ internal static class StackSizeApplier
 
             string msg =
                 $"<color=#7CE8FF>[StackSizeBoost v{Plugin.PluginVersion}]</color> Ayarlar yeniden yüklendi | " +
-                $"Durum: {(Plugin.Settings.Enabled.Value ? "Açık" : "Kapalı")} | " +
+                $"Durum: {(Plugin.Settings.CachedEnabled ? "Açık" : "Kapalı")} | " +
                 $"Çarpan: {settings.GlobalMultiplier:0.##}x (tavan={settings.MaxStackSize}) | " +
                 $"Güncellenen: {summary.ModifiedCount}/{summary.TotalItemsScanned} | {activeHotbarInfo}";
 

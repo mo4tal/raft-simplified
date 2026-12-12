@@ -1,0 +1,125 @@
+using HarmonyLib;
+using RaftSimplified.CrewStatusHud.Core;
+using RaftSimplified.CrewStatusHud.Runtime;
+
+namespace RaftSimplified.CrewStatusHud.Patches;
+
+/// <summary>
+/// Oyuncu yaşam döngüsü, vanilla 3B isim etiketi görünürlük geri yükleme, <c>[RSC|1|...]</c> sohbet
+/// yakalama ve oturum temizliği için hafif HarmonyX kancaları.
+/// </summary>
+[HarmonyPatch]
+internal static class CrewLifecyclePatches
+{
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.HandleChatMessageInput), new[] { typeof(string), typeof(Network_UserId) })]
+    private static bool HandleChatMessageInputPrefix(string text, Network_UserId textWriterSteamID)
+    {
+        // O(1) hızlı çıkış: '[' ile başlamayan hiçbir normal sohbet mesajına dokunma
+        if (string.IsNullOrEmpty(text) || text[0] != '[')
+        {
+            return true;
+        }
+
+        if (!CrewSyncProtocol.IsCrewWireMessage(text))
+        {
+            return true;
+        }
+
+        if (Plugin.Settings == null || !Plugin.Settings.HudSettings.Enabled || !Plugin.Settings.HudSettings.EnableNetworkSync)
+        {
+            // Mod veya ağ senkronu kapalı olsa bile [RSC|1|...] paketini sohbet penceresine sızdırma
+            return false;
+        }
+
+        if (Raft_Network.InSinglePlayerMode)
+        {
+            return false;
+        }
+
+        if (CrewSyncProtocol.TryDecode(text, out CrewSyncMessage msg))
+        {
+            ulong senderId = (ulong)textWriterSteamID;
+            if (msg.Kind == CrewSyncPacketKind.Request)
+            {
+                CrewStatusHudController.NotifyIncomingSyncRequest(senderId);
+            }
+            else if (msg.Kind == CrewSyncPacketKind.State)
+            {
+                CrewStatusHudController.NotifyIncomingSyncState(senderId, in msg);
+            }
+        }
+
+        return false;
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(ChatTextFieldController), nameof(ChatTextFieldController.CreatePlayerJoinText), new[] { typeof(Network_Player) })]
+    private static void CreatePlayerJoinTextPostfix(Network_Player p_player)
+    {
+        if (Plugin.Settings == null || !Plugin.Settings.HudSettings.Enabled)
+        {
+            return;
+        }
+
+        CrewStatusHudController.NotifyRemotePlayerJoined(p_player);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(Network_Player), nameof(Network_Player.OnPlayerCreated), new[] { typeof(Raft_Network), typeof(Network_UserId), typeof(RGD_Settings_Character) })]
+    private static void OnPlayerCreatedPostfix(Network_Player __instance)
+    {
+        if (__instance == null || Plugin.Settings == null || !Plugin.Settings.HudSettings.Enabled)
+        {
+            return;
+        }
+
+        Plugin.Registry.RegisterOrUpdatePlayer(__instance);
+        CrewStatusHudController.SyncSinglePlayerVanillaNameTag(__instance);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(Network_Player), "OnDestroy")]
+    private static void NetworkPlayerOnDestroyPostfix(Network_Player __instance)
+    {
+        if (__instance == null)
+        {
+            return;
+        }
+
+        int entityId = Plugin.Registry.UnregisterByEntityId(__instance.GetInstanceID());
+        if (entityId != 0)
+        {
+            CrewStatusHudController.NotifyPlayerUnregistered(entityId);
+        }
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(Network_Player), nameof(Network_Player.SetNameTagVisibility), new[] { typeof(bool) })]
+    private static void SetNameTagVisibilityPostfix(Network_Player __instance)
+    {
+        if (__instance == null || __instance.IsLocalPlayer)
+        {
+            return;
+        }
+
+        CrewStatusHudController.SyncSinglePlayerVanillaNameTag(__instance);
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(GeneralSettingsBox), "ApplyNameTagSettingToGame")]
+    private static void ApplyNameTagSettingToGamePostfix()
+    {
+        CrewStatusHudController.SyncAllVanillaNameTags();
+    }
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(Pickup), nameof(Pickup.OnSceneEvent), new[] { typeof(SceneEvent) })]
+    private static void OnSceneEventPostfix(SceneEvent sceneEvent)
+    {
+        if (sceneEvent == SceneEvent.LeaveGame)
+        {
+            CrewStatusHudController.ResetSession();
+        }
+    }
+}

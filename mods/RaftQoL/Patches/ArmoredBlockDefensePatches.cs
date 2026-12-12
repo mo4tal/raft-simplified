@@ -117,7 +117,12 @@ internal static class ArmoredBlockDefensePatches
     {
         try
         {
-            if (string.IsNullOrEmpty(text) || !text.TrimStart().StartsWith(AttackSyncPrefix, StringComparison.Ordinal))
+            if (string.IsNullOrEmpty(text) || text[0] != '[')
+            {
+                return true;
+            }
+
+            if (!text.StartsWith(AttackSyncPrefix, StringComparison.Ordinal))
             {
                 return true;
             }

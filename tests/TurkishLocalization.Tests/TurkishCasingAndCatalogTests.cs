@@ -19,7 +19,7 @@ public class TurkishCasingAndCatalogTests
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
 
             var catalog = new TranslationCatalog();
-            Assert.True(catalog.Count >= 1170);
+            Assert.True(catalog.Count >= 1840);
 
             string upper = TurkishTextCasing.ToUpperDisplay("İletişim, ışık, yeni dünya, çağrı, şömine");
             string lower = TurkishTextCasing.ToLowerDisplay("İLETİŞİM, IŞIK, YENİ DÜNYA, ÇAĞRI, ŞÖMİNE");
@@ -79,7 +79,7 @@ public class TurkishCasingAndCatalogTests
     public void BuiltInCatalog_HasComprehensiveCoverageNoEmptyValuesAndValidDelimiters()
     {
         var catalog = new TranslationCatalog();
-        Assert.True(catalog.Count >= 1170, $"Beklenen >= 1170 terim, bulunan: {catalog.Count}");
+        Assert.True(catalog.Count >= 1840, $"Beklenen >= 1840 terim, bulunan: {catalog.Count}");
 
         var unbalancedPlaceholderRegex = new Regex(@"\{\[[^\]]*$");
 
@@ -88,6 +88,9 @@ public class TurkishCasingAndCatalogTests
             Assert.False(string.IsNullOrWhiteSpace(key), "Boş terim anahtarı bulunamaz.");
             Assert.False(string.IsNullOrWhiteSpace(value), $"'{key}' teriminin çevirisi boş olamaz.");
             Assert.DoesNotContain('\t', key);
+            Assert.DoesNotContain("  ", value);
+            Assert.Equal(value.Trim(), value);
+            Assert.DoesNotContain("Varuna Point", value);
             Assert.False(unbalancedPlaceholderRegex.IsMatch(value), $"'{key}' içinde kapanmamış yer tutucu var: {value}");
 
             // Eşya ve blok açıklamalarında en fazla tek '@' ayırıcısı bulunmalı ve ad kısmı boş olmamalı
@@ -99,6 +102,60 @@ public class TurkishCasingAndCatalogTests
                 Assert.True(TranslationCatalog.TrySplitItemTerm(value, out string dispName, out _));
                 Assert.False(string.IsNullOrWhiteSpace(dispName), $"'{key}' eşya adı '@' öncesinde boş olamaz.");
             }
+        }
+    }
+
+    [Fact]
+    public void BuiltInCatalog_ContainsAllStoryChaptersVoicelinesAndConsistentBlueprintsAndRecipes()
+    {
+        var catalog = new TranslationCatalog();
+
+        int voicelineCount = 0;
+        foreach (string key in catalog.Entries.Keys)
+        {
+            if (key.StartsWith("Story/", StringComparison.Ordinal) &&
+                key.Contains("/Voiceline/", StringComparison.Ordinal))
+            {
+                voicelineCount++;
+            }
+        }
+
+        Assert.Equal(660, voicelineCount);
+        Assert.True(catalog.TryGetTranslation("Story/Prologue", out _));
+        Assert.True(catalog.TryGetTranslation("Story/Prologue/Prologue", out _));
+        Assert.True(catalog.TryGetTranslation("Story/Varuna/Grabber1", out string varunaNote));
+        Assert.Contains("Varuna Noktası", varunaNote);
+        Assert.True(catalog.TryGetTranslation("Story/Varuna/Voiceline/Grabber1_1", out string varunaVoice));
+        Assert.Contains("Varuna Noktası", varunaVoice);
+
+        Assert.True(catalog.TryGetTranslation("Item/SeaChart_Parchment", out string seaChart));
+        Assert.StartsWith("Denizci Parşömen Haritası@", seaChart);
+
+        // Taslak ve tarif isimleri hedef eşya/blok adlarıyla birebir örtüşmeli
+        Assert.True(catalog.TryGetTranslation("Item/ZiplineTool", out string zipTool));
+        Assert.True(catalog.TryGetTranslation("Item/BlueprintZiplineTool", out string zipBp));
+        Assert.True(TranslationCatalog.TrySplitItemTerm(zipTool, out string zipToolName, out _));
+        Assert.True(TranslationCatalog.TrySplitItemTerm(zipBp, out string zipBpName, out _));
+        Assert.Equal($"Taslak: {zipToolName}", zipBpName);
+
+        Assert.True(catalog.TryGetTranslation("Item/ZiplineToolElectric", out string eZipTool));
+        Assert.True(catalog.TryGetTranslation("Item/BlueprintZiplineToolElectric", out string eZipBp));
+        Assert.True(TranslationCatalog.TrySplitItemTerm(eZipTool, out string eZipToolName, out _));
+        Assert.True(TranslationCatalog.TrySplitItemTerm(eZipBp, out string eZipBpName, out _));
+        Assert.Equal($"Taslak: {eZipToolName}", eZipBpName);
+
+        foreach ((string key, string value) in catalog.Entries)
+        {
+            if (!key.StartsWith("Item/Recipe_", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string targetKey = "Item/" + key.Substring("Item/Recipe_".Length);
+            Assert.True(catalog.TryGetTranslation(targetKey, out string? targetValue), $"Hedef eksik: {targetKey}");
+            Assert.True(TranslationCatalog.TrySplitItemTerm(value, out string recipeName, out _));
+            Assert.True(TranslationCatalog.TrySplitItemTerm(targetValue, out string targetName, out _));
+            Assert.Equal($"Tarif: {targetName}", recipeName);
         }
     }
 

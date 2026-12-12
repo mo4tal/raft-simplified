@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>BarrelLootBoost</AssemblyName>
     <RootNamespace>RaftSimplified.BarrelLootBoost</RootNamespace>
-    <Version>3.1.1</Version>
+    <Version>3.1.2</Version>
     <Description>Saf ADD varil/kasa ganimet motoru, katmanlı olasılık + soft-pity, keskin SDF Türkçe ilerleme arayüzü ve 15 bölümlük Ufuk Konvoyu seyir defteri.</Description>
   </PropertyGroup>
 

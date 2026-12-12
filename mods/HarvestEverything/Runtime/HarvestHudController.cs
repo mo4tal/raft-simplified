@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
 using I2.Loc;
 using RaftSimplified.HarvestEverything.Core;
 using TMPro;
@@ -21,10 +23,12 @@ internal sealed class HarvestHudController : MonoBehaviour
     private const float AimScanIntervalSeconds = 0.065f;
     private const float ToastDisplayDurationSeconds = 1.85f;
     private const string TurkishWarmupChars =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789çğıİöşüÇĞÖŞÜ•/()-:[] ";
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789çğıİöşüÇĞÖŞÜÂâÎîÛû•/()-:[]! ";
 
     private static HarvestHudController? _instance;
     private static bool _isEnsuringI2Sources;
+    private static bool _seaChartProbeDone;
+    private static Func<bool>? _seaChartModalOpenFn;
 
     private Canvas? _canvas;
     private RectTransform? _canvasRect;
@@ -104,7 +108,7 @@ internal sealed class HarvestHudController : MonoBehaviour
 
     public static void NotifyTargetHit(int targetId, HarvestHitOutcome outcome)
     {
-        if (_instance == null || Plugin.Settings == null || !Plugin.Settings.ShowCrosshairIndicator.Value)
+        if (_instance == null || Plugin.Settings == null || !Plugin.Settings.CachedShowCrosshairIndicator)
         {
             return;
         }
@@ -169,7 +173,11 @@ internal sealed class HarvestHudController : MonoBehaviour
         UpdateResponsivePillOffsetIfChanged();
 
         CanvasHelper? canvasHelper = ComponentManager<CanvasHelper>.Value;
-        if (canvasHelper == null || !canvasHelper.UIState || CanvasHelper.ActiveMenu != MenuType.None)
+        if (canvasHelper == null ||
+            !canvasHelper.UIState ||
+            CanvasHelper.ActiveMenu != MenuType.None ||
+            IsSeaChartModalOpen() ||
+            Dialogue_UI.IsShowingDialogue)
         {
             ResetAimSpriteIfOwned(this);
             SetCanvasGroupAlphaImmediate(0f);
@@ -1008,6 +1016,35 @@ internal sealed class HarvestHudController : MonoBehaviour
         float outside = new Vector2(Mathf.Max(dx, 0f), Mathf.Max(dy, 0f)).magnitude;
         float inside = Mathf.Min(Mathf.Max(dx, dy), 0f);
         return outside + inside - radius;
+    }
+
+    private static bool IsSeaChartModalOpen()
+    {
+        if (!_seaChartProbeDone && Raft_Network.WorldHasBeenRecieved)
+        {
+            _seaChartProbeDone = true;
+            try
+            {
+                Type? seaChartType = AccessTools.TypeByName("RaftSimplified.SeaChart.Runtime.SeaChartHudAndModalController");
+                MethodInfo? getter = seaChartType?.GetProperty(
+                    "IsMapModalOpen",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+                    ?.GetGetMethod(nonPublic: true);
+                if (getter != null)
+                {
+                    _seaChartModalOpenFn = Delegate.CreateDelegate(
+                        typeof(Func<bool>),
+                        getter,
+                        throwOnBindFailure: false) as Func<bool>;
+                }
+            }
+            catch
+            {
+                _seaChartModalOpenFn = null;
+            }
+        }
+
+        return _seaChartModalOpenFn != null && _seaChartModalOpenFn();
     }
 
     private void OnDestroy()

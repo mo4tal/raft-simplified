@@ -420,6 +420,11 @@ internal static class HarvestToolAndWorldPatches
     [HarmonyPrefix]
     private static bool ChatManagerHandleInputPrefix(ChatManager __instance, string text, Network_UserId textWriterSteamID)
     {
+        if (string.IsNullOrEmpty(text) || text[0] != '[')
+        {
+            return true;
+        }
+
         if (!HarvestSyncProtocol.TryDecode(text, out PropBreakSyncMessage syncMessage))
         {
             return true;

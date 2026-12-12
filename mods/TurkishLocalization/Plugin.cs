@@ -15,7 +15,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.turkish-localization";
     public const string PluginName = "TurkishLocalization";
-    public const string PluginVersion = "1.0.4";
+    public const string PluginVersion = "1.1.0";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static TurkishLocalizationConfig Settings { get; private set; } = null!;
@@ -35,7 +35,7 @@ public sealed class Plugin : BaseUnityPlugin
         Config.SettingChanged += OnConfigChanged;
         Config.ConfigReloaded += OnConfigReloaded;
 
-        if (!Settings.Enabled.Value)
+        if (!Settings.CachedEnabled)
         {
             Log.LogInfo($"{PluginName} v{PluginVersion} yapılandırma ile devre dışı bırakıldı.");
             return;
@@ -76,7 +76,7 @@ public sealed class Plugin : BaseUnityPlugin
 
         Log.LogInfo(
             $"{PluginName} v{PluginVersion} yüklendi ({Catalog.Count} Türkçe terim, " +
-            $"Özel geçersiz kılma: {Catalog.ActiveOverrideCount}, Kısayol: {Settings.ToggleLanguageKey.Value}).");
+            $"Özel geçersiz kılma: {Catalog.ActiveOverrideCount}, Kısayol: {Settings.CachedToggleLanguageKey}).");
     }
 
     private static void EnsurePatched()
@@ -101,16 +101,26 @@ public sealed class Plugin : BaseUnityPlugin
             }
 
             Settings.RefreshCache();
-            if (Settings.CachedEnabled && !_isPatched)
+            if (!Settings.CachedEnabled)
+            {
+                FontFallbackManager.RestoreOriginalLegacyFonts();
+                return;
+            }
+
+            if (!_isPatched)
             {
                 ActivatePlugin();
                 return;
             }
 
-            if (Settings.CachedEnabled)
+            I2IntegrationManager.ReloadOverridesAndRefresh();
+            if (Settings.CachedEnableFontFallback)
             {
-                I2IntegrationManager.ReloadOverridesAndRefresh();
                 FontFallbackManager.RefreshAfterSourceUpdate();
+            }
+            else
+            {
+                FontFallbackManager.RestoreOriginalLegacyFonts();
             }
         }
         catch (Exception ex)
@@ -127,15 +137,22 @@ public sealed class Plugin : BaseUnityPlugin
         }
 
         Settings.RefreshCache();
-        if (Settings.CachedEnabled)
+        if (!Settings.CachedEnabled)
         {
-            if (!_isPatched)
+            FontFallbackManager.RestoreOriginalLegacyFonts();
+            return;
+        }
+
+        if (!_isPatched)
+        {
+            ActivatePlugin();
+        }
+        else
+        {
+            I2IntegrationManager.ReloadOverridesAndRefresh();
+            if (!Settings.CachedEnableFontFallback)
             {
-                ActivatePlugin();
-            }
-            else
-            {
-                I2IntegrationManager.ReloadOverridesAndRefresh();
+                FontFallbackManager.RestoreOriginalLegacyFonts();
             }
         }
     }

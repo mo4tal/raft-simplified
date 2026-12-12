@@ -14,6 +14,8 @@ internal sealed class TurkishLocalizationConfig
     public ConfigEntry<bool> ExportTemplateOverridesFile { get; }
 
     public bool CachedEnabled { get; private set; }
+    public bool CachedAutoSelectTurkishOnStartup { get; private set; }
+    public bool CachedEnableFontFallback { get; private set; }
     public KeyCode CachedToggleLanguageKey { get; private set; }
     public KeyCode CachedReloadOverridesKey { get; private set; }
 
@@ -62,11 +64,19 @@ internal sealed class TurkishLocalizationConfig
             "Özel çeviri dosyası mevcut değilse açıklamalı örnek bir UTF-8 şablon dosyası oluşturur.");
 
         RefreshCache();
+        config.SettingChanged += OnSettingChanged;
+    }
+
+    private void OnSettingChanged(object? sender, SettingChangedEventArgs e)
+    {
+        RefreshCache();
     }
 
     public void RefreshCache()
     {
         CachedEnabled = Enabled.Value;
+        CachedAutoSelectTurkishOnStartup = AutoSelectTurkishOnStartup.Value;
+        CachedEnableFontFallback = EnableFontFallback.Value;
         CachedToggleLanguageKey = ToggleLanguageKey.Value;
         CachedReloadOverridesKey = ReloadOverridesKey.Value;
     }

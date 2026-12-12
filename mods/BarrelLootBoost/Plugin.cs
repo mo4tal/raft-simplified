@@ -15,7 +15,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "com.mo4tal.raft.barrel-loot-boost";
     public const string PluginName = "BarrelLootBoost";
-    public const string PluginVersion = "3.1.1";
+    public const string PluginVersion = "3.1.2";
 
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static BarrelLootConfig Settings { get; private set; } = null!;

@@ -23,6 +23,7 @@ DEFAULT_HOTKEYS: tuple[tuple[str, str, str], ...] = (
     ("F8", "BarrelLootBoost", "Varil rehberi / ilerleme panelini aç/kapat"),
     ("F9", "HarvestEverything", "Çevre hasadı kipini aç/kapat"),
     ("F10", "SeaChart", "HUD yarı-3D minimap menzil/gizle geçişi"),
+    ("F11", "CrewStatusHud", "Co-op oyuncu baş üstü durum barlarını aç/kapat"),
     ("M", "SeaChart", "Tam ekran Parşömen Deniz Haritasını aç/kapat"),
 )
 
@@ -47,7 +48,7 @@ Mod DLL'leri ({mod_count}):
 KISAYOL TUŞLARI (varsayılan)
 ----------------------------
 {hotkeys}
-(RaftQoL ve StackSizeBoost kısayol gerektirmez; envanter Sırala butonu otomatik eklenir.)
+(RaftQoL ve StackSizeBoost kısayol gerektirmez; envanter Sırala butonu ve 2.5x yığın limiti otomatik eklenir.)
 
 YÖNTEM 1 — TEK TIK OTOMATİK KURULUM (ÖNERİLEN)
 ----------------------------------------------

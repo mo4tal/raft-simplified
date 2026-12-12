@@ -25,9 +25,33 @@ internal sealed class Semi3DReliefRenderer
     private bool _maskResolvedWithGround;
     private float _nextMinimapRenderTime;
     private float _nextModalRenderTime;
+    private Color _currentSeaColor = new(0.105f, 0.265f, 0.325f, 1.0f);
+    private Color _targetSeaColor = new(0.105f, 0.265f, 0.325f, 1.0f);
 
     public RenderTexture? MinimapTexture => _minimapRt;
     public RenderTexture? ModalTexture => _modalRt;
+    public Color CurrentSeaColor => _currentSeaColor;
+
+    public void SetTargetSeaColor(Color targetColor, float deltaTime, bool immediate = false)
+    {
+        targetColor.a = 1.0f;
+        _targetSeaColor = targetColor;
+        if (immediate)
+        {
+            _currentSeaColor = targetColor;
+        }
+        else
+        {
+            float step = Math.Clamp(deltaTime * 2.5f, 0f, 1f);
+            _currentSeaColor = Color.Lerp(_currentSeaColor, _targetSeaColor, step);
+            _currentSeaColor.a = 1.0f;
+        }
+
+        if (_camera != null)
+        {
+            _camera.backgroundColor = _currentSeaColor;
+        }
+    }
 
     public void EnsureInitialized()
     {
@@ -44,7 +68,7 @@ internal sealed class Semi3DReliefRenderer
             _camera.orthographic = true;
             _camera.renderingPath = RenderingPath.Forward;
             _camera.clearFlags = CameraClearFlags.SolidColor;
-            _camera.backgroundColor = new Color(0.10f, 0.24f, 0.29f, 1.0f); // %100 opak derin deniz kartografik arduvaz-teal
+            _camera.backgroundColor = _currentSeaColor; // %100 opak günün saatine duyarlı kartografik deniz rengi
             _camera.nearClipPlane = 1.0f;
             _camera.farClipPlane = 1400f;
             _camera.depthTextureMode = DepthTextureMode.None;
@@ -184,6 +208,7 @@ internal sealed class Semi3DReliefRenderer
         _camera.nearClipPlane = 1.0f;
         _camera.farClipPlane = 1400f;
         _camera.clearFlags = CameraClearFlags.SolidColor;
+        _camera.backgroundColor = _currentSeaColor;
         _camera.orthographicSize = Mathf.Max(16f, orthoVerticalMeters);
         _camera.transform.position = focusWorldPos - (forward * CameraBackoffMeters);
         _camera.transform.rotation = rot;
