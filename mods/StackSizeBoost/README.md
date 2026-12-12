@@ -1,7 +1,7 @@
-# StackSizeBoost (`v1.2.0`)
+# StackSizeBoost (`v1.3.0`)
 
 **GUID:** `com.mo4tal.raft.stack-size-boost`  
-**Sürüm:** `1.2.0`  
+**Sürüm:** `1.3.0`  
 **Hedef:** Raft (`netstandard2.1`, BepInEx 5 + HarmonyX)
 
 ## Özellikler
@@ -17,10 +17,11 @@ Envanter, hotbar, sırt çantası ve tüm sandıklardaki istiflenebilir (`StackS
 | `30` | **`75`** | Yüksek stack'li ok/mühimmat vb. |
 | `1` | **`1`** _(Korunur)_ | Kanca, balta, yay, kask/zırh, sırt çantası, pil, matara, plan (`Blueprint_*`), tarif (`Recipe_*`) |
 
-- **ASCII Türkçe Oyun İçi Komutlar (`v1.2.0`):** Raft'ın sohbet fontunda kutu (`□`) karakter oluşmaması için tüm oyun içi geri bildirimler temiz İngilizce alfabeli Türkçe ile yazılır:
+- **Türkçe Unicode Uyumlu Oyun İçi Komutlar (`v1.3.0`):** `TurkishLocalization` veya dinamik Unicode sohbet fontu aktifken doğal Türkçe karakterlerle (`ç, ğ, ı, İ, ö, ş, ü`), aksi halde kutu (`□`) oluşturmayan temiz okunaklı Türkçe ile geri bildirim verir:
   - `/stackstats`: Aktif çarpan, güncellenen/taranan eşya sayısı, örnek dönüşümler ve elinizdeki aktif hotbar eşyasının stack limitini yerel sohbette gösterir.
-  - `/stackstats reload`: Yapılandırma dosyasını (`.cfg`) oyundan çıkmadan yeniden yükler, tüm katalog ve açık sahne slotlarını anında senkronize eder.
-- **Canlı Slot Senkronizasyonu & Yaşam Döngüsü Koruması:** Klonlanmış `Slot.itemInstance` kopyaları (`SetItem` ve kayıt yükleme dahil) katalog limitiyle anlık senkronize edilir; `RaftQoL` oyuncu envanteri sıralama (`Sort`) motoruyla %100 uyumludur.
+  - `/stackstats reload`: Yapılandırma dosyasını (`.cfg`) oyundan çıkmadan yeniden yükler ve açık sahne slotlarını anında senkronize eder.
+  - `/stackstats help`: Komut özeti gösterir.
+- **Hızlı Slot Senkronizasyonu & Yaşam Döngüsü Koruması:** Klonlanmış `Slot.itemInstance` kopyaları sıfır gereksiz C++ nesne sorgusuyla katalog limitiyle senkronize edilir; ana menüde veya değişmeyen ayarlarda gereksiz sahne taraması yapılmaz. `RaftQoL` oyuncu envanteri sıralama (`Sort`) motoruyla %100 uyumludur.
 - **Kayıt & Multiplayer Güvenliği:** `RGD_Slot.itemAmount` `short` (`32767`) sınırı içindedir ve varsayılan tavan `250` ile taşma riski sıfırdır.
 
 ## Yapılandırma (`BepInEx/config/com.mo4tal.raft.stack-size-boost.cfg`)

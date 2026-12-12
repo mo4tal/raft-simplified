@@ -23,23 +23,42 @@ internal static class PlayerInventorySorterRuntime
     };
 
     private static GameObject? _attachedSortButton;
+    private static Button? _attachedUiButton;
+    private static RectTransform? _attachedButtonRect;
     private static PlayerInventory? _boundInventory;
+    private static Vector2 _baseAnchoredPos;
+    private static bool _hasBaseAnchoredPos;
+    private static Font? _fallbackDynamicFont;
 
     public static void EnsureSortButtonAttached(PlayerInventory? playerInventory)
     {
-        if (playerInventory == null ||
-            !Plugin.Settings.Enabled.Value ||
-            !Plugin.Settings.EnablePlayerInventorySortButton.Value)
+        if (playerInventory == null)
         {
+            return;
+        }
+
+        bool shouldShow = Plugin.Settings.Enabled.Value && Plugin.Settings.EnablePlayerInventorySortButton.Value;
+        if (!shouldShow)
+        {
+            SetAttachedButtonEnabledOnInventory(playerInventory, enabled: false);
             return;
         }
 
         if (_attachedSortButton != null && ReferenceEquals(_boundInventory, playerInventory))
         {
+            SetAttachedButtonEnabledOnInventory(playerInventory, enabled: true);
+            ApplyConfiguredButtonOffset();
             return;
         }
 
-        GameObject? templateBtn = TryFindVanillaChestSortButtonPrefab(out Vector2? templateAnchoredPos, out Vector2? templateAnchorMin, out Vector2? templateAnchorMax, out Vector2? templatePivot);
+        // Eski envanter örneğinden kalan bir buton varsa dinleyicilerini sızıntısız temizle
+        CleanupButtonListeners();
+
+        GameObject? templateBtn = TryFindVanillaChestSortButtonPrefab(
+            out Vector2? templateAnchoredPos,
+            out Vector2? templateAnchorMin,
+            out Vector2? templateAnchorMax,
+            out Vector2? templatePivot);
         GameObject createdBtn;
 
         if (templateBtn != null)
@@ -47,7 +66,7 @@ internal static class PlayerInventorySorterRuntime
             createdBtn = UnityEngine.Object.Instantiate(templateBtn, playerInventory.transform, worldPositionStays: false);
             createdBtn.name = "RaftSimplified_PlayerSortButton";
 
-            RectTransform rt = createdBtn.GetComponent<RectTransform>();
+            RectTransform? rt = createdBtn.GetComponent<RectTransform>();
             if (rt != null)
             {
                 if (templateAnchorMin.HasValue && templateAnchorMax.HasValue && templatePivot.HasValue && templateAnchoredPos.HasValue)
@@ -55,14 +74,15 @@ internal static class PlayerInventorySorterRuntime
                     rt.anchorMin = templateAnchorMin.Value;
                     rt.anchorMax = templateAnchorMax.Value;
                     rt.pivot = templatePivot.Value;
-                    rt.anchoredPosition = templateAnchoredPos.Value + new Vector2(
-                        Plugin.Settings.SortButtonOffsetX.Value,
-                        Plugin.Settings.SortButtonOffsetY.Value);
+                    _baseAnchoredPos = templateAnchoredPos.Value;
                 }
                 else
                 {
-                    PositionButtonOnTopRightFrame(rt, playerInventory);
+                    ConfigureDefaultTopRightAnchor(rt, out _baseAnchoredPos);
                 }
+
+                _attachedButtonRect = rt;
+                _hasBaseAnchoredPos = true;
             }
         }
         else
@@ -76,18 +96,60 @@ internal static class PlayerInventorySorterRuntime
             uiButton = createdBtn.AddComponent<Button>();
         }
 
-        // Sandik prefab'indan gelen kalici (m_PersistentCalls) Sort() baglantisini tamamen sifirla;
-        // boylece PlayerInventory.Clear() ASLA tetiklenmez ve ekipmanlar %100 korunur!
+        // Sandık prefab'ından gelen kalıcı (m_PersistentCalls) Sort() bağlantısını tamamen sıfırla;
+        // böylece PlayerInventory.Clear() ASLA tetiklenmez ve ekipmanlar %100 korunur!
+        uiButton.onClick.RemoveAllListeners();
         uiButton.onClick = new Button.ButtonClickedEvent();
         PlayerInventory captured = playerInventory;
         uiButton.onClick.AddListener(() => ExecuteSafePlayerSort(captured));
 
-        createdBtn.SetActive(true);
-        SortButtonRef(playerInventory) = createdBtn;
-
         _attachedSortButton = createdBtn;
+        _attachedUiButton = uiButton;
         _boundInventory = playerInventory;
-        Plugin.Log.LogInfo("Oyuncu envanterine vanilla uyumlu Sirala (Sort) butonu eklendi.");
+
+        ApplyConfiguredButtonOffset();
+        SetAttachedButtonEnabledOnInventory(playerInventory, enabled: true);
+        Plugin.Log.LogInfo("Oyuncu envanterine vanilla uyumlu Sırala (Sort) butonu eklendi.");
+    }
+
+    public static void RefreshLiveButtonState()
+    {
+        PlayerInventory? inv = _boundInventory != null ? _boundInventory : ComponentManager<PlayerInventory>.Value;
+        if (inv == null)
+        {
+            return;
+        }
+
+        bool shouldShow = Plugin.Settings.Enabled.Value && Plugin.Settings.EnablePlayerInventorySortButton.Value;
+        if (!shouldShow)
+        {
+            SetAttachedButtonEnabledOnInventory(inv, enabled: false);
+            return;
+        }
+
+        if (_attachedSortButton != null && ReferenceEquals(_boundInventory, inv))
+        {
+            SetAttachedButtonEnabledOnInventory(inv, enabled: true);
+            ApplyConfiguredButtonOffset();
+        }
+        else
+        {
+            EnsureSortButtonAttached(inv);
+        }
+    }
+
+    public static void ResetSceneState()
+    {
+        if (_boundInventory != null && SortButtonRef(_boundInventory) == _attachedSortButton)
+        {
+            SortButtonRef(_boundInventory) = null;
+        }
+
+        CleanupButtonListeners();
+        _attachedSortButton = null;
+        _attachedButtonRect = null;
+        _boundInventory = null;
+        _hasBaseAnchoredPos = false;
     }
 
     public static void ExecuteSafePlayerSort(PlayerInventory? playerInventory)
@@ -99,7 +161,7 @@ internal static class PlayerInventorySorterRuntime
                 return;
             }
 
-            // Suruklenen esya varsa once sifirla ki yuva karismasin
+            // Sürüklenen eşya varsa önce sıfırla ki yuva karışmasın
             Inventory.fromSlot = null;
             Inventory.hoverSlot = null;
             playerInventory.ResetMoveSlots();
@@ -153,7 +215,7 @@ internal static class PlayerInventorySorterRuntime
 
             if (!plan.Succeeded)
             {
-                Plugin.Log.LogWarning($"Envanter siralama guvenlik kilidi devreye girdi: {plan.FailureReason}");
+                Plugin.Log.LogWarning($"Envanter sıralama güvenlik kilidi devreye girdi: {plan.FailureReason}");
                 return;
             }
 
@@ -211,7 +273,54 @@ internal static class PlayerInventorySorterRuntime
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogError($"Oyuncu envanteri siralanirken beklenmeyen hata: {ex}");
+            Plugin.Log.LogError($"Oyuncu envanteri sıralanırken beklenmeyen hata: {ex}");
+        }
+    }
+
+    private static void SetAttachedButtonEnabledOnInventory(PlayerInventory playerInventory, bool enabled)
+    {
+        if (_attachedSortButton == null || !ReferenceEquals(_boundInventory, playerInventory))
+        {
+            return;
+        }
+
+        if (enabled)
+        {
+            bool gamepad = SimpleMonoBehaviourSingleton<CustomInputConfig>.Instance != null &&
+                           SimpleMonoBehaviourSingleton<CustomInputConfig>.Instance.Gamepad;
+            _attachedSortButton.SetActive(!gamepad);
+            SortButtonRef(playerInventory) = _attachedSortButton;
+        }
+        else
+        {
+            // Inventory.Update her karede sortButton.SetActive(!Gamepad) çağırdığı için referansı ayırıyoruz
+            if (SortButtonRef(playerInventory) == _attachedSortButton)
+            {
+                SortButtonRef(playerInventory) = null;
+            }
+
+            _attachedSortButton.SetActive(false);
+        }
+    }
+
+    private static void ApplyConfiguredButtonOffset()
+    {
+        if (_attachedButtonRect == null || !_hasBaseAnchoredPos)
+        {
+            return;
+        }
+
+        _attachedButtonRect.anchoredPosition = _baseAnchoredPos + new Vector2(
+            Plugin.Settings.SortButtonOffsetX.Value,
+            Plugin.Settings.SortButtonOffsetY.Value);
+    }
+
+    private static void CleanupButtonListeners()
+    {
+        if (_attachedUiButton != null)
+        {
+            _attachedUiButton.onClick.RemoveAllListeners();
+            _attachedUiButton = null;
         }
     }
 
@@ -236,8 +345,8 @@ internal static class PlayerInventorySorterRuntime
             return InventorySortCategory.ToolAndWeapon;
         }
 
-        if (item.settings_consumeable != null &&
-            (item.settings_consumeable.HungerYield > 0f || item.settings_consumeable.ThirstYield > 0f) ||
+        if ((item.settings_consumeable != null &&
+             (item.settings_consumeable.HungerYield > 0f || item.settings_consumeable.ThirstYield > 0f)) ||
             name.StartsWith("Cooked_", StringComparison.OrdinalIgnoreCase) ||
             name.StartsWith("Raw_", StringComparison.OrdinalIgnoreCase) ||
             name.StartsWith("Claybowl_", StringComparison.OrdinalIgnoreCase) ||
@@ -270,7 +379,7 @@ internal static class PlayerInventorySorterRuntime
 
         try
         {
-            // 1) Sahnede zaten olusmus bir sandik varsa oradan oku
+            // 1) Sahnede zaten oluşmuş bir sandık varsa oradan oku
             if (StorageManager.allStorages != null)
             {
                 for (int i = 0; i < StorageManager.allStorages.Count; i++)
@@ -286,7 +395,7 @@ internal static class PlayerInventorySorterRuntime
                 }
             }
 
-            // 2) ItemManager uzerinden sandik blok prefab'inin inventoryPrefab'indaki sortButton'u al
+            // 2) ItemManager üzerinden sandık blok prefab'ının inventoryPrefab'ındaki sortButton'u al
             for (int i = 0; i < CandidateStorageItems.Length; i++)
             {
                 Item_Base? storageItem = ItemManager.GetItemByName(CandidateStorageItems[i]);
@@ -309,7 +418,7 @@ internal static class PlayerInventorySorterRuntime
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"Vanilla sandik sortButton prefab aramasi: {ex.Message}");
+            Plugin.Log.LogDebug($"Vanilla sandık sortButton prefab araması: {ex.Message}");
         }
 
         return null;
@@ -344,8 +453,10 @@ internal static class PlayerInventorySorterRuntime
         var go = new GameObject("RaftSimplified_PlayerSortButton");
         go.transform.SetParent(playerInventory.transform, false);
         var rt = go.AddComponent<RectTransform>();
-        PositionButtonOnTopRightFrame(rt, playerInventory);
-        rt.sizeDelta = new Vector2(82f, 28f);
+        ConfigureDefaultTopRightAnchor(rt, out _baseAnchoredPos);
+        _attachedButtonRect = rt;
+        _hasBaseAnchoredPos = true;
+        rt.sizeDelta = new Vector2(78f, 28f);
 
         var img = go.AddComponent<Image>();
         Sprite? slotSprite = NormalSpriteRef(playerInventory);
@@ -360,42 +471,75 @@ internal static class PlayerInventorySorterRuntime
             img.color = new Color(0.24f, 0.18f, 0.12f, 0.95f);
         }
 
-        var outline = go.AddComponent<Outline>();
-        outline.effectColor = new Color(0.75f, 0.60f, 0.38f, 0.75f);
-        outline.effectDistance = new Vector2(1f, -1f);
+        var btn = go.AddComponent<Button>();
+        btn.targetGraphic = img;
+        ColorBlock cb = btn.colors;
+        cb.normalColor = Color.white;
+        cb.highlightedColor = new Color(1.00f, 0.96f, 0.86f, 1.00f);
+        cb.pressedColor = new Color(0.82f, 0.75f, 0.64f, 1.00f);
+        cb.fadeDuration = 0.08f;
+        btn.colors = cb;
 
         var txtGo = new GameObject("Label");
         txtGo.transform.SetParent(go.transform, false);
         var txtRt = txtGo.AddComponent<RectTransform>();
         txtRt.anchorMin = Vector2.zero;
         txtRt.anchorMax = Vector2.one;
-        txtRt.offsetMin = Vector2.zero;
-        txtRt.offsetMax = Vector2.zero;
+        txtRt.offsetMin = new Vector2(4f, 1f);
+        txtRt.offsetMax = new Vector2(-4f, -1f);
 
+        // Bulanık ALL-CAPS ekran fontu + Outline YERİNE keskin dinamik Unicode font + tek 1px ince gölge
+        Font? cleanFont = ResolveCrispDynamicUiFont();
         var txt = txtGo.AddComponent<Text>();
-        txt.font = playerInventory.itemNameText != null
-            ? playerInventory.itemNameText.font
-            : Resources.GetBuiltinResource<Font>("Arial.ttf");
-        txt.text = "SIRALA";
-        txt.fontSize = 13;
-        txt.fontStyle = FontStyle.Bold;
-        txt.color = new Color(0.96f, 0.92f, 0.82f, 1f);
+        txt.font = cleanFont;
+        bool supportsUnicode = cleanFont != null && (cleanFont.dynamic || cleanFont.HasCharacter('ı'));
+        txt.text = AsciiText.FormatForDisplay("Sırala", supportsUnicode);
+        txt.fontSize = 14;
+        txt.fontStyle = FontStyle.Normal;
+        txt.color = new Color(0.97f, 0.93f, 0.84f, 1f);
         txt.alignment = TextAnchor.MiddleCenter;
+        txt.raycastTarget = false;
 
         var shadow = txtGo.AddComponent<Shadow>();
-        shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+        shadow.effectColor = new Color(0f, 0f, 0f, 0.78f);
         shadow.effectDistance = new Vector2(1f, -1f);
 
         return go;
     }
 
-    private static void PositionButtonOnTopRightFrame(RectTransform rt, PlayerInventory playerInventory)
+    private static Font? ResolveCrispDynamicUiFont()
+    {
+        if (_fallbackDynamicFont != null)
+        {
+            return _fallbackDynamicFont;
+        }
+
+        try
+        {
+            _fallbackDynamicFont = Font.CreateDynamicFontFromOSFont(
+                new[] { "Segoe UI", "Arial", "Liberation Sans", "DejaVu Sans", "Noto Sans" },
+                16);
+            if (_fallbackDynamicFont != null)
+            {
+                _fallbackDynamicFont.hideFlags |= HideFlags.HideAndDontSave;
+                return _fallbackDynamicFont;
+            }
+        }
+        catch
+        {
+            // OS dinamik font kullanılamazsa builtin Arial.ttf'ye geç
+        }
+
+        _fallbackDynamicFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
+        return _fallbackDynamicFont;
+    }
+
+    private static void ConfigureDefaultTopRightAnchor(RectTransform rt, out Vector2 basePos)
     {
         rt.anchorMin = new Vector2(1f, 1f);
         rt.anchorMax = new Vector2(1f, 1f);
         rt.pivot = new Vector2(1f, 0f);
-        rt.anchoredPosition = new Vector2(
-            -6f + Plugin.Settings.SortButtonOffsetX.Value,
-            6f + Plugin.Settings.SortButtonOffsetY.Value);
+        basePos = new Vector2(-6f, 6f);
+        rt.anchoredPosition = basePos;
     }
 }

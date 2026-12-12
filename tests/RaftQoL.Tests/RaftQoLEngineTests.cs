@@ -263,4 +263,69 @@ public class RaftQoLEngineTests
             Assert.Equal(usesBefore, usesAfter);
         }
     }
+
+    [Fact]
+    public void AsciiText_FormatForDisplay_PreservesTurkishUnicodeOrSanitizesWithZeroAllocAsciiFastPath()
+    {
+        const string turkishMsg = "<color=#FF9E64>[Sal Savunma]</color> Köpekbalığı güçlendirilmiş zemine saldırıyor! (2x Zırh Aktif | İğne & Şişe)";
+        Assert.Same(turkishMsg, AsciiText.FormatForDisplay(turkishMsg, supportsTurkishUnicode: true));
+
+        string fallback = AsciiText.FormatForDisplay(turkishMsg, supportsTurkishUnicode: false);
+        Assert.Equal(
+            "<color=#FF9E64>[Sal Savunma]</color> Kopekbaligi guclendirilmis zemine saldiriyor! (2x Zirh Aktif | Igne & Sise)",
+            fallback);
+
+        const string pureAscii = "Plank +50 | Plastic +25";
+        Assert.Same(pureAscii, AsciiText.Sanitize(pureAscii));
+    }
+
+    [Fact]
+    public void ArmoredDefense_BoundedCacheEvictsCleanlyAcrossRepeatedRepairCycles()
+    {
+        var engine = new ArmoredDefenseEngine(maxTrackedBlocks: 16);
+        ArmoredDefenseOptions opts = ArmoredDefenseOptions.CreateDefault();
+
+        // Aynı bloğu defalarca hasarlayıp onar ve kapasite üstü blok ekle
+        for (int cycle = 0; cycle < 80; cycle++)
+        {
+            int blockId = cycle % 24;
+            int dmg = engine.ComputeMitigatedDamage(blockId, 5, isReinforced: true, buildableUniqueIndex: 2, opts);
+            Assert.InRange(dmg, 2, 3);
+            if (cycle % 3 == 0)
+            {
+                engine.ClearBlockState(blockId);
+            }
+        }
+
+        // Yeni bir zırhlı blok ilk 5 hasarlık ısırıkta tam 2 hasar almalı
+        Assert.Equal(2, engine.ComputeMitigatedDamage(999, 5, isReinforced: true, buildableUniqueIndex: 2, opts));
+    }
+
+    [Fact]
+    public void InventorySortEngine_SecondPassOnAlreadySortedInventoryReportsNoChange()
+    {
+        var slots = new List<SortableSlotSnapshot>
+        {
+            new(0, isHotbar: true, isActiveSlot: true, new SortableItemPayload(10, "Axe", "Balta", InventorySortCategory.ToolAndWeapon, 1, 1, 25, 40)),
+            new(1, isHotbar: false, isActiveSlot: true, new SortableItemPayload(2, "Plastic", "Plastik", InventorySortCategory.Resource, 20, 50)),
+            new(2, isHotbar: false, isActiveSlot: true, new SortableItemPayload(1, "Plank", "Kalas", InventorySortCategory.Resource, 15, 50)),
+            new(3, isHotbar: false, isActiveSlot: true, new SortableItemPayload(1, "Plank", "Kalas", InventorySortCategory.Resource, 10, 50)),
+        };
+
+        InventorySortPlan first = InventorySortEngine.ComputePlayerInventorySortPlan(slots);
+        Assert.True(first.Succeeded);
+        Assert.True(first.ChangedAnySlot);
+
+        var afterFirst = slots
+            .Select(s => new SortableSlotSnapshot(
+                s.SlotIndex,
+                s.IsHotbar,
+                s.IsActiveSlot,
+                first.UpdatedSlotsByIndex.TryGetValue(s.SlotIndex, out var updated) ? updated : s.Item))
+            .ToList();
+
+        InventorySortPlan second = InventorySortEngine.ComputePlayerInventorySortPlan(afterFirst);
+        Assert.True(second.Succeeded);
+        Assert.False(second.ChangedAnySlot);
+    }
 }

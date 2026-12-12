@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using RaftSimplified.RaftQoL.Core;
+using RaftSimplified.RaftQoL.Runtime;
 using UnityEngine;
 
 namespace RaftSimplified.RaftQoL.Patches;
@@ -14,6 +15,9 @@ internal static class PickupNotificationPatches
 
     private static readonly AccessTools.FieldRef<InventoryPickupMenuItem, CanvasGroup> CanvasGroupRef =
         AccessTools.FieldRefAccess<InventoryPickupMenuItem, CanvasGroup>("canvasGroup");
+
+    // Her ShowItem çağrısında yeni List/Dictionary tahsis etmemek için yeniden kullanılan ana-iş-parçacığı tamponu
+    private static readonly List<ActivePickupRowSnapshot> ReusableSnapshots = new(16);
 
     [HarmonyPatch(typeof(InventoryPickup), nameof(InventoryPickup.ShowItem), new[] { typeof(string), typeof(int) })]
     [HarmonyPrefix]
@@ -48,37 +52,36 @@ internal static class PickupNotificationPatches
                 return true;
             }
 
-            var snapshots = new List<ActivePickupRowSnapshot>(pool.Count);
-            var lookup = new Dictionary<int, InventoryPickupMenuItem>(pool.Count);
-
+            ReusableSnapshots.Clear();
             for (int i = 0; i < pool.Count; i++)
             {
                 InventoryPickupMenuItem row = pool[i];
-                if (row == null || row.gameObject == null)
+                if ((object?)row == null || row == null || row.gameObject == null)
                 {
                     continue;
                 }
 
-                int rowId = row.GetInstanceID();
-                lookup[rowId] = row;
                 CanvasGroup? cg = CanvasGroupRef(row);
-                float alpha = cg != null ? cg.alpha : (row.gameObject.activeInHierarchy ? 1f : 0f);
-                snapshots.Add(new ActivePickupRowSnapshot(rowId, row.gameObject.activeInHierarchy, alpha, row.index));
+                bool isActive = row.gameObject.activeInHierarchy;
+                float alpha = cg != null ? cg.alpha : (isActive ? 1f : 0f);
+                ReusableSnapshots.Add(new ActivePickupRowSnapshot(row.GetInstanceID(), isActive, alpha, row.index));
             }
 
             PickupCoalesceDecision decision = Plugin.NotificationCoalescer.EvaluateIncoming(
                 uniqueItemName,
                 amount,
-                snapshots,
+                ReusableSnapshots,
                 Plugin.Settings.MinMergeableNotificationAlpha.Value);
 
-            if (decision.MergeIntoExistingRow &&
-                lookup.TryGetValue(decision.TargetRowInstanceId, out InventoryPickupMenuItem? targetRow) &&
-                targetRow != null)
+            if (decision.MergeIntoExistingRow)
             {
-                targetRow.CancelInvoke("StartFade");
-                targetRow.SetItem(itemBase, decision.MergedTotalAmount);
-                return false;
+                InventoryPickupMenuItem? targetRow = FindRowByInstanceId(pool, decision.TargetRowInstanceId);
+                if (targetRow != null)
+                {
+                    targetRow.CancelInvoke("StartFade");
+                    targetRow.SetItem(itemBase, decision.MergedTotalAmount);
+                    return false;
+                }
             }
 
             __state = true;
@@ -86,7 +89,7 @@ internal static class PickupNotificationPatches
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"Esya bildirimi birlestirilirken hata ({uniqueItemName}): {ex.Message}");
+            Plugin.Log.LogDebug($"Eşya bildirimi birleştirilirken hata ({uniqueItemName}): {ex.Message}");
             return true;
         }
     }
@@ -115,7 +118,7 @@ internal static class PickupNotificationPatches
             for (int i = 0; i < pool.Count; i++)
             {
                 InventoryPickupMenuItem row = pool[i];
-                if (row != null && row.gameObject != null && row.gameObject.activeInHierarchy && row.index == 0)
+                if ((object?)row != null && row != null && row.gameObject != null && row.gameObject.activeInHierarchy && row.index == 0)
                 {
                     Plugin.NotificationCoalescer.RegisterNewRow(row.GetInstanceID(), uniqueItemName, amount);
                     break;
@@ -124,7 +127,7 @@ internal static class PickupNotificationPatches
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"Yeni esya bildirimi kaydedilirken hata: {ex.Message}");
+            Plugin.Log.LogDebug($"Yeni eşya bildirimi kaydedilirken hata: {ex.Message}");
         }
     }
 
@@ -134,8 +137,24 @@ internal static class PickupNotificationPatches
     {
         if (sceneEvent == SceneEvent.LeaveGame)
         {
+            ReusableSnapshots.Clear();
             Plugin.NotificationCoalescer.Clear();
             Plugin.DefenseEngine.ResetAll();
+            PlayerInventorySorterRuntime.ResetSceneState();
         }
+    }
+
+    private static InventoryPickupMenuItem? FindRowByInstanceId(List<InventoryPickupMenuItem> pool, int targetInstanceId)
+    {
+        for (int i = 0; i < pool.Count; i++)
+        {
+            InventoryPickupMenuItem row = pool[i];
+            if ((object?)row != null && row != null && row.GetInstanceID() == targetInstanceId)
+            {
+                return row;
+            }
+        }
+
+        return null;
     }
 }

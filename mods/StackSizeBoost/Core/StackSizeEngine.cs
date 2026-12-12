@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 
 namespace RaftSimplified.StackSizeBoost.Core;
 
@@ -207,5 +208,72 @@ public static class StackSizeEngine
     public static int ResolveSynchronizedStackSize(int currentInstanceStackSize, int baseItemStackSize)
     {
         return baseItemStackSize > 0 ? baseItemStackSize : currentInstanceStackSize;
+    }
+
+    /// <summary>
+    /// Sohbet fontu Türkçe karakterleri destekliyorsa doğal Türkçe metni korur;
+    /// aksi halde kutu (□) karakter oluşmaması için okunaklı cümle-düzeni ASCII Türkçeye dönüştürür.
+    /// </summary>
+    public static string FormatDisplayTurkish(string? input, bool supportsTurkishUnicode)
+    {
+        if (string.IsNullOrEmpty(input))
+        {
+            return string.Empty;
+        }
+
+        if (supportsTurkishUnicode)
+        {
+            return input!;
+        }
+
+        bool allAscii = true;
+        for (int i = 0; i < input!.Length; i++)
+        {
+            char c = input[i];
+            if (!((c >= 32 && c <= 126) || c == '\n' || c == '\r' || c == '\t'))
+            {
+                allAscii = false;
+                break;
+            }
+        }
+
+        if (allAscii)
+        {
+            return input;
+        }
+
+        var sb = new StringBuilder(input.Length + 4);
+        for (int i = 0; i < input.Length; i++)
+        {
+            char c = input[i];
+            switch (c)
+            {
+                case 'ç': sb.Append('c'); break;
+                case 'Ç': sb.Append('C'); break;
+                case 'ğ': sb.Append('g'); break;
+                case 'Ğ': sb.Append('G'); break;
+                case 'ı': sb.Append('i'); break;
+                case 'İ': sb.Append('I'); break;
+                case 'ö': sb.Append('o'); break;
+                case 'Ö': sb.Append('O'); break;
+                case 'ş': sb.Append('s'); break;
+                case 'Ş': sb.Append('S'); break;
+                case 'ü': sb.Append('u'); break;
+                case 'Ü': sb.Append('U'); break;
+                case 'â': sb.Append('a'); break;
+                case 'Â': sb.Append('A'); break;
+                case '→': sb.Append("->"); break;
+                case '—':
+                case '–': sb.Append('-'); break;
+                default:
+                    if ((c >= 32 && c <= 126) || c == '\n' || c == '\r' || c == '\t')
+                    {
+                        sb.Append(c);
+                    }
+                    break;
+            }
+        }
+
+        return sb.ToString();
     }
 }

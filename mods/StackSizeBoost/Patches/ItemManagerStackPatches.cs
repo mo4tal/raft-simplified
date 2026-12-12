@@ -143,6 +143,13 @@ internal static class ItemManagerStackPatches
                 return false;
             }
 
+            if (string.Equals(subCommand, "help", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(subCommand, "yardim", StringComparison.OrdinalIgnoreCase))
+            {
+                StackSizeApplier.SendLocalHelpMessage(__instance);
+                return false;
+            }
+
             StackSizeApplier.SendLocalStatsMessage(__instance);
             return false;
         }

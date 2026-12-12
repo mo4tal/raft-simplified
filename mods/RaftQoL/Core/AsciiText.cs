@@ -4,6 +4,20 @@ namespace RaftSimplified.RaftQoL.Core;
 
 public static class AsciiText
 {
+    /// <summary>
+    /// Hedef UI fontu Türkçe Unicode karakterleri destekliyorsa doğal Türkçe metni olduğu gibi korur;
+    /// desteklemiyorsa kutu (□) karakter oluşmaması için temiz okunaklı ASCII Türkçeye dönüştürür.
+    /// </summary>
+    public static string FormatForDisplay(string? input, bool supportsTurkishUnicode)
+    {
+        if (string.IsNullOrEmpty(input))
+        {
+            return string.Empty;
+        }
+
+        return supportsTurkishUnicode ? input! : Sanitize(input);
+    }
+
     public static string Sanitize(string? input)
     {
         if (string.IsNullOrEmpty(input))
@@ -11,7 +25,24 @@ public static class AsciiText
             return string.Empty;
         }
 
-        var sb = new StringBuilder(input!.Length + 4);
+        // Hızlı yol: Metin zaten tamamen standart yazdırılabilir ASCII ise 0 Bayt tahsis ile doğrudan döndür
+        bool allAscii = true;
+        for (int i = 0; i < input!.Length; i++)
+        {
+            char c = input[i];
+            if (!((c >= 32 && c <= 126) || c == '\n' || c == '\r' || c == '\t'))
+            {
+                allAscii = false;
+                break;
+            }
+        }
+
+        if (allAscii)
+        {
+            return input;
+        }
+
+        var sb = new StringBuilder(input.Length + 4);
         for (int i = 0; i < input.Length; i++)
         {
             char c = input[i];

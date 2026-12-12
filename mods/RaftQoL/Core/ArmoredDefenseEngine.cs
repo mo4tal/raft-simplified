@@ -120,6 +120,16 @@ public sealed class ArmoredDefenseEngine
                     _fractionalRemainders.Remove(evicted);
                 }
 
+                // Onarılan bloklardan kalan eski kuyruk girdileri birikmişse sınırla
+                if (_order.Count > _maxTrackedBlocks * 2)
+                {
+                    _order.Clear();
+                    foreach (int activeId in _fractionalRemainders.Keys)
+                    {
+                        _order.Enqueue(activeId);
+                    }
+                }
+
                 _order.Enqueue(blockInstanceId);
             }
 

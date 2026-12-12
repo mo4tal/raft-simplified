@@ -4,6 +4,7 @@ using BepInEx.Bootstrap;
 using HarmonyLib;
 using RaftSimplified.RaftQoL.Core;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace RaftSimplified.RaftQoL.Patches;
 
@@ -11,6 +12,7 @@ namespace RaftSimplified.RaftQoL.Patches;
 internal static class ArmoredBlockDefensePatches
 {
     private const string BarrelLootPluginGuid = "com.mo4tal.raft.barrel-loot-boost";
+    private const string TurkishLocalizationPluginGuid = "com.mo4tal.raft.turkish-localization";
     private const string AttackSyncPrefix = "[RSG|1|ATTACK|";
 
     private static readonly AccessTools.FieldRef<ChatTextFieldController, Network_Player?> ChatLocalPlayerRef =
@@ -22,12 +24,12 @@ internal static class ArmoredBlockDefensePatches
     {
         try
         {
-            if (__instance == null || damage <= 0)
+            if ((object?)__instance == null || damage <= 0)
             {
                 return true;
             }
 
-            ArmoredDefenseOptions opts = Plugin.Settings.BuildDefenseOptions();
+            ArmoredDefenseOptions opts = Plugin.Settings.GetDefenseOptions();
             if (!opts.Enabled)
             {
                 return true;
@@ -43,7 +45,7 @@ internal static class ArmoredBlockDefensePatches
 
             if (mitigated <= 0)
             {
-                // Kesirli hasar bir sonraki vurusa devredildi; bu tikte can azalmaz.
+                // Kesirli hasar bir sonraki vuruşa devredildi; bu tikte can azalmaz.
                 return false;
             }
 
@@ -52,7 +54,7 @@ internal static class ArmoredBlockDefensePatches
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogError($"Zirhli blok hasar azaltma sirasinda hata: {ex}");
+            Plugin.Log.LogError($"Zırhlı blok hasar azaltma sırasında hata: {ex}");
             return true;
         }
     }
@@ -61,7 +63,7 @@ internal static class ArmoredBlockDefensePatches
     [HarmonyPostfix]
     private static void BlockRepairPostfix(Block __instance)
     {
-        if (__instance != null)
+        if ((object?)__instance != null)
         {
             Plugin.DefenseEngine.ClearBlockState(__instance.GetInstanceID());
         }
@@ -82,7 +84,7 @@ internal static class ArmoredBlockDefensePatches
                 return;
             }
 
-            ArmoredDefenseOptions opts = Plugin.Settings.BuildDefenseOptions();
+            ArmoredDefenseOptions opts = Plugin.Settings.GetDefenseOptions();
             if (!Plugin.DefenseEngine.TryAcquireAttackAlertSlot(Time.unscaledTime, opts.GlobalAlertCooldownSeconds))
             {
                 return;
@@ -99,7 +101,7 @@ internal static class ArmoredBlockDefensePatches
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"Saldiri uyarisi gonderilemedi: {ex.Message}");
+            Plugin.Log.LogDebug($"Saldırı uyarısı gönderilemedi: {ex.Message}");
         }
     }
 
@@ -115,7 +117,7 @@ internal static class ArmoredBlockDefensePatches
                 return true;
             }
 
-            // BarrelLootBoost yukluyse [RSG|1|...] paketini hem HUD'a hem sohbete zaten isler; cift yazdirmayi onle.
+            // BarrelLootBoost yüklüyse [RSG|1|...] paketini hem HUD'a hem sohbete zaten işler; çift yazdırmayı önle.
             if (Chainloader.PluginInfos != null && Chainloader.PluginInfos.ContainsKey(BarrelLootPluginGuid))
             {
                 return true;
@@ -132,16 +134,20 @@ internal static class ArmoredBlockDefensePatches
                 int.TryParse(parts[7], NumberStyles.Integer, CultureInfo.InvariantCulture, out int armoredFlag) &&
                 int.TryParse(parts[8], NumberStyles.Integer, CultureInfo.InvariantCulture, out int hpPct))
             {
+                string armorTag = (parts.Length >= 10 && !string.IsNullOrWhiteSpace(parts[9]))
+                    ? parts[9].Trim().Replace("Zirh", "Zırh", StringComparison.Ordinal)
+                    : string.Format(CultureInfo.InvariantCulture, "{0:0.#}x Zırh", Plugin.Settings.ArmoredEffectiveHealthMultiplier.Value);
+
                 string msg = armoredFlag != 0
-                    ? $"<color=#FF9E64>[Sal Savunma]</color> Kopekbaligi guclendirilmis zemine saldiriyor! (2x Zirh Aktif | Can: %{hpPct})"
-                    : $"<color=#FF7A7A>[Sal Savunma]</color> Dikkat: Kopekbaligi sal temelini isiriyor! (Can: %{hpPct})";
+                    ? $"<color=#FF9E64>[Sal Savunma]</color> Köpekbalığı güçlendirilmiş zemine saldırıyor! ({armorTag} Aktif | Can: %{hpPct})"
+                    : $"<color=#FF7A7A>[Sal Savunma]</color> Dikkat: Köpekbalığı sal temelini ısırıyor! (Can: %{hpPct})";
                 SendLocalChat(msg);
                 return false;
             }
         }
         catch (Exception ex)
         {
-            Plugin.Log.LogDebug($"Standalone saldiri senkronu hatasi: {ex.Message}");
+            Plugin.Log.LogDebug($"Bağımsız saldırı senkronu hatası: {ex.Message}");
         }
 
         return true;
@@ -156,6 +162,7 @@ internal static class ArmoredBlockDefensePatches
             return;
         }
 
+        // Ağ teli formatı geriye dönük uyumluluk için her zaman kompakt ASCII kalır
         string wire = string.Format(
             CultureInfo.InvariantCulture,
             "[RSG|1|ATTACK|0|0|0|0|{0}|{1}|{2:0.#}x Zirh]",
@@ -174,7 +181,8 @@ internal static class ArmoredBlockDefensePatches
             return;
         }
 
-        if (ChatLocalPlayerRef(chat.chatFieldController) == null)
+        ChatTextFieldController controller = chat.chatFieldController;
+        if (ChatLocalPlayerRef(controller) == null)
         {
             Network_Player? resolved = ComponentManager<Network_Player>.Value ?? chat.network?.GetLocalPlayer();
             if (resolved == null)
@@ -182,9 +190,37 @@ internal static class ArmoredBlockDefensePatches
                 return;
             }
 
-            ChatLocalPlayerRef(chat.chatFieldController) = resolved;
+            ChatLocalPlayerRef(controller) = resolved;
         }
 
-        chat.chatFieldController.CreateLocalChatMessage(AsciiText.Sanitize(message));
+        bool supportsUnicode = DetectChatTurkishUnicodeSupport(controller);
+        controller.CreateLocalChatMessage(AsciiText.FormatForDisplay(message, supportsUnicode));
+    }
+
+    internal static bool DetectChatTurkishUnicodeSupport(ChatTextFieldController? controller)
+    {
+        if (Chainloader.PluginInfos != null && Chainloader.PluginInfos.ContainsKey(TurkishLocalizationPluginGuid))
+        {
+            return true;
+        }
+
+        Text? inputText = controller != null && controller.chatInputField != null
+            ? controller.chatInputField.textComponent
+            : null;
+        Font? font = inputText != null ? inputText.font : null;
+        if (font == null)
+        {
+            return false;
+        }
+
+        if (font.dynamic)
+        {
+            return true;
+        }
+
+        return font.HasCharacter('ş') &&
+               font.HasCharacter('ğ') &&
+               font.HasCharacter('ı') &&
+               font.HasCharacter('İ');
     }
 }
