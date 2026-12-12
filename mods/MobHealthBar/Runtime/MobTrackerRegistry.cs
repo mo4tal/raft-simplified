@@ -193,16 +193,36 @@ internal sealed class MobTrackerRegistry
 
     public void NotifyEntityDamaged(Network_Entity? entity, float damage, float unscaledNow)
     {
-        if (entity == null || damage <= 0f)
+        if (entity == null || damage <= 0f || entity.entityType == EntityType.Player)
         {
             return;
         }
 
         int entityId = entity.GetInstanceID();
-        if (_indexByEntityId.TryGetValue(entityId, out int idx))
+        if (!_indexByEntityId.TryGetValue(entityId, out int idx))
         {
-            _activeEntries[idx].LastDamagedUnscaledTime = unscaledNow;
+            // Savunma derinliği: herhangi bir nedenle henüz kaydedilmemiş bir yaratık hasar alırsa tek seferlik kaydet
+            AI_NetworkBehaviour? ai = entity.GetComponentInParent<AI_NetworkBehaviour>();
+            if (ai != null)
+            {
+                RegisterOrUpdateAi(ai);
+            }
+            else
+            {
+                Seagull? seagull = entity.GetComponentInParent<Seagull>();
+                if (seagull != null)
+                {
+                    RegisterOrUpdateSeagull(seagull);
+                }
+            }
+
+            if (!_indexByEntityId.TryGetValue(entityId, out idx))
+            {
+                return;
+            }
         }
+
+        _activeEntries[idx].LastDamagedUnscaledTime = unscaledNow;
     }
 
     public int UnregisterByOwnerId(int ownerInstanceId)

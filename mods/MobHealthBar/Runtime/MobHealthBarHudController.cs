@@ -150,7 +150,7 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
             return;
         }
 
-        if (Raft_Network.InMenuScene || !Raft_Network.WorldHasBeenRecieved || GameManager.IsLeavingGame)
+        if (Raft_Network.InMenuScene || GameManager.IsLeavingGame)
         {
             if (Plugin.Registry.Count > 0)
             {
@@ -161,6 +161,13 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
                 HideAllWidgetsImmediate();
             }
 
+            return;
+        }
+
+        if (!Raft_Network.WorldHasBeenRecieved)
+        {
+            // Dünya ve ek landmark sahneleri yüklenirken erken spawn olan AI kayıtlarını silmeden yalnızca UI'ı gizli tut
+            HideAllWidgetsImmediate();
             return;
         }
 
