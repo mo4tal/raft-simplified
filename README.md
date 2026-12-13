@@ -1,6 +1,6 @@
-# 🛶 Raft Simplified (`v3.8.0`)
+# 🛶 Raft Simplified (`v3.9.0`)
 
-**Raft** (`Unity 2021.3.45f2 Mono`) için **BepInEx 5 + HarmonyX** tabanlı; **%100 özlü Türkçe arayüz & seslendirme altyazıları (`1.838` aktif `I2Languages` terimi + `660` sesli not)**, **9 mod arası tam terminoloji birliği**, **bar üstü sıkı ortalanmış kırpılmaz isim + 21 yaratık türüne özel dinamik can barları (`MobHealthBar v1.2.0`)**, **dinamik kompozit Co-op Ekip Sağlık Barları & çapraz-mod çakışma önleme (`CrewStatusHud v1.2.0`)**, **varsayılan Stratejik HUD Minimap + `M` ekranından anında değiştirilebilen Dinamik Yarı-3D Otopilot (`SeaChart`)**, **kök neden düzeltmeli Envanter Sırala (`RaftQoL`)**, **sağ üst zengin Toast bildirim kartları** ve Windows D3D11 + Linux (Steam Proton / DXVK / Steam Deck) **`0 B/frame`** performans optimizasyonları sunan **9 modluk** koleksiyon. Aynı mod dosyaları hem **Windows** hem **Linux (Steam Proton / Steam Deck)** üzerinde birebir çalışır ve co-op odalarında senkron kalır.
+**Raft** (`Unity 2021.3.45f2 Mono`) için **BepInEx 5 + HarmonyX** tabanlı; **%100 özlü Türkçe arayüz & seslendirme altyazıları (`1.838` aktif `I2Languages` terimi + `660` sesli not)**, **9 mod arası tam terminoloji birliği**, **gerçek 3B iğne-deliği perspektif + FOV telafili yüksek hassasiyetli can barları (`MobHealthBar v1.3.0` & `CrewStatusHud v1.3.0`)**, **vanilla kalitesinde genişletilmiş çevre hasadı (`HarvestEverything v1.2.0` — Makas, su üstü yakın Kanca, alet kademe ölçeği, 27+ yerelleştirilmiş arketip ve varsayılan co-op eşlemesi)**, **varsayılan Stratejik HUD Minimap + `M` ekranından anında değiştirilebilen Dinamik Yarı-3D Otopilot (`SeaChart`)**, **kök neden düzeltmeli Envanter Sırala (`RaftQoL`)**, **sağ üst zengin Toast bildirim kartları** ve Windows D3D11 + Linux (Steam Proton / DXVK / Steam Deck) **`0 B/frame`** performans optimizasyonları sunan **9 modluk** koleksiyon. Aynı mod dosyaları hem **Windows** hem **Linux (Steam Proton / Steam Deck)** üzerinde birebir çalışır ve co-op odalarında senkron kalır.
 
 [![CI](https://github.com/mo4tal/raft-simplified/actions/workflows/ci.yml/badge.svg)](https://github.com/mo4tal/raft-simplified/actions/workflows/ci.yml)
 [![Son Sürüm](https://img.shields.io/github/v/release/mo4tal/raft-simplified?label=S%C3%BCr%C3%BCm&color=2ea44f)](https://github.com/mo4tal/raft-simplified/releases/latest)
@@ -8,20 +8,20 @@
 [![BepInEx](https://img.shields.io/badge/BepInEx-5.4.x%20%2B%20HarmonyX-orange)](https://github.com/BepInEx/BepInEx)
 [![Lisans](https://img.shields.io/badge/Lisans-MIT-blue)](LICENSE)
 
-> **Hızlı Gezinme:** [✨ v3.8.0 Yenilikleri](#-v380-yenilikleri) · [🎁 9 Mod & Kısayollar](#-9-mod-tek-bakışta) · [🗺️ SeaChart Haritası](#️-8-seachart-v140--varsayılan-stratejik-minimap-dinamik-yarı-3d-otopilot-ve-deniz-haritası-detaylar) · [📦 İndir](#-kurulum-rehberi-oyuncular-için) · [🪟 Windows](#-windows-kurulumu) · [🐧 Linux / Steam Deck](#-linux--steam-proton--steam-deck-kurulumu) · [📁 Klasör Görünümü](#-kurulum-sonrası-klasör-görünümü) · [✅ Doğrulama](#-modların-çalıştığını-30-saniyede-doğrula) · [🤝 Multiplayer](#-multiplayer-windows--linux-co-op) · [⚙️ Ayarlar & Kaldırma](#️-ayarlar-kaldırma-ve-sorun-giderme) · [🛠️ Geliştirici](#️-geliştiriciler-için-kaynaktan-derleme--test)
+> **Hızlı Gezinme:** [✨ v3.9.0 Yenilikleri](#-v390-yenilikleri) · [🎁 9 Mod & Kısayollar](#-9-mod-tek-bakışta) · [🗺️ SeaChart Haritası](#️-8-seachart-v140--varsayılan-stratejik-minimap-dinamik-yarı-3d-otopilot-ve-deniz-haritası-detaylar) · [📦 İndir](#-kurulum-rehberi-oyuncular-için) · [🪟 Windows](#-windows-kurulumu) · [🐧 Linux / Steam Deck](#-linux--steam-proton--steam-deck-kurulumu) · [📁 Klasör Görünümü](#-kurulum-sonrası-klasör-görünümü) · [✅ Doğrulama](#-modların-çalıştığını-30-saniyede-doğrula) · [🤝 Multiplayer](#-multiplayer-windows--linux-co-op) · [⚙️ Ayarlar & Kaldırma](#️-ayarlar-kaldırma-ve-sorun-giderme) · [🛠️ Geliştirici](#️-geliştiriciler-için-kaynaktan-derleme--test)
 
 > [!TIP]
-> **Doğrudan indir (`v3.8.0`):** [`RaftSimplified-v3.8.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.8.0/RaftSimplified-v3.8.0-Full.zip) *(ilk kurulum, önerilen)* · [`RaftSimplified-v3.8.0-ModOnly.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.8.0/RaftSimplified-v3.8.0-ModOnly.zip) *(BepInEx zaten kuruluysa)* · [`SHA256SUMS-v3.8.0.txt`](https://github.com/mo4tal/raft-simplified/releases/download/v3.8.0/SHA256SUMS-v3.8.0.txt) · [Sürüm notları](https://github.com/mo4tal/raft-simplified/releases/tag/v3.8.0)
+> **Doğrudan indir (`v3.9.0`):** [`RaftSimplified-v3.9.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.9.0/RaftSimplified-v3.9.0-Full.zip) *(ilk kurulum, önerilen)* · [`RaftSimplified-v3.9.0-ModOnly.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.9.0/RaftSimplified-v3.9.0-ModOnly.zip) *(BepInEx zaten kuruluysa)* · [`SHA256SUMS-v3.9.0.txt`](https://github.com/mo4tal/raft-simplified/releases/download/v3.9.0/SHA256SUMS-v3.9.0.txt) · [Sürüm notları](https://github.com/mo4tal/raft-simplified/releases/tag/v3.9.0)
 
 ---
 
-## ✨ v3.8.0 Yenilikleri
+## ✨ v3.9.0 Yenilikleri
 
 | Alan | Ne Değişti? |
 | :--- | :--- |
-| 🏷️ **Görünmez İsim Kök Neden Düzeltmesi & Bar Üstü Sıkı Ortalanmış Yerleşim (`CrewStatusHud v1.2.0` & `MobHealthBar v1.2.0`)** | `Unity.TextMeshPro.dll` (`TextMeshProUGUI.GenerateTextMesh`) ikili incelemesinde `NotoSemiCondensedRussianRegular` satır yüksekliğinin (`~1.362 × punto`, ör. `12.8 pt → 17.43 px`) eski `16 px` tek-satır `Ellipsis` kutusunu aşarak karakter 0'da `unicode = 3u` (**0 glif / tamamen görünmez isim**) kesmesine yol açtığı kanıtlandı. Her iki sağlık HUD'unda isim kutusu **`NameSafeRectHeight = 28f`**, `extraPadding = false` ve `TextAlignmentOptions.Bottom` ile doğrudan ana bar çerçevesinin **tam üstünde ~1.5 px nefes boşluğuyla ortalanmış** hâle getirildi; `ShaderUtilities.UpdateShaderRatios` + `LateUpdate` `EnsureFontReady()` ile geç yüklenen SDF atlasları anında senkronlanır. |
-| 🎯 **21 Yaratık Türünün Her Biri İçin Özel Denetlenmiş Dinamik Can Barı (`MobHealthBar v1.2.0`)** | Yeni **`SpeciesProfileCatalog`** ile Raft'taki **21 aktif yaratık türünün tamamı** tek tek özelleştirildi: **Köpekbalığı** salı ısırırken (`Salı Isırıyor` + zemin `MASK_Block` LoS bypass), **Martı** yuvada sakin gizleme vs `Ekin Gagalıyor`, **Çığlıkçılar** geniş menzil + kanat yumuşatma, **3 Boss** (`Anne Ayı`, `Gergedan Köpekbalığı`, `Alfa Sırtlan`) için **`%25/%50/%75` faz çentikleri** + `Kalkanlı` / `İyileşiyor`, **Buz Böceği** `Kalkanlı`, **Balon Balığı** `Zehirli`, adadaki vahşi hayvanlarda `24 m` Ağ Atar nişan menzili + `★ Nadir`, saldaki evcil hayvanlarda `Aç` bakım uyarısı ve canlı `Renderer.bounds` tavan takibi (`SmoothVerticalAnchor`). İlk darbede bile eksiksiz çalışan **`PreSeedAndObserveDamage`**, ardışık kombo (`-45 ×3`), zümrüt iyileşme izi (`+15`), `<%20` kritik nabız, darbe ölçek tepkisi ve `0.38 sn` ölüm kalıcılığı eklendi. |
-| 👥 **Dinamik Co-op Sağlık Motoru, Modsuz Oyuncu Tahmincisi & Çapraz-Mod Çakışma Önleme (`CrewStatusHud v1.2.0`)** | Kompozit **`Can + Bonus Kalkan`** hasar izi, zümrüt iyileşme vurgusu, çift yönlü `-25 / +18` darbe/iyileşme farkı, `İyileşiyor` / `Koruma` rozetleri + DoT tonu, modsuz co-op arkadaşlarının pasif iyileşmesini modelleyip sahte kritik takılmayı bitiren **`CrewVanillaHealthEstimator`** ve `CrewStatusHud` (`-20`) → `MobHealthBar` (`-10`) arası **`CrewStatusExternalApi.TryGetActiveScreenBox` + `ScreenOverlapSolver.ResolveWithObstacles`** (`0 B/frame`) çapraz-mod çakışma önleme köprüsü eklendi. |
+| 📐 **3B Blok Benzeri İğne-Deliği Perspektif, FOV Telafisi & Yüksek Hassasiyet (`MobHealthBar v1.3.0`)** | Doğrusal mesafe ölçeğinin yerini gerçek **3B hiperbolik iğne-deliği perspektif** (`MobScaleCurveMode.Perspective3D`, varsayılan) ve canlı dikey **`cam.fieldOfView`** telafisi (referans `60°`, `[0.55..1.45]`) aldı; can barları artık yaklaşıldığında 3B bloklar gibi doğal olarak büyüyüp uzaklaştıkça pürüzsüz küçülür. 21 türün tamamına özel **`BodyScaleFactor`** (`0.92x..1.10x`), 3B gövde-merkezi yatay+dikey çapa yumuşatması (`ResolveSmoothedWorldAnchor`), kesirli **`0.1 HP` & `%0.1`** hassasiyeti (`HpTextFormat.DetailedPrecision`), önceden ayrılmış 9 çentikli dinamik HP cetveli (`MobHpRulerLayout` + `%20` kritik eşik) ve 3 kademeli **`MobDetailLod`** (`ClosePrecision` yakında `3.2 m • ~3 vuruş` taktik satırıyla / `MidTactical` / `FarSilhouette`) eklendi — tüm yeni `.cfg` anahtarları eski kurulumlarda anında etkinleşir (`0 B/frame`). |
+| 👥 **3B Perspektif Co-op Barları, Kılavuz Çentikler & Yakın Menzil Telemetrisi (`CrewStatusHud v1.3.0`)** | Eski `3.5 m` yakın donma eşiği kaldırılarak **`CrewScaleCurveMode.Perspective3D`** ve canlı `cam.fieldOfView` telafisi varsayılan yapıldı (`1.72x @ 1.2m → 1.38x @ 2.5m → 0.36x` uzak). Önceden ayrılmış `%25/%50/%75` hassasiyet çentikleri (`CrewDetailLod` ile yumuşak geçişli), yakın menzilde veya nişan alırken açılan `85 / 100` (`85+15`) + mesafe (`2.5 m`) mikro okuması (`CrewNumericReadoutFormatter`, `0 B/frame`) ve hem `CrewOverlapSolver` hem `CrewStatusExternalApi.TryGetActiveScreenBox` için tek kaynaklı **`ComputeScaledScreenBox`** eklendi. |
+| 🪓 **Vanilla Kalitesinde Genişletilmiş Çevre Hasadı (`HarvestEverything v1.2.0`)** | Çoklu-renderer, çoklu-materyal (`GetSharedMaterials`) ve `Collider.sharedMaterial` taraması, akıllı `ComputePropRoot` alt-nesne seçimi, yeni **`Fabric`**, **`ClayAndCeramic`**, **`TechScrap`** kategorileri, 150+ ada/enkaz/resif anahtar kelimesi ve sıkı sınırlı **Landmark akıllı yedek** (`<= 7.0m`, `<= 36 m³`, `<= 12` renderer) ile ada kapsamı katlandı (sal/blok/arazi/hikâye %100 dokunulmaz). Bileşen tabanlı alet tanımaya **Makas (`ResourceCollector_Shear`)**, su üstü yakın **Kanca (`Hook <= 3.35 m`, deniz atışını engellemeden)** ve **Alet Kademe Ölçeği** (`Basic`/`Standard`/`Titanium`) eklendi. **27+ yerelleştirilmiş arketip**, vuruş sayısına bölünmüş 15 çentikli HUD çubuğu, kaynak önizleme satırı, her alete özel vanilla FMOD ses + parçacık, envanter dolunca yere düşürme (`DropItem`) ve varsayılan **`SyncPropBreakInMultiplayer = true`** ile tam vanilla hissi sağlandı. |
 
 ---
 
@@ -30,11 +30,11 @@
 | Mod | Sürüm | Varsayılan Kısayol | Kısaca |
 | :--- | :---: | :---: | :--- |
 | [`TurkishLocalization`](mods/TurkishLocalization/README.md) | `1.2.0` | `Insert` | %100 özlü Türkçe (`-6.243` krk.), `0 B` casing/I2/font önbelleği, `BestFit minSize=12` & sıfır OS fontu |
-| [`CrewStatusHud`](mods/CrewStatusHud/README.md) | `1.2.0` | `F11` | Bar üstü kırpılmaz ortalı isim (`28 px`), kompozit Can+Bonus/İyileşme/Delta, `VanillaHealthEstimator` & çapraz-mod çakışma önleme |
-| [`MobHealthBar`](mods/MobHealthBar/README.md) | `1.2.0` | `F6` | Bar üstü ortalı isim, 21-tür profili (`Salı Isırıyor`, `Kalkanlı`, `★ Nadir`), ilk-darbe chip, kombo (`×N`), Boss faz çentikleri |
+| [`CrewStatusHud`](mods/CrewStatusHud/README.md) | `1.3.0` | `F11` | 3B perspektif + FOV telafili barlar, `%25/%50/%75` çentik & yakın menzil HP/mesafe, `ComputeScaledScreenBox` & çakışma önleme |
+| [`MobHealthBar`](mods/MobHealthBar/README.md) | `1.3.0` | `F6` | 3B perspektif + FOV + 21-tür `BodyScaleFactor`, `0.1 HP` hassasiyet, dinamik HP cetveli, 3 kademeli LOD & taktik telemetri |
 | [`PlayerCompass`](mods/PlayerCompass/README.md) | `1.1.5` | `F7` | Üst HUD pusulası, `SeaChart` ile 15/15 eşit konum etiketleri, pinler & temiz acil durum köprüsü |
 | [`BarrelLootBoost`](mods/BarrelLootBoost/README.md) | `3.1.4` | `F8` | Saf ADD varil loot, `Evre 2: Seyir ve Bakır`, `RaftQoL` ile eşit `[Sal Savunması]` & paylaşılan SDF |
-| [`HarvestEverything`](mods/HarvestEverything/README.md) | `1.1.1` | `F9` | Sınırlı `Landmark` taraması, Layer `15/27`, `Shovel.ChannelItem`, tek kelimelik etiket & SDF ön ısıtma |
+| [`HarvestEverything`](mods/HarvestEverything/README.md) | `1.2.0` | `F9` | Genişletilmiş ada/enkaz kapsamı, Makas & su üstü yakın Kanca, alet kademeleri, 27+ arketip, parçalı HUD & varsayılan co-op eşleme |
 | [`SeaChart`](mods/SeaChart/README.md) | `1.4.0` | `F10` / `M` | Varsayılan Stratejik minimap (`0` kamera yükü), `M` ekranı kip seçicisi & 6 bağlamlı Dinamik Yarı-3D otopilot |
 | [`RaftQoL`](mods/RaftQoL/README.md) | `1.3.4` | — | `+N` birleştirme, `2x` zırh savunması & `SortButtonHierarchyPolicy` tıklama düzeltmeli `Inventory_Player` Sırala |
 | [`StackSizeBoost`](mods/StackSizeBoost/README.md) | `1.3.6` | — | Güvenli envanter & sandık yığın limitleri (`20 → 50`), `DisplayName` önceliği & `yığın` terminolojisi |
@@ -57,15 +57,15 @@
 - **Sağ Üst Zengin Geçici Toast Bildirimleri (`ToastNotificationQueue`):** Otomatik Konvoy seyir kayıtları (`UFUK-01..15`), ustalık seviyesi artışları, evre açılışları ve Tier 1/2/3 ikramiye bildirimleri sağ üstteki 3 yuvalı ahşap/parşömen kartlarda gösterilir (`MirrorAutomaticEventsToChat = false`). `SeaChart` modal haritası (`IsMapModalOpen`) ve `Dialogue_UI.IsShowingDialogue` altyazıları açıkken örtüşmeyi önlemek için kartlar ve `F8` rozeti gizlenir, süreler otomatik duraklatılır.
 - **Terminoloji Birliği, Paylaşımlı Köprü & SDF Ön Isıtma:** İngilizce `(Smelter)`/`(Receiver)`/`(Recycler)` kalıntıları temizlenerek `TurkishLocalization v1.2.0` istasyon adlarına ve `Evre 2: Seyir ve Bakır` başlığına hizalandı; `[RSG|1|ATTACK|...]` uyarıları `RaftQoL` ile birebir (`SAL SAVUNMASI` / `[Sal Savunması]`) eşitlendi. Paylaşılan `RaftTurkishFallback_DynamicSDF` + `ÂâÎîÛû` ön ısıtması, `text[0] != '['` `O(1)` çıkışı ve `0 B/kare` takip korunur.
 
-### ❤️ 3. `MobHealthBar` (`v1.2.0`) — 21-Tür Dinamik Yaratık Can Barı & Bar Üstü Ortalanmış İsim ([Detaylar](mods/MobHealthBar/README.md))
+### ❤️ 3. `MobHealthBar` (`v1.3.0`) — 3B Perspektif, `0.1 HP` Hassasiyet & 21-Tür Dinamik Yaratık Can Barı ([Detaylar](mods/MobHealthBar/README.md))
 
-- **Barın tam üstünde ortalanmış kırpılmaz isim & modern yerleşim:** Standart (`136×12 px`) ve Boss (`198×15 px`, `%25/%50/%75` faz çentikli + elmas madalyonlu) barların tam üstünde `~1.5 px` nefes boşluğuyla ortalanmış **`28 px` güvenli TMP** yaratık adı (`extraPadding = false`), bar ortasında (`InsideBarCenter`) veya altında (`BelowBarCenter`) sayısal can okuması (`85 / 100`, `%85`, `85 / 100 (%85)`) ve dinamik durum etiketi hapı.
-- **21 yaratık türüne özel denetim & dinamik sağlık motoru:** `SpeciesProfileCatalog` ile Köpekbalığı (`Salı Isırıyor` + `MASK_Block` LoS bypass), Martı (yuva gizleme vs `Ekin Gagalıyor`), Çığlıkçılar, 3 Boss (`Kalkanlı` / `İyileşiyor`), Buz Böceği (`Kalkanlı`), Balon Balığı (`Zehirli`), vahşi hayvan `24 m` Ağ Atar nişanı + `★ Nadir` ve saldaki aç evcil hayvan (`Aç`) kuralları. İlk-darbe tohumlamalı (`PreSeedAndObserveDamage`) chip izi, kombo (`-45 ×3`), zümrüt iyileşme (`+15`), `<%20` kritik nabız, `0.38 sn` ölüm kalıcılığı ve `CrewStatusHud` ile `0 B/frame` çapraz-mod çakışma önleme.
+- **3B iğne-deliği perspektif + canlı FOV telafisi & gövde ölçeği:** `MobScaleCurveMode.Perspective3D` (varsayılan) ve canlı `cam.fieldOfView` telafisiyle standart (`184×15 px`) ve Boss (`256×19 px`) barlar mesafe boyunca 3B bloklar gibi orantılı büyüyüp küçülür (`BodyScaleFactor` tüm 21 türde `0.92x..1.10x`). Barın tam üstünde `~1.5 px` boşlukla ortalanmış `28 px` güvenli TMP yaratık adı (`extraPadding = false`) ve 3B yatay+dikey gövde-merkezi çapa yumuşatması (`ResolveSmoothedWorldAnchor`) korunur.
+- **`0.1 HP` hassasiyet, dinamik HP cetveli & 3 kademeli LOD:** Yeni varsayılan `DetailedPrecision` kesirli can ve hasarı `0.1 HP` / `%0.1` hassasiyetle gösterir; önceden ayrılmış 9 çentikli `MobHpRulerLayout` (`%20` kritik eşik + Boss `%25/%50/%75` fazları) ve 3 kademeli `MobDetailLod` (`ClosePrecision` yakında `3.2 m • ~3 vuruş` taktik satırıyla / `MidTactical` / `FarSilhouette`) tamamen `0 B/frame` çalışır. 21-tür `SpeciesProfileCatalog`, ilk-darbe chip, kombo (`-45 ×3`), zümrüt iyileşme, `0.38 sn` ölüm kalıcılığı ve `CrewStatusHud` çakışma önleme tamdır.
 
-### 🪓 4. `HarvestEverything` (`v1.1.1`) — Sınırlı `Landmark`, Katman `15/27` & Kürek Hasadı ([Detaylar](mods/HarvestEverything/README.md))
+### 🪓 4. `HarvestEverything` (`v1.2.0`) — Genişletilmiş Dünya Kapsamı, Makas/Kanca & Vanilla Hissi ([Detaylar](mods/HarvestEverything/README.md))
 
-- **Sıfırdan (clean-room) yazıldı:** Ada çevresindeki dekoratif ağaç, çalı, kaya, kasa, varil, çit, hurda ve enkazı **Balta (`Axe`)**, **Pala (`Machete`)**, **Kürek (`Shovel`)** ve su altında **Kanca (`Hook`)** ile 2–8 vuruşta kırıp kaynak kazandırır; sal, bloklar, yaratıklar, `Terrain` ve hikâye nesneleri **asla kırılmaz**.
-- **Özlü Etiketler, Paylaşımlı SDF Ön Isıtma & Kayıt Güvenliği:** `Çevre Hasadı: Kapalı` ve tek kelimelik kategori etiketleriyle (`Ağaç`, `Kaya`, `Hurda`, `Enkaz`) nişangâh altı gösterge netleştirildi; `Cached*` ayar önbelleği, paylaşılan SDF ön ısıtması ve `O(1)` `text[0] != '['` sohbet çıkışıyla `0 B/kare` çalışır. `Landmark.landmarkItems` ve `.rgd` kaydına dokunulmaz.
+- **Genişletilmiş ada/enkaz/resif kapsamı & %100 güvenlik zırhı:** Çoklu-renderer, çoklu-materyal (`GetSharedMaterials`) ve `Collider.sharedMaterial` taraması, akıllı `ComputePropRoot` alt-nesne seçimi, yeni `Fabric` / `ClayAndCeramic` / `TechScrap` kategorileri, 150+ anahtar kelime ve sıkı sınırlı Landmark akıllı yedeği (`<= 7.0m`, `<= 36 m³`, `<= 12` renderer) ile dekoratif dünya nesneleri zahmetsizce hasat edilir; sal, bloklar, yaratıklar, `Terrain`, hikâye ve vanilla ganimetler **asla kırılmaz**.
+- **Tam alet ekosistemi, parçalı HUD & vanilla geri bildirim:** Bileşen tabanlı tanıma ile **Balta (`Axe`)**, **Pala (`Machete`)**, **Kürek (`Shovel`)**, **Makas (`ResourceCollector_Shear`)** ve su altında + su üstünde yakından (`<= 3.35 m`, deniz atışını bozmadan) **Kanca (`Hook`)** desteklenir; **Alet Kademe Ölçeği** (`Basic`/`Standard`/`Titanium`) ve kayıpsız çoklu-vuruş ganimeti sunulur. **27+ yerelleştirilmiş arketip**, 15 çentikli parçalı dayanıklılık çubuğu, beklenen kaynak önizleme satırı (`ShowYieldPreviewOnHud`), her alete özel vanilla FMOD ses + havuzlu parçacık, envanter dolunca yere düşürme (`DropItem`) ve varsayılan **`SyncPropBreakInMultiplayer = true`** (`.rgd` mutasyonsuz) ile çalışır.
 
 ### 🧭 5. `PlayerCompass` (`v1.1.5`) — Tasarım Ölçütü Üst HUD Pusulası & Dinamik Hedefler ([Detaylar](mods/PlayerCompass/README.md))
 
@@ -95,25 +95,25 @@
 - **6 Bağlamlı Dinamik Yarı-3D Otopilot (`Semi3DDynamicDirector`):** `Yarı-3D` seçildiğinde kamera, oyuncunun bakış yönüne (yatay + dikey), gidiş/sal sürüklenme yönüne, su derinliğine ve bağlama (**Güverte**, **Açık Deniz Seyri**, **Yüzey Yüzüşü**, **Sualtı Dalışı**, **Ada Keşfi**, **Yüksek Rakım**) göre açı, yakınlaştırma ve ileri odak kaydırmasını akıcı biçimde uyarlar. Tüm işaretçiler **1:1 piksel kilitlidir**; perspektif FOV konisi, dönüş yatışı, sualtı yüzey opaklık sönümü + dinamik yakın kırpma kesiti + batimetrik/gece ortam ışığı tabanı, keskin **`320×320` RT** ve **Windows D3D11 + Linux Proton/DXVK `0 B/frame`** performansı sunar.
 - **Kanonik `WorldGuid` Kalıcılığı, `Seyir` Sekmesi & Co-op Senkronu:** Harita ilerlemesi `SaveAndLoad.WorldGuid` tabanlı `world_<guid>.chart` dosyasına atomik kaydedilir; `Crafting/Navigation` (`Seyir`) sekmesinde `Deniz Haritası` adıyla üretilir ve `[RSM|1|REQ]` ile Host ↔ Client kilit, pin ve hız eşlenir. 15/15 radar/konum etiketi `PlayerCompass` ile %100 eşittir.
 
-### 👥 9. `CrewStatusHud` (`v1.2.0`) — Dinamik Co-op Baş Üstü Ekip Sağlık & Durum Barları ([Detaylar](mods/CrewStatusHud/README.md))
+### 👥 9. `CrewStatusHud` (`v1.3.0`) — 3B Perspektif Co-op Baş Üstü Ekip Sağlık & Durum Barları ([Detaylar](mods/CrewStatusHud/README.md))
 
-- **Bar Üstü Sıkı Ortalanmış Kırpılmaz İsim & Kompozit Sağlık Motoru (`F11`):** `NameSafeRectHeight = 28f` (`extraPadding = false`, `ShaderUtilities.UpdateShaderRatios`, `EnsureFontReady`) ile TMP `Ellipsis` 0-glif görünmez isim hatası tamamen giderildi; `12.8 pt` oyuncu adı ana can barının (`110×9`) tam üstünde ortalanır. Hem ana can hem bonus kalkan (`BonusHp`) kendi gecikmeli chip izine, zümrüt iyileşme vurgusuna, darbe ölçek tepkisine ve çift yönlü `-25 / +18` fark göstergesine sahiptir; `İyileşiyor`, `Koruma` rozetleri ve DoT tonu `[RSC|1|S]` üzerinden canlı eşlenir.
-- **Modsuz Oyuncu Sağlık Tahmincisi, Sıfır Sahte `BAYGIN` & Çapraz-Mod Köprü:** `CrewVanillaHealthEstimator` modsuz co-op arkadaşlarının `Network_Entity.Damage` hasarlarını ve pasif iyileşmesini modelleyip sahte kritik takılmayı bitirir. `CrewStatusExternalApi.TryGetActiveScreenBox` (`[DefaultExecutionOrder(-20)]`) aktif co-op kutularını `0 B/frame` yayınlayarak `MobHealthBar v1.2.0` ile çakışmayı sıfırlar; `Player.OnRespawnComplete` ve doğrudan P2P + Host `RPCExclude` rölesiyle 3+ oyunculu odalarda hatasız çalışır.
+- **3B perspektif ölçekleme, canlı FOV telafisi & yakın menzil telemetrisi (`F11`):** `CrewScaleCurveMode.Perspective3D` (varsayılan) ve canlı `cam.fieldOfView` telafisiyle eski `3.5 m` yakın donma sınırı kaldırıldı; yakındaki arkadaşlar `1.72x @ 1.2m` ölçeğe pürüzsüz büyür, uzaklaştıkça `0.36x` ölçeğe küçülür. Önceden ayrılmış `%25/%50/%75` hassasiyet çentikleri (`CrewDetailLod` geçişli) ve yakın menzil/nişan odaklamasında açılan `85 / 100` (`85+15`) + mesafe (`2.5 m`) mikro okuması `0 B/frame` çalışır.
+- **Kırpılmaz ortalı isim, kompozit motor & tek-kaynaklı çakışma önleme:** `NameSafeRectHeight = 28f` (`extraPadding = false`), kompozit `Can + Bonus Kalkan` hasar/iyileşme/delta izleri, `CrewVanillaHealthEstimator` ve birleştirilmiş `CrewWidgetMetrics.ComputeScaledScreenBox` (hem `CrewOverlapSolver` hem `CrewStatusExternalApi.TryGetActiveScreenBox` için) ile `MobHealthBar v1.3.0` ile çakışma sıfırlanır; 3+ oyunculu odalarda P2P + Host `RPCExclude` rölesiyle hatasız çalışır.
 
 ---
 
 ## 📦 Kurulum Rehberi (Oyuncular İçin)
 
 > [!TIP]
-> **Kod indirmenize, Python veya .NET kurmanıza gerek yok!** Doğrudan **[v3.8.0 sürüm sayfasından](https://github.com/mo4tal/raft-simplified/releases/tag/v3.8.0)** hazır `.zip` paketini indirip kurabilirsiniz.
+> **Kod indirmenize, Python veya .NET kurmanıza gerek yok!** Doğrudan **[v3.9.0 sürüm sayfasından](https://github.com/mo4tal/raft-simplified/releases/tag/v3.9.0)** hazır `.zip` paketini indirip kurabilirsiniz.
 
 Raft, Windows ve Linux (Steam Proton) üzerinde aynı x64 Unity Mono ikilisini çalıştırır; bu yüzden **iki işletim sistemi de aynı evrensel ZIP paketini** kullanır:
 
 ```mermaid
 flowchart TD
-    A["1. v3.8.0 sürüm sayfasını aç"] --> B{"BepInEx 5 zaten kurulu mu?"}
-    B -- "Hayır / İlk kurulum (emin değilsen bunu seç)" --> C["İndir: RaftSimplified-v3.8.0-Full.zip (BepInEx 5 + 9 Mod + Kurucular)"]
-    B -- "Evet (yalnızca güncelleme)" --> D["İndir: RaftSimplified-v3.8.0-ModOnly.zip (9 Mod DLL'i + Kurucular)"]
+    A["1. v3.9.0 sürüm sayfasını aç"] --> B{"BepInEx 5 zaten kurulu mu?"}
+    B -- "Hayır / İlk kurulum (emin değilsen bunu seç)" --> C["İndir: RaftSimplified-v3.9.0-Full.zip (BepInEx 5 + 9 Mod + Kurucular)"]
+    B -- "Evet (yalnızca güncelleme)" --> D["İndir: RaftSimplified-v3.9.0-ModOnly.zip (9 Mod DLL'i + Kurucular)"]
     C --> E{"İşletim sistemin?"}
     D --> E
     E -- "Windows" --> F["ZIP'i çıkar, KUR-WINDOWS.bat çift tıkla (Başlatma Seçeneği GEREKMEZ)"]
@@ -124,11 +124,11 @@ flowchart TD
 
 | Paket | Kimler İndirmeli? | İçerik |
 | :--- | :--- | :--- |
-| **[`RaftSimplified-v3.8.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.8.0/RaftSimplified-v3.8.0-Full.zip)** *(Önerilen)* | **İlk kez kuranlar** (Windows ve Linux) | BepInEx 5 (`winhttp.dll` + çekirdek) + 9 mod DLL'i + `BepInEx.cfg` yaşam döngüsü zırhı + modern tek tık kurucular + `KURULUM-*.txt` + `SHA256SUMS.txt` |
-| **[`RaftSimplified-v3.8.0-ModOnly.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.8.0/RaftSimplified-v3.8.0-ModOnly.zip)** | Zaten `BepInEx 5` kurulu olanlar / önceki sürümden güncelleyenler | Yalnızca 9 mod DLL'i + `BepInEx.cfg` zırhı + modern kurucular *(mevcut `.cfg` ayarlarınıza dokunmaz)* |
+| **[`RaftSimplified-v3.9.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.9.0/RaftSimplified-v3.9.0-Full.zip)** *(Önerilen)* | **İlk kez kuranlar** (Windows ve Linux) | BepInEx 5 (`winhttp.dll` + çekirdek) + 9 mod DLL'i + `BepInEx.cfg` yaşam döngüsü zırhı + modern tek tık kurucular + `KURULUM-*.txt` + `SHA256SUMS.txt` |
+| **[`RaftSimplified-v3.9.0-ModOnly.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.9.0/RaftSimplified-v3.9.0-ModOnly.zip)** | Zaten `BepInEx 5` kurulu olanlar / önceki sürümden güncelleyenler | Yalnızca 9 mod DLL'i + `BepInEx.cfg` zırhı + modern kurucular *(mevcut `.cfg` ayarlarınıza dokunmaz)* |
 
 > [!IMPORTANT]
-> İndirdiğiniz dosyayı doğrulamak için [`SHA256SUMS-v3.8.0.txt`](https://github.com/mo4tal/raft-simplified/releases/download/v3.8.0/SHA256SUMS-v3.8.0.txt) kullanın: Linux'ta `sha256sum -c SHA256SUMS-v3.8.0.txt`, Windows PowerShell'de `Get-FileHash .\RaftSimplified-v3.8.0-Full.zip -Algorithm SHA256`.
+> İndirdiğiniz dosyayı doğrulamak için [`SHA256SUMS-v3.9.0.txt`](https://github.com/mo4tal/raft-simplified/releases/download/v3.9.0/SHA256SUMS-v3.9.0.txt) kullanın: Linux'ta `sha256sum -c SHA256SUMS-v3.9.0.txt`, Windows PowerShell'de `Get-FileHash .\RaftSimplified-v3.9.0-Full.zip -Algorithm SHA256`.
 
 ---
 
@@ -136,7 +136,7 @@ flowchart TD
 
 ### Yöntem 1 — Tek Tık Otomatik Kurulum *(Önerilen)*
 
-1. **[`RaftSimplified-v3.8.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.8.0/RaftSimplified-v3.8.0-Full.zip)** dosyasını indirin.
+1. **[`RaftSimplified-v3.9.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.9.0/RaftSimplified-v3.9.0-Full.zip)** dosyasını indirin.
 2. ZIP'e **sağ tıklayın → "Tümünü Ayıkla..."** ile bir klasöre çıkarın *(ZIP içinden doğrudan `.bat` çalıştırmayın)*.
 3. Çıkan klasördeki **`KUR-WINDOWS.bat`** dosyasına **çift tıklayın**.
    - SmartScreen *"Windows kişisel bilgisayarınızı korudu"* derse: **`Ek bilgi`** → **`Yine de çalıştır`**.
@@ -160,7 +160,7 @@ flowchart TD
 
 ## 🐧 Linux / Steam Proton / Steam Deck Kurulumu
 
-1. **[`RaftSimplified-v3.8.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.8.0/RaftSimplified-v3.8.0-Full.zip)** dosyasını indirip bir klasöre çıkarın.
+1. **[`RaftSimplified-v3.9.0-Full.zip`](https://github.com/mo4tal/raft-simplified/releases/download/v3.9.0/RaftSimplified-v3.9.0-Full.zip)** dosyasını indirip bir klasöre çıkarın.
 2. O klasörde terminal açın *(Steam Deck: Masaüstü Modu → Konsole)* ve çalıştırın:
    ```bash
    bash install-linux.sh
@@ -208,10 +208,10 @@ Oyunu bir kez açtıktan sonra `Raft/BepInEx/LogOutput.log` içinde 9 modun yük
 
 ```text
 [Info   :   BepInEx] Loading [TurkishLocalization 1.2.0]
-[Info   :   BepInEx] Loading [CrewStatusHud 1.2.0]
+[Info   :   BepInEx] Loading [CrewStatusHud 1.3.0]
 [Info   :   BepInEx] Loading [BarrelLootBoost 3.1.4]
-[Info   :   BepInEx] Loading [HarvestEverything 1.1.1]
-[Info   :   BepInEx] Loading [MobHealthBar 1.2.0]
+[Info   :   BepInEx] Loading [HarvestEverything 1.2.0]
+[Info   :   BepInEx] Loading [MobHealthBar 1.3.0]
 [Info   :   BepInEx] Loading [PlayerCompass 1.1.5]
 [Info   :   BepInEx] Loading [SeaChart 1.4.0]
 [Info   :   BepInEx] Loading [RaftQoL 1.3.4]
@@ -225,7 +225,7 @@ Ardından oyunda: `Insert` → menüler Türkçe olur · `F7` → üstte pusula 
 
 ## 🤝 Multiplayer (Windows ↔ Linux Co-op)
 
-Windows ve Linux (Proton) oyuncuları aynı odada oynayabilir. **Tüm oyuncular aynı `v3.8.0` paketini ve aynı `.cfg` oranlarını kullanmalıdır.**
+Windows ve Linux (Proton) oyuncuları aynı odada oynayabilir. **Tüm oyuncular aynı `v3.9.0` paketini ve aynı `.cfg` oranlarını kullanmalıdır.**
 
 | Mod | Senkron Davranışı |
 | :--- | :--- |
@@ -233,7 +233,7 @@ Windows ve Linux (Proton) oyuncuları aynı odada oynayabilir. **Tüm oyuncular 
 | `CrewStatusHud` | Vanilla Can/Durum her oyuncuda görünür; tam açlık/susuzluk/nefes barları adaptif saf ASCII `[RSC\|1\|...]` protokolüyle senkronlanır (tek oyunculuda `0` paket). |
 | `BarrelLootBoost`, `RaftQoL` | Ortak Evre, Konvoy kayıtları, Efsanevi ganimet ve sal savunma uyarıları saf ASCII `[RSG\|1\|...]` paketleriyle tüm ekibe duyurulur. |
 | `SeaChart` | Tarif öğrenme, harita üretimi ve pin ekleme/silme olayları vanilla RPC yerine saf ASCII `[RSM\|1\|...]` protokolüyle senkronlanır; `.rgd` kayıtlarına dokunmaz. |
-| `HarvestEverything` | Herkes kendi aletiyle hasat eder; isteğe bağlı `SyncPropBreakInMultiplayer` ile `[RSH\|1\|BREAK\|...]` paketleri kırılan nesneleri eşler. |
+| `HarvestEverything` | Herkes kendi aletiyle hasat eder; varsayılan olarak açık **`SyncPropBreakInMultiplayer = true`** ile `[RSH\|1\|BREAK\|...]` + Host `RPCExclude` rölesi kırılan ada nesnelerini tüm modlu oyuncularla anında eşler. |
 | `StackSizeBoost` | Yığın limitleri herkeste aynı olmalı (aynı `.cfg`); farklı oranlar envanter tutarsızlığına yol açabilir. |
 
 Ayrıntılar: [docs/MULTIPLAYER-GUIDE.md](docs/MULTIPLAYER-GUIDE.md)
@@ -263,8 +263,8 @@ make test
 # 3. Yerel kurulum (önce kayıt yedeği)
 make backup-saves && make deploy
 
-# 4. v3.8.0 Full + ModOnly Release ZIP'leri + SHA256SUMS
-make pack-release VERSION=3.8.0
+# 4. v3.9.0 Full + ModOnly Release ZIP'leri + SHA256SUMS
+make pack-release VERSION=3.9.0
 ```
 
 ### Teknik Belgeler

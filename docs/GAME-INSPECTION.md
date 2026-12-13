@@ -287,6 +287,25 @@ Bu rapor, yerel Steam Raft kurulumu (`~/.local/share/Steam/steamapps/common/Raft
   - `Network_Entity.Damage` postfix'i hem `MobHealthBar` (ilk darbede `PreSeedAndObserveDamage` + negatif hasar iyileşme izi) hem `CrewStatusHud` (modsuz co-op oyuncuları için `CrewVanillaHealthEstimator`) tarafında gerçek zamanlı beslenir.
   - `CrewStatusExternalApi.TryGetActiveScreenBox` (`[DefaultExecutionOrder(-20)]` → `MobHealthBar [-10]`) ile yaratık barları co-op oyuncu barlarıyla `0 B/frame` çakışmasız ayrıştırılır.
 
+### 2.20. `v3.9.0` `HarvestEverything v1.2.0` Alet Ekosistemi, `ResourceCollector_Shear`, `Hook`/`Throwable` Kilidi, `ParticleManager` Havuzları ve Envanter Taşması
+
+- **`ItemManager.Paths` (`584` Girdi — Kesin `UniqueName` Doğrulaması):**
+  - Hasat ganimeti eşyaları: `Plank`, `Plastic`, `Thatch`, `Scrap`, `Stone`, `Clay`, `Sand`, `Dirt`, `Rope`, `VineGoo`, `Nail`, `Bolt`, `Hinge`, `MetalOre`, `CopperOre`, `Glass`, `Seed_Palm`, `Seed_Mango`, `Seed_Banana`, `Seed_Birch`, `Seed_Pine`, `Coconut`, `Mango`, `Banana`.
+  - Alet adları: `Axe_Stone`, `Axe`, `Axe_Titanium`, `Hook_Plastic`, `Hook_Scrap`, `Hook_Titanium`, `Machete`, `Shovel` ve **tekil `Shear`** (`Shears` değil).
+- **`ResourceCollector_Shear : ResourceCollector : UseableItem : UsableTool`:**
+  - Doğrulanan üyeler: `er_shearUse` (`FMODUnity.EventReference`), `Animation_Shear()`, `OnToolDeSelect()` ve `Update()` (`shearAnimator.SetBool("ItemHit", playerNetwork.Animator.anim.GetBool("ItemHit"))`).
+  - Taban sınıf `ResourceCollector.ChannelItem()` yalnızca `toolInteractableLayer` / `toolInteractTag` üzerindeki `ResourceRegenerative` (evcil hayvan kırkımı vb.) nesnelerini hedefler; bu nedenle `HarvestEverything` Makas yaması `ResourceRegenerative` ve `AI_NetworkBehaviour` hedeflerine asla müdahale etmez.
+- **`Hook` & `Throwable` Su Üstü Kanca Kilidi ve FMOD Ses Kaynakları:**
+  - `Hook.Update()`, oyuncu su altındayken veya `playerNetwork.GetMineableItemAtCursor() != null` iken `throwable.IsLocked` alanını kilitler.
+  - `Throwable.HandleLocalClient()` `IsLocked` kontrolünü yapıp `needToReleaseBeforeThrow = true` ve `CanThrow` bayrağını yönetir; `Throwable.ResetCanThrow()` `CanThrow = true` yaparak yükleme/atma çemberini sıfırlar — bu sayede su üstünde yakın dekoratif nesne kazıma (`<= 3.35 m`) denize kanca atışını asla engellemez.
+  - Doğrulanan alet FMOD alanları: `Hook.eventEmitter_gather` (`FMODUnity.StudioEventEmitter`, `EventReference` alanı), `Throwable.er_Impact`, `Axe.axeSoundEmitter`, `Shovel.er_DigDown` / `dirtParticles`, `MeleeWeapon.er_weaponSwing`.
+- **`ParticleManager.PlaySystem` & `level1` `PoolManager` Parçacık Havuzları:**
+  - `ParticleManager.PlaySystem` + `level1` içindeki `PoolManager` havuz adları doğrulandı: `ReefPick`, `Particle_TreeBreak`, `Vulture_StoneBreak`, `Particle_DamageDeflect` (log gürültüsünü önlemek için oturum başına bir kez `PoolManager.GetPoolByName` ile yoklanır).
+- **`Inventory.AddItem` / `PlayerInventory.DropItem` / `Helper.DropItem` Taşma Güvenliği:**
+  - Vanilla `Inventory.AddItem(string, int)`, `localPlayerInventory == this` iken envanter dolduğunda otomatik `DropItem` çağırıp `0` döner; `localPlayerInventory` eşleşmediği durumda artan `leftover > 0` miktarını döndürür. `SafeHarvestGranter`, çift düşürme yapmadan yalnızca `leftover > 0` için `PlayerInventory.DropItem(Item_Base, int)` / `Helper.DropItem(ItemInstance, Vector3, Vector3, bool)` çağırır.
+- **`UnityEngine.CoreModule.dll` Sıfır Tahsisli Çoklu Materyal Okuması:**
+  - `Renderer.GetSharedMaterials(List<Material>)` imzası doğrulanmıştır; `TargetHierarchyResolver` yeniden kullanılan bir `List<Material>` ile sıfır bellek tahsisli çoklu-materyal ve shader taraması yapar.
+
 ---
 
 ## 3. Hızlı İnceleme Komutları

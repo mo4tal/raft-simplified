@@ -27,12 +27,12 @@ import config  # noqa: E402
 
 HAS_RAFT_INSTALL = config.RAFT_ASSEMBLY_CSHARP.is_file()
 
-# v3.8.0 koleksiyonundaki 9 mod: ad -> (GUID, sürüm)
+# v3.9.0 koleksiyonundaki 9 mod: ad -> (GUID, sürüm)
 EXPECTED_MODS: dict[str, tuple[str, str]] = {
     "BarrelLootBoost": ("com.mo4tal.raft.barrel-loot-boost", "3.1.4"),
-    "CrewStatusHud": ("com.mo4tal.raft.crew-status-hud", "1.2.0"),
-    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.1.1"),
-    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.2.0"),
+    "CrewStatusHud": ("com.mo4tal.raft.crew-status-hud", "1.3.0"),
+    "HarvestEverything": ("com.mo4tal.raft.harvest-everything", "1.2.0"),
+    "MobHealthBar": ("com.mo4tal.raft.mob-health-bar", "1.3.0"),
     "PlayerCompass": ("com.mo4tal.raft.player-compass", "1.1.5"),
     "RaftQoL": ("com.mo4tal.raft.raft-qol", "1.3.4"),
     "SeaChart": ("com.mo4tal.raft.sea-chart", "1.4.0"),
@@ -1838,11 +1838,11 @@ class TestModLifecycleAndBinaryContract(unittest.TestCase):
 
 
 class TestV3SevenModSuiteContract(unittest.TestCase):
-    """v3.8.0: 9 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
+    """v3.9.0: 9 modun kimlik, kısayol, çıktı keşfi ve Windows + Linux paket sözleşmesi."""
 
     def test_all_seven_mods_have_expected_identity_versions_and_tests(self) -> None:
         projects = {p.stem: p for p in config.list_mod_projects()}
-        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.8.0 listesiyle uyuşmuyor")
+        self.assertEqual(set(projects), set(EXPECTED_MODS), "mods/ altındaki mod kümesi v3.9.0 listesiyle uyuşmuyor")
 
         seen_guids: set[str] = set()
         for name, (guid, version) in EXPECTED_MODS.items():
@@ -1918,9 +1918,9 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
             for kind, extra in (("Full", ["--bepinex-zip", str(bep_zip)]), ("ModOnly", [])):
                 with self.subTest(kind=kind):
-                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.8.0-{kind}.zip"
+                    out_zip = tmp_path / "dist" / f"RaftSimplified-v3.9.0-{kind}.zip"
                     proc = run_script(
-                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.8.0", *extra, "--out", str(out_zip)
+                        "pack-windows.py", "--source-dir", str(mods_dir), "--version", "3.9.0", *extra, "--out", str(out_zip)
                     )
                     self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                     with zipfile.ZipFile(out_zip, "r") as zf:
@@ -1951,7 +1951,7 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
                         for readme in ("KURULUM-WINDOWS.txt", "KURULUM-LINUX.txt"):
                             text = zf.read(readme).decode("utf-8")
-                            self.assertIn("v3.8.0", text)
+                            self.assertIn("v3.9.0", text)
                             self.assertIn("Mod DLL'leri (9)", text)
                             for name in EXPECTED_MODS:
                                 self.assertIn(f"{name}.dll", text)
@@ -2013,14 +2013,14 @@ class TestV3SevenModSuiteContract(unittest.TestCase):
 
     def test_makefile_version_and_release_targets(self) -> None:
         makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.8\.0$")
+        self.assertRegex(makefile, r"(?m)^VERSION \?= 3\.9\.0$")
         self.assertIn("RaftSimplified-v$(VERSION)-Full.zip", makefile)
         self.assertIn("RaftSimplified-v$(VERSION)-ModOnly.zip", makefile)
         self.assertIn("SHA256SUMS-v$(VERSION).txt", makefile)
 
     def test_readme_documents_all_seven_mods_and_hotkeys(self) -> None:
         readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("v3.8.0", readme)
+        self.assertIn("v3.9.0", readme)
         for name in EXPECTED_MODS:
             self.assertIn(name, readme)
         for key_set in EXPECTED_DEFAULT_HOTKEYS.values():
@@ -3004,6 +3004,160 @@ class TestV380DynamicHealthBarsAndNameFixContracts(unittest.TestCase):
             ("Seagull", "currentState"),
             ("PlayerStats", "hasDeathPrevention"),
             ("BuffUpdateResult", "estimatedDamage"),
+        ]
+        for type_name, member_name in expected:
+            found, fields, methods, props = index.resolve_members(type_name, [])
+            self.assertTrue(found, f"{type_name} Assembly-CSharp.dll içinde bulunamadı")
+            all_members = fields | props | {m for m, _ in methods}
+            self.assertIn(member_name, all_members, f"{type_name}.{member_name} bulunamadı")
+
+
+class TestV390PerspectiveHealthBarsAndVanillaHarvestContracts(unittest.TestCase):
+    """v3.9.0: 3B perspektif can barları (MobHealthBar v1.3.0 + CrewStatusHud v1.3.0) ve vanilla HarvestEverything v1.2.0 sözleşmeleri."""
+
+    def test_mob_health_bar_v130_perspective_precision_ruler_and_lod_contract(self) -> None:
+        mob_dir = PROJECT_ROOT / "mods" / "MobHealthBar"
+        enums_src = _strip_cs_comments_preserving_literals((mob_dir / "Core" / "MobEnums.cs").read_text(encoding="utf-8"))
+        self.assertIn("DetailedPrecision", enums_src)
+        self.assertIn("Perspective3D", enums_src)
+        self.assertIn("enum MobDetailLod", enums_src)
+        for lod in ("ClosePrecision", "MidTactical", "FarSilhouette"):
+            self.assertIn(lod, enums_src, f"MobDetailLod eksik kademe: {lod}")
+
+        cfg_src = _strip_cs_comments_preserving_literals(
+            (mob_dir / "Configuration" / "MobHealthBarConfig.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("MobScaleCurveMode.Perspective3D", cfg_src)
+        self.assertIn("HpTextFormat.DetailedPrecision", cfg_src)
+        self.assertIn("EnableFovCompensation", cfg_src)
+        self.assertIn("ShowPrecisionRulerTicks", cfg_src)
+        self.assertIn("ShowTacticalTelemetry", cfg_src)
+
+        eval_src = _strip_cs_comments_preserving_literals(
+            (mob_dir / "Core" / "MobVisibilityEvaluator.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("MobScaleCurveMode.Perspective3D", eval_src)
+        self.assertIn("BodyScaleFactor", eval_src)
+        self.assertIn("ResolveDetailLod", eval_src)
+
+        species_src = _strip_cs_comments_preserving_literals(
+            (mob_dir / "Core" / "SpeciesProfileCatalog.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("BodyScaleFactor", species_src)
+        self.assertIn("ComputeBlendedHorizontalOffset", species_src)
+
+        ruler_path = mob_dir / "Core" / "MobHpRulerLayout.cs"
+        self.assertTrue(ruler_path.is_file(), f"MobHpRulerLayout.cs eksik: {ruler_path}")
+        ruler_src = _strip_cs_comments_preserving_literals(ruler_path.read_text(encoding="utf-8"))
+        self.assertIn("class MobHpRulerLayout", ruler_src)
+
+        pool_src = _strip_cs_comments_preserving_literals(
+            (mob_dir / "Core" / "WidgetSlotPool.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("FormatHpTenths", pool_src)
+        self.assertIn("HpTextFormat.DetailedPrecision", pool_src)
+
+        ctrl_src = _strip_cs_comments_preserving_literals(
+            (mob_dir / "Runtime" / "MobHealthBarHudController.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("ResolveSmoothedWorldAnchor", ctrl_src)
+        self.assertIn("fieldOfView", ctrl_src)
+
+    def test_crew_status_hud_v130_perspective_fov_box_and_detail_lod_contract(self) -> None:
+        crew_dir = PROJECT_ROOT / "mods" / "CrewStatusHud"
+        enums_src = _strip_cs_comments_preserving_literals((crew_dir / "Core" / "CrewEnums.cs").read_text(encoding="utf-8"))
+        self.assertIn("Perspective3D", enums_src)
+        self.assertIn("CrewDetailLod", enums_src)
+        for lod in ("ClosePrecision", "MidTactical", "FarSilhouette"):
+            self.assertIn(lod, enums_src, f"CrewDetailLod eksik kademe: {lod}")
+
+        cfg_src = _strip_cs_comments_preserving_literals(
+            (crew_dir / "Configuration" / "CrewStatusHudConfig.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("CrewScaleCurveMode.Perspective3D", cfg_src)
+        self.assertIn("EnableFovCompensation", cfg_src)
+        self.assertIn("ShowNumericHpOnCloseOrAim", cfg_src)
+
+        metrics_src = _strip_cs_comments_preserving_literals(
+            (crew_dir / "Core" / "CrewWidgetMetrics.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("ComputeScaledScreenBox", metrics_src)
+
+        pool_src = _strip_cs_comments_preserving_literals(
+            (crew_dir / "Core" / "CrewWidgetSlotPool.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("CrewNumericReadoutFormatter", pool_src)
+
+        widget_src = _strip_cs_comments_preserving_literals(
+            (crew_dir / "Runtime" / "CrewStatusWidget.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("HpTick25", widget_src)
+        self.assertIn("HpTick50", widget_src)
+        self.assertIn("HpTick75", widget_src)
+        self.assertIn("_hpReadoutText", widget_src)
+        self.assertIn("_distanceReadoutText", widget_src)
+
+        ctrl_src = _strip_cs_comments_preserving_literals(
+            (crew_dir / "Runtime" / "CrewStatusHudController.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("CrewWidgetMetrics.ComputeScaledScreenBox", ctrl_src)
+        self.assertIn("fieldOfView", ctrl_src)
+
+    def test_harvest_everything_v120_coverage_tools_tiers_hud_and_sync_contract(self) -> None:
+        harv_dir = PROJECT_ROOT / "mods" / "HarvestEverything"
+        models_src = _strip_cs_comments_preserving_literals(
+            (harv_dir / "Core" / "HarvestModels.cs").read_text(encoding="utf-8")
+        )
+        for mat in ("Fabric", "ClayAndCeramic", "TechScrap"):
+            self.assertIn(mat, models_src, f"HarvestMaterialKind eksik tür: {mat}")
+        self.assertIn("enum HarvestPropArchetype", models_src)
+        archetype_matches = re.findall(r"^\s*[A-Z][A-Za-z0-9_]+\s*=\s*\d+\s*,?", models_src, flags=re.M)
+        self.assertGreaterEqual(len(archetype_matches), 27, "En az 27 yerelleştirilmiş arketip/tür tanımlı olmalıdır")
+        self.assertIn("GetYieldPreview", models_src)
+
+        cfg_src = _strip_cs_comments_preserving_literals(
+            (harv_dir / "Configuration" / "HarvestEverythingConfig.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("EnableSmartLandmarkPropFallback", cfg_src)
+        self.assertIn("AllowHookCloseScrapeAboveWater", cfg_src)
+        self.assertIn("EnableToolTierScaling", cfg_src)
+        self.assertIn("ShowYieldPreviewOnHud", cfg_src)
+        self.assertRegex(
+            cfg_src,
+            r'"SyncPropBreakInMultiplayer"\s*,\s*true',
+            "HarvestEverything v1.2.0 SyncPropBreakInMultiplayer varsayılanı true olmalıdır.",
+        )
+
+        patches_src = _strip_cs_comments_preserving_literals(
+            (harv_dir / "Patches" / "HarvestToolAndWorldPatches.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("ResourceCollector_Shear", patches_src)
+        self.assertIn("CachedAllowHookCloseScrapeAboveWater", patches_src)
+
+        hud_src = _strip_cs_comments_preserving_literals(
+            (harv_dir / "Runtime" / "HarvestHudController.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("UpdateSegmentDividers", hud_src)
+        self.assertIn("_yieldPreviewObject", hud_src)
+
+        granter_src = _strip_cs_comments_preserving_literals(
+            (harv_dir / "Runtime" / "SafeHarvestGranter.cs").read_text(encoding="utf-8")
+        )
+        self.assertIn("inventory.DropItem", granter_src)
+        self.assertIn("Helper.DropItem", granter_src)
+
+    @unittest.skipUnless(HAS_RAFT_INSTALL, "Yerel Steam Raft kurulumu bulunamadı (CI ortamı).")
+    def test_v390_harvest_binary_targets_exist_in_raft(self) -> None:
+        index = _ManagedBinaryIndex(config.RAFT_MANAGED_DIR)
+        expected = [
+            ("ResourceCollector_Shear", "er_shearUse"),
+            ("ResourceCollector_Shear", "Animation_Shear"),
+            ("ResourceCollector_Shear", "OnToolDeSelect"),
+            ("Hook", "eventEmitter_gather"),
+            ("Throwable", "er_Impact"),
+            ("ParticleManager", "PlaySystem"),
+            ("PlayerInventory", "DropItem"),
+            ("Helper", "DropItem"),
         ]
         for type_name, member_name in expected:
             found, fields, methods, props = index.resolve_members(type_name, [])

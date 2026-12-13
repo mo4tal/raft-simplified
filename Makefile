@@ -1,6 +1,6 @@
 SHELL := /usr/bin/env bash
 PYTHON := python3
-VERSION ?= 3.8.0
+VERSION ?= 3.9.0
 DOTNET ?= $(shell ([ -x "$(HOME)/.local/bin/dotnet" ] && echo "$(HOME)/.local/bin/dotnet") || command -v dotnet 2>/dev/null || ([ -x "$(HOME)/.local/share/dotnet/dotnet" ] && echo "$(HOME)/.local/share/dotnet/dotnet"))
 
 .PHONY: help doctor inspect new-mod build deploy pack-win pack-win-full pack-release backup-saves logs setup-toolchain fetch-bepinex test test-py test-cs clean

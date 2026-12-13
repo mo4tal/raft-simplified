@@ -4,7 +4,7 @@ Bu belge, **Raft Simplified** platformu üzerinde uygulanan mod koleksiyonunu ve
 
 ---
 
-## Uygulanan Modlar (`v3.8.0` Koleksiyonu — 9 Mod)
+## Uygulanan Modlar (`v3.9.0` Koleksiyonu — 9 Mod)
 
 ### 1. Tam Türkçe Dil Desteği & 0-Alloc SDF Font Motoru — `TurkishLocalization` (`v1.2.0`) _(Uygulandı)_
 - **Durum:** Uygulandı; `217` C# xUnit testi + Python/I2Languages sözleşme testleriyle doğrulandı ([mods/TurkishLocalization](../mods/TurkishLocalization/README.md)).
@@ -12,26 +12,28 @@ Bu belge, **Raft Simplified** platformu üzerinde uygulanan mod koleksiyonunu ve
   - **Özlü Çeviri & Tek "Sen" Üslubu:** %100 `I2Languages` kapsamı (`1.838/1.838` aktif terim + `660/660` sesli not altyazısı) korunarak **602 girdide `-6.243` karakter / `-748` kelime** kısaltma yapıldı; `Item/Paddle` (`Sal küreği`) ≠ `Item/Shovel` (`Kürek`) çakışması giderildi; 38 taslak ve 23 tarif %100 birebir kilitlendi; `Crafting/Navigation` → `Seyir` ve `Item/SeaChart_Parchment` → `Deniz Haritası` olarak hizalandı.
   - **Windows/Linux Sıcak Yol Optimizasyonları:** `I2IntegrationManager` `mCurrentLanguage` okumasına `ReferenceEquals` önbelleği, `TurkishTextCasing` içine 0 B hızlı dönüş korumaları (`NeedsUpper/Lower/UpperFirst/TitleTransform`) ve `FontFallbackManager` içine `O(1)` `SwappedLegacyTextsById` atlama + sınırlı `PreservedCounterTextIds` önbelleği eklendi.
 
-### 2. Co-op Ekip Baş Üstü Dinamik Sağlık & Durum Barları — `CrewStatusHud` (`v1.2.0`) _(Uygulandı)_
-- **Durum:** Uygulandı; `77` C# xUnit testi + Python ikili/protokol testleriyle doğrulandı ([mods/CrewStatusHud](../mods/CrewStatusHud/README.md)).
-- **Gerçekleştirilen Davranış (`v1.2.0`):**
-  - `Unity.TextMeshPro.dll` `Ellipsis` 0-glif kırpma kök nedeni giderildi (`NameSafeRectHeight = 28f`, `extraPadding = false`, `TextAlignmentOptions.Bottom`, `ShaderUtilities.UpdateShaderRatios`, `EnsureFontReady`); oyuncu adı ana can barının tam üstünde ~1.5 px boşlukla ortalanır.
-  - Kompozit `Can + Bonus Kalkan` hasar izi, zümrüt iyileşme vurgusu, çift yönlü `-25 / +18` delta, `İyileşiyor`/`Koruma` rozetleri + DoT tonu, modsuz co-op oyuncuları için `CrewVanillaHealthEstimator` ve `CrewStatusExternalApi.TryGetActiveScreenBox` (`[DefaultExecutionOrder(-20)]`) eklendi.
+### 2. Co-op Ekip Baş Üstü 3B Perspektif Dinamik Sağlık & Durum Barları — `CrewStatusHud` (`v1.3.0`) _(Uygulandı)_
+- **Durum:** Uygulandı; `83` C# xUnit testi (`CrewPerspectiveAndDetailLodTests` dâhil) + Python ikili/protokol testleriyle doğrulandı ([mods/CrewStatusHud](../mods/CrewStatusHud/README.md)).
+- **Gerçekleştirilen Davranış (`v1.3.0`):**
+  - Gerçek 3B blok benzeri hiperbolik perspektif ölçekleme (`CrewScaleCurveMode.Perspective3D`, varsayılan) ve canlı `cam.fieldOfView` telafisi (ref `60°`, `[0.55..1.45]`) ile eski `3.5 m` yakın donma sınırı kaldırıldı (`1.72x @ 1.2m → 1.38x @ 2.5m → 0.36x` uzak).
+  - Önceden ayrılmış `%25/%50/%75` kılavuz çentikleri (`CrewDetailLod` geçişli), yakın menzilde veya nişan alırken açılan `85 / 100` (`85+15`) + mesafe (`2.5 m`) mikro okuması (`CrewNumericReadoutFormatter`, `0 B/frame`) ve hem `CrewOverlapSolver` hem `CrewStatusExternalApi.TryGetActiveScreenBox` için tek kaynaklı `CrewWidgetMetrics.ComputeScaledScreenBox` eklendi. `NameSafeRectHeight = 28f`, kompozit `Can + Bonus Kalkan` izleri ve `CrewVanillaHealthEstimator` korunur.
 
 ### 3. Saf ADD Varil Ganimeti, Sağ Üst Toast UI & Vanilla Arayüz — `BarrelLootBoost` (`v3.1.4`) _(Uygulandı)_
 - **Durum:** Uygulandı; `94` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/BarrelLootBoost](../mods/BarrelLootBoost/README.md)).
 - **Gerçekleştirilen Davranış (`v3.1.4`):**
   - İngilizce `(Smelter)`/`(Receiver)`/`(Recycler)` kalıntıları temizlenerek `TurkishLocalization v1.2.0` istasyon adlarıyla ve `Evre 2: Seyir ve Bakır` başlığıyla hizalandı; `[RSG|1|ATTACK|...]` saldırı bildirimleri `RaftQoL` ile birebir (`SAL SAVUNMASI` / `[Sal Savunması]`) eşitlendi; kısaltılmış XP çubuğu, birleşik `Sal`/`Ustalık`/`Konvoy` etiketleri ve paylaşılan SDF ön ısıtması eklendi.
 
-### 4. 21-Tür Dinamik Yaratık Can Barı & Bar Üstü Ortalı İsim — `MobHealthBar` (`v1.2.0`) _(Uygulandı)_
-- **Durum:** Uygulandı; `90` C# xUnit testi (`SpeciesProfileCatalog`, ilk-darbe chip, kombo/iyileşme, ölüm kalıcılığı ve çapraz-mod çakışma önleme dâhil) + Python sözleşme testleriyle doğrulandı ([mods/MobHealthBar](../mods/MobHealthBar/README.md)).
-- **Gerçekleştirilen Davranış (`v1.2.0`):**
-  - Bar üstünde ~1.5 px boşlukla ortalanmış `28 px` güvenli TMP yaratık adı (`extraPadding = false`), bar ortasında/altında sayısal can okuması (`InsideBarCenter` / `BelowBarCenter`), 21 yaratık türü için `SpeciesProfileCatalog` (`Salı Isırıyor` + `MASK_Block` LoS bypass, `Ekin Gagalıyor`, `Kalkanlı`, `İyileşiyor`, `Zehirli`, `Aç`, `★ Nadir`), Boss `%25/%50/%75` faz çentikleri, ilk-darbe tohumlamalı chip + kombo (`×2..×16`) + iyileşme (`+N`) + `0.38 sn` ölüm kalıcılığı ve `CrewStatusHud` çakışma önleme (`ResolveWithObstacles`, `0 B/frame`).
+### 4. 3B Perspektif, `0.1 HP` Hassasiyet & 21-Tür Dinamik Yaratık Can Barı — `MobHealthBar` (`v1.3.0`) _(Uygulandı)_
+- **Durum:** Uygulandı; `119` C# xUnit testi (`PerspectiveAndPrecisionV130Tests`, `SpeciesProfileCatalog`, dinamik cetvel ve 3 kademeli LOD dâhil) + Python sözleşme testleriyle doğrulandı ([mods/MobHealthBar](../mods/MobHealthBar/README.md)).
+- **Gerçekleştirilen Davranış (`v1.3.0`):**
+  - Gerçek 3B iğne-deliği hiperbolik perspektif (`MobScaleCurveMode.Perspective3D`, varsayılan), canlı `cam.fieldOfView` telafisi, genişletilmiş temel boyutlar (`184×15 px` standart / `256×19 px` Boss), 21 türün tamamına özel `BodyScaleFactor` (`0.92x..1.10x`) ve 3B yatay+dikey gövde-merkezi çapa yumuşatması (`ResolveSmoothedWorldAnchor`) eklendi.
+  - Yeni varsayılan `HpTextFormat.DetailedPrecision` (`0.1 HP` & `%0.1` hassasiyet + ondalıklı hasar/iyileşme izleri), önceden ayrılmış 9 çentikli `MobHpRulerLayout` (`%20` kritik eşik + Boss `%25/%50/%75` fazları) ve 3 kademeli `MobDetailLod` (`ClosePrecision` yakında `3.2 m • ~3 vuruş` taktik satırıyla / `MidTactical` / `FarSilhouette`) tamamen `0 B/frame` çalışır.
 
-### 5. Hikâye ve Sal Güvenli Çevre Hasadı — `HarvestEverything` (`v1.1.1`) _(Uygulandı)_
-- **Durum:** Uygulandı; `95` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/HarvestEverything](../mods/HarvestEverything/README.md)).
-- **Gerçekleştirilen Davranış (`v1.1.1`):**
-  - `Çevre Hasadı: Kapalı` ve tek kelimelik kategori etiketleriyle HUD sadeleştirildi, paylaşılan SDF ön ısıtması eklendi; sınırlı `Landmark` taraması, Layer `15/27` (`Tree`/`Debris`), `Shovel.ChannelItem` ve `0 B/frame` takip korunur.
+### 5. Vanilla Kalitesinde Güvenli Çevre Hasadı — `HarvestEverything` (`v1.2.0`) _(Uygulandı)_
+- **Durum:** Uygulandı; `139` C# xUnit testi (`HarvestV120FeaturesTests` dâhil) + Python ikili/sözleşme testleriyle doğrulandı ([mods/HarvestEverything](../mods/HarvestEverything/README.md)).
+- **Gerçekleştirilen Davranış (`v1.2.0`):**
+  - Çoklu-renderer, çoklu-materyal (`GetSharedMaterials`) ve `Collider.sharedMaterial` taraması, akıllı `ComputePropRoot` alt-nesne seçimi, yeni `Fabric`/`ClayAndCeramic`/`TechScrap` türleri, 150+ anahtar kelime ve sıkı sınırlı Landmark akıllı yedeği (`<= 7.0m`, `<= 36 m³`, `<= 12` renderer) eklendi.
+  - Bileşen tabanlı alet tanıma, **Makas (`ResourceCollector_Shear`)**, su üstü yakın **Kanca (`Hook <= 3.35 m`, deniz atışı korumalı)**, **Alet Kademe Ölçeği** (`Basic`/`Standard`/`Titanium`) + kayıpsız çoklu-vuruş biriktirici, 27+ yerelleştirilmiş arketip, 15 çentikli parçalı HUD + kaynak önizleme satırı, vanilla FMOD ses + parçacık, envanter dolunca yere düşürme (`DropItem`) ve varsayılan `SyncPropBreakInMultiplayer = true` ile tam vanilla deneyimi sağlandı.
 
 ### 6. Üst HUD Pusulası & Harita Pinleri — `PlayerCompass` (`v1.1.5`) _(Uygulandı)_
 - **Durum:** Uygulandı; `40` C# xUnit testi + Python sözleşme testleriyle doğrulandı ([mods/PlayerCompass](../mods/PlayerCompass/README.md)).
