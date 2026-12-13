@@ -44,6 +44,60 @@ public static class CrewWidgetMetrics
     public const float BadgeAboveNameOffsetY = 15.5f;
     public const float BadgeWithoutNameOffsetY = 2.0f;
 
+    // v1.3.0 yakın mesafe / nişangâh sayısal HP + kalkan ve mesafe mikro okuma satırı
+    public const float MicroReadoutFontSize = 8.4f;
+    public const float MicroReadoutRowHeight = 11f;
+    public const float MicroReadoutSafeLabelHeight = 20f;
+    public const float MicroReadoutOffsetAfterMainBarY = -28.5f;
+    public const float MicroReadoutOffsetAfterSubBarsY = -38.0f;
+    public const float MicroReadoutOffsetAfterBreathY = -44.5f;
+
+    /// <summary>
+    /// Aktif widget'ın geçerli perspektif ölçeğine ve görünür alt bileşenlerine göre kesin
+    /// ekran uzayı (1920x1080 referanslı kanvas) sınırlayıcı kutusunu hesaplar (<c>0 B/frame</c>).
+    /// Hem yerel çakışma çözücüsü hem de <c>CrewStatusExternalApi.TryGetActiveScreenBox</c> aynı
+    /// geometriyi kullanır.
+    /// </summary>
+    public static void ComputeScaledScreenBox(
+        float effectiveScale,
+        bool barsVisible,
+        bool hasSyncedTelemetry,
+        bool isDownedRescueMode,
+        bool showBreathBar,
+        bool showNumericReadout,
+        out float unscaledEnvelopeHeight,
+        out float scaledWidth,
+        out float scaledHeight)
+    {
+        float safeScale = (float.IsNaN(effectiveScale) || float.IsInfinity(effectiveScale) || effectiveScale <= 0.01f)
+            ? 0.01f
+            : effectiveScale;
+
+        if (!barsVisible)
+        {
+            unscaledEnvelopeHeight = TopRowHeight + 2f;
+        }
+        else
+        {
+            bool showSubBars = hasSyncedTelemetry && !isDownedRescueMode;
+            float baseEnv = showSubBars ? EnvelopeHeightFull : EnvelopeHeightCompact;
+            if (showBreathBar)
+            {
+                baseEnv += 6.5f;
+            }
+
+            if (showNumericReadout)
+            {
+                baseEnv += MicroReadoutRowHeight;
+            }
+
+            unscaledEnvelopeHeight = baseEnv;
+        }
+
+        scaledWidth = (WidgetWidth + 16f) * safeScale;
+        scaledHeight = unscaledEnvelopeHeight * safeScale;
+    }
+
     /// <summary>
     /// Tek satırlı <c>TextMeshProUGUI</c> kutularında dikey taşma (<c>characterSubstitution.unicode = 3u</c>)
     /// oluşmasını matematiksel olarak imkânsız kılan güvenli kutu yüksekliğini hesaplar.

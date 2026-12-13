@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>CrewStatusHud</AssemblyName>
     <RootNamespace>RaftSimplified.CrewStatusHud</RootNamespace>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <Description>Vanilla Raft estetiğinde, Screen-Space Overlay co-op ekip arkadaşları can, açlık, susuzluk, nefes, bonus ve zırh durum barı ile [RSC|1|...] adaptif senkronizasyon modu.</Description>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>

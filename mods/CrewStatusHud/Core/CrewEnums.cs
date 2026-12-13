@@ -46,3 +46,40 @@ public enum CrewBadgeKind : byte
     Healing = 6,
     Protected = 7,
 }
+
+/// <summary>
+/// Co-op ekip barlarının mesafe ölçekleme eğrisi modu.
+/// </summary>
+public enum CrewScaleCurveMode : byte
+{
+    /// <summary>
+    /// Gerçek 3B blok benzeri hiperbolik perspektif ve dikey FOV telafili ölçekleme (v1.3.0 varsayılanı).
+    /// </summary>
+    Perspective3D = 0,
+
+    /// <summary>
+    /// Eski doğrusal/üstel yakın-uzak ölçek eğrisi (<c>NearScale</c> / <c>FarScale</c>).
+    /// </summary>
+    LegacyCurve = 1,
+}
+
+/// <summary>
+/// Mesafe ve nişangâh odağına göre 3 kademeli ayrıntı seviyesi (LOD).
+/// </summary>
+public enum CrewDetailLod : byte
+{
+    /// <summary>
+    /// Yakın mesafe veya nişangâh odağı: %25/%50/%75 kılavuz çentikleri + sayısal HP/kalkan ve mesafe mikro satırı.
+    /// </summary>
+    ClosePrecision = 0,
+
+    /// <summary>
+    /// Orta mesafe: yumuşatılmış %25/%50/%75 kılavuz çentikleri, temiz barlar; sayısal mikro satır gizli.
+    /// </summary>
+    MidTactical = 1,
+
+    /// <summary>
+    /// Uzak mesafe: ince siluet bar + keskin isim; kılavuz çentikleri ve sayısal mikro satır kapalı.
+    /// </summary>
+    FarSilhouette = 2,
+}
