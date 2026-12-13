@@ -37,6 +37,12 @@ internal sealed class CrewStatusWidget
     private static readonly Color HitFlashColor = new(0.980f, 0.950f, 0.870f, 0.26f);
     private static readonly Color DamageDeltaColor = new(0.965f, 0.784f, 0.420f, 0.98f);      // #F6C86B
     private static readonly Color HealDeltaColor = new(0.620f, 0.882f, 0.525f, 0.98f);
+    private static readonly Color MicroHpColor = new(0.955f, 0.925f, 0.855f, 0.94f);          // #F4ECDA
+    private static readonly Color MicroShieldColor = new(0.965f, 0.835f, 0.515f, 0.96f);      // #F6D583
+    private static readonly Color MicroDownedColor = new(0.955f, 0.690f, 0.620f, 0.95f);      // #F4B09E
+    private static readonly Color MicroDistanceColor = new(0.890f, 0.850f, 0.765f, 0.88f);    // #E3D9C3
+    private static readonly Color MinorTickTint = new(1f, 1f, 1f, 0.34f);
+    private static readonly Color HalfTickTint = new(1f, 1f, 1f, 0.48f);
 
     // Rozet renkleri (sıcak driftwood / koyu arduvaz; soğuk lacivert yok)
     private static readonly Color BadgeDownedBg = new(0.561f, 0.180f, 0.133f, 0.96f);
@@ -84,6 +90,8 @@ internal sealed class CrewStatusWidget
     private readonly GameObject _bonusHpGo;
     private readonly RectTransform _bonusHpRect;
     private readonly Image _flashOverlayImage;
+    private readonly GameObject _precisionTicksGo;
+    private readonly CanvasGroup _precisionTicksCanvasGroup;
 
     // Sağ kenar darbe/iyileşme farkı (-20 / +15)
     private readonly GameObject _deltaGo;
@@ -108,6 +116,12 @@ internal sealed class CrewStatusWidget
     private readonly RectTransform _breathFillRect;
     private readonly Image _breathFillImage;
 
+    // Yakın mesafe / nişangâh sayısal HP/kalkan + mesafe mikro okuma satırı (0 B/frame)
+    private readonly GameObject _microReadoutGo;
+    private readonly RectTransform _microReadoutRect;
+    private readonly TextMeshProUGUI _hpReadoutText;
+    private readonly TextMeshProUGUI _distanceReadoutText;
+
     // Kirli-durum önbellekleri (kare içi 0 tahsisat & gereksiz SetDirty engelleme)
     private bool _isVisible;
     private bool _lastNameActive = true;
@@ -124,12 +138,17 @@ internal sealed class CrewStatusWidget
     private bool _lastBonusHungerActive;
     private bool _lastDeltaActive;
     private bool _lastDeltaIsHeal;
+    private bool _lastPrecisionTicksActive;
+    private bool _lastMicroReadoutActive;
+    private byte _lastMicroHpTone;
 
     private float _lastPosX = float.NaN;
     private float _lastPosY = float.NaN;
     private float _lastScale = -1f;
     private float _lastAlpha = -1f;
     private float _lastBarsAlpha = -1f;
+    private float _lastPrecisionTickAlpha = -1f;
+    private float _lastMicroReadoutY = float.NaN;
     private float _lastSubBarsAlpha = -1f;
     private float _lastSubBarsScaleY = -1f;
     private float _lastNameAnchorY = float.NaN;
@@ -326,6 +345,18 @@ internal sealed class CrewStatusWidget
         _flashOverlayImage.color = new Color(HitFlashColor.r, HitFlashColor.g, HitFlashColor.b, 0f);
         _flashOverlayImage.raycastTarget = false;
 
+        // %25 / %50 / %75 hassas kılavuz çentikleri (önceden ayrılmış, uzak mesafede LOD ile sönümlenir)
+        _precisionTicksGo = CreateUiObject("PrecisionTicksGroup", mainWellRect);
+        RectTransform precisionTicksRect = _precisionTicksGo.GetComponent<RectTransform>();
+        SetStretch(precisionTicksRect, 0f, 0f, 0f, 0f);
+        _precisionTicksCanvasGroup = _precisionTicksGo.AddComponent<CanvasGroup>();
+        _precisionTicksCanvasGroup.interactable = false;
+        _precisionTicksCanvasGroup.blocksRaycasts = false;
+        CreatePrecisionGuideTick(precisionTicksRect, "HpTick25", 0.25f, isMajor: false);
+        CreatePrecisionGuideTick(precisionTicksRect, "HpTick50", 0.50f, isMajor: true);
+        CreatePrecisionGuideTick(precisionTicksRect, "HpTick75", 0.75f, isMajor: false);
+        _precisionTicksGo.SetActive(false);
+
         // %15 vanilla kritik çentik çizgisi
         CreateCriticalTickMark(mainWellRect, "HpTick15");
 
@@ -420,6 +451,54 @@ internal sealed class CrewStatusWidget
         _breathFillRect = CreateFillLayer("BreathFill", breathWellRect, CrewProceduralSprites.ShadedFillSprite, BreathOceanColor, out _breathFillImage);
         _breathGo.SetActive(false);
 
+        // 6. Yakın Mesafe / Nişangâh Sayısal HP+Kalkan ve Mesafe Mikro Satırı (0 B/frame, önceden ayrılmış)
+        _microReadoutGo = CreateUiObject("MicroReadoutRow", barsContainerRect);
+        _microReadoutRect = _microReadoutGo.GetComponent<RectTransform>();
+        _microReadoutRect.anchorMin = new Vector2(0.5f, 1f);
+        _microReadoutRect.anchorMax = new Vector2(0.5f, 1f);
+        _microReadoutRect.pivot = new Vector2(0.5f, 1f);
+        _microReadoutRect.anchoredPosition = new Vector2(0f, CrewWidgetMetrics.MicroReadoutOffsetAfterSubBarsY);
+        _microReadoutRect.sizeDelta = new Vector2(WidgetWidth, CrewWidgetMetrics.MicroReadoutRowHeight);
+        _lastMicroReadoutY = CrewWidgetMetrics.MicroReadoutOffsetAfterSubBarsY;
+
+        var hpReadoutBox = CreateUiObject("HpReadoutBox", _microReadoutRect);
+        RectTransform hpReadoutRect = hpReadoutBox.GetComponent<RectTransform>();
+        hpReadoutRect.anchorMin = new Vector2(0f, 0.5f);
+        hpReadoutRect.anchorMax = new Vector2(0.62f, 0.5f);
+        hpReadoutRect.pivot = new Vector2(0f, 0.5f);
+        hpReadoutRect.anchoredPosition = Vector2.zero;
+        hpReadoutRect.sizeDelta = new Vector2(0f, CrewWidgetMetrics.MicroReadoutSafeLabelHeight);
+        _hpReadoutText = CreateCrispTmpLabel(
+            "HpReadoutTmp",
+            hpReadoutRect,
+            fontAsset,
+            underlayShadowMaterial,
+            fontSize: CrewWidgetMetrics.MicroReadoutFontSize,
+            FontStyles.Bold,
+            TextAlignmentOptions.MidlineLeft,
+            MicroHpColor,
+            TextOverflowModes.Overflow);
+
+        var distReadoutBox = CreateUiObject("DistanceReadoutBox", _microReadoutRect);
+        RectTransform distReadoutRect = distReadoutBox.GetComponent<RectTransform>();
+        distReadoutRect.anchorMin = new Vector2(0.54f, 0.5f);
+        distReadoutRect.anchorMax = new Vector2(1f, 0.5f);
+        distReadoutRect.pivot = new Vector2(1f, 0.5f);
+        distReadoutRect.anchoredPosition = Vector2.zero;
+        distReadoutRect.sizeDelta = new Vector2(0f, CrewWidgetMetrics.MicroReadoutSafeLabelHeight);
+        _distanceReadoutText = CreateCrispTmpLabel(
+            "DistanceReadoutTmp",
+            distReadoutRect,
+            fontAsset,
+            underlayShadowMaterial,
+            fontSize: CrewWidgetMetrics.MicroReadoutFontSize,
+            FontStyles.Bold,
+            TextAlignmentOptions.MidlineRight,
+            MicroDistanceColor,
+            TextOverflowModes.Overflow);
+
+        _microReadoutGo.SetActive(false);
+
         _rootGo.SetActive(false);
         _isVisible = false;
     }
@@ -434,6 +513,8 @@ internal sealed class CrewStatusWidget
         ApplyFontToLabel(_nameText, fontAsset, underlayShadowMaterial);
         ApplyFontToLabel(_badgeText, fontAsset, underlayShadowMaterial);
         ApplyFontToLabel(_deltaText, fontAsset, underlayShadowMaterial);
+        ApplyFontToLabel(_hpReadoutText, fontAsset, underlayShadowMaterial);
+        ApplyFontToLabel(_distanceReadoutText, fontAsset, underlayShadowMaterial);
     }
 
     public void SetVisible(bool visible)
@@ -778,6 +859,77 @@ internal sealed class CrewStatusWidget
         ApplyColorIfChanged(_breathFillImage, ref _lastOxygenColor, col);
     }
 
+    public void UpdatePrecisionTicks(float tickAlpha)
+    {
+        float clamped = Mathf.Clamp01(tickAlpha);
+        bool show = clamped > 0.01f;
+        if (_lastPrecisionTicksActive != show)
+        {
+            _lastPrecisionTicksActive = show;
+            _precisionTicksGo.SetActive(show);
+        }
+
+        if (show && Mathf.Abs(clamped - _lastPrecisionTickAlpha) > 0.01f)
+        {
+            _lastPrecisionTickAlpha = clamped;
+            _precisionTicksCanvasGroup.alpha = clamped;
+        }
+    }
+
+    public void UpdateNumericMicroReadout(
+        bool show,
+        string hpText,
+        bool hpChanged,
+        bool hasShield,
+        bool isDowned,
+        string distanceText,
+        bool distanceChanged)
+    {
+        if (_lastMicroReadoutActive != show)
+        {
+            _lastMicroReadoutActive = show;
+            _microReadoutGo.SetActive(show);
+        }
+
+        if (!show)
+        {
+            return;
+        }
+
+        float targetY = _lastBreathActive
+            ? CrewWidgetMetrics.MicroReadoutOffsetAfterBreathY
+            : (_lastSubBarsActive
+                ? CrewWidgetMetrics.MicroReadoutOffsetAfterSubBarsY
+                : CrewWidgetMetrics.MicroReadoutOffsetAfterMainBarY);
+        if (float.IsNaN(_lastMicroReadoutY) || Mathf.Abs(targetY - _lastMicroReadoutY) > 0.05f)
+        {
+            _lastMicroReadoutY = targetY;
+            _microReadoutRect.anchoredPosition = new Vector2(0f, targetY);
+        }
+
+        byte desiredTone = isDowned ? (byte)2 : (hasShield ? (byte)1 : (byte)0);
+        if (_lastMicroHpTone != desiredTone)
+        {
+            _lastMicroHpTone = desiredTone;
+            _hpReadoutText.color = desiredTone switch
+            {
+                2 => MicroDownedColor,
+                1 => MicroShieldColor,
+                _ => MicroHpColor,
+            };
+        }
+
+        if (hpChanged)
+        {
+            _hpReadoutText.text = hpText;
+        }
+
+        if (distanceChanged)
+        {
+            _distanceReadoutText.text = distanceText;
+        }
+    }
+
     public void SetPlacementAndOpacity(float canvasX, float canvasY, float scale, float alpha)
     {
         if (float.IsNaN(_lastPosX) || Mathf.Abs(canvasX - _lastPosX) > 0.05f || Mathf.Abs(canvasY - _lastPosY) > 0.05f)
@@ -1037,6 +1189,22 @@ internal sealed class CrewStatusWidget
 
         var img = tickGo.AddComponent<Image>();
         img.sprite = CrewProceduralSprites.CriticalTickSprite;
+        img.raycastTarget = false;
+    }
+
+    private static void CreatePrecisionGuideTick(RectTransform parent, string name, float normalizedX, bool isMajor)
+    {
+        var tickGo = CreateUiObject(name, parent);
+        RectTransform tickRect = tickGo.GetComponent<RectTransform>();
+        tickRect.anchorMin = new Vector2(normalizedX, isMajor ? 0f : 0.16f);
+        tickRect.anchorMax = new Vector2(normalizedX, isMajor ? 1f : 0.84f);
+        tickRect.pivot = new Vector2(0.5f, 0.5f);
+        tickRect.anchoredPosition = Vector2.zero;
+        tickRect.sizeDelta = new Vector2(1.0f, 0f);
+
+        var img = tickGo.AddComponent<Image>();
+        img.sprite = CrewProceduralSprites.PrecisionTickSprite;
+        img.color = isMajor ? HalfTickTint : MinorTickTint;
         img.raycastTarget = false;
     }
 

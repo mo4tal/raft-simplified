@@ -24,7 +24,8 @@ internal readonly struct CachedCrewHudSettings
         float chipGlideSpeed,
         float barOpacity,
         float idleOpacityMultiplier,
-        bool enableNetworkSync)
+        bool enableNetworkSync,
+        bool showNumericHpOnCloseOrAim)
     {
         Enabled = enabled;
         ToggleHotkey = toggleHotkey;
@@ -41,6 +42,7 @@ internal readonly struct CachedCrewHudSettings
         BarOpacity = barOpacity;
         IdleOpacityMultiplier = idleOpacityMultiplier;
         EnableNetworkSync = enableNetworkSync;
+        ShowNumericHpOnCloseOrAim = showNumericHpOnCloseOrAim;
     }
 
     public bool Enabled { get; }
@@ -58,6 +60,7 @@ internal readonly struct CachedCrewHudSettings
     public float BarOpacity { get; }
     public float IdleOpacityMultiplier { get; }
     public bool EnableNetworkSync { get; }
+    public bool ShowNumericHpOnCloseOrAim { get; }
 }
 
 /// <summary>
@@ -186,6 +189,12 @@ internal sealed class CrewStatusHudConfig
             true,
             "Su altı veya oksijen < %98 iken altta ince okyanus-camgöbeği nefes barı gösterir.");
 
+        ShowNumericHpOnCloseOrAim = config.Bind(
+            "03. Gorunum ve Tipografi",
+            "ShowNumericHpOnCloseOrAim",
+            true,
+            "Yakın mesafede veya nişangâh odağındayken barın altında sayısal can/kalkan (85 / 100 veya 85+15) ve mesafe (2.5 m) mikro satırını gösterir.");
+
         ChipHoldSeconds = config.Bind(
             "03. Gorunum ve Tipografi",
             "ChipHoldSeconds",
@@ -202,6 +211,66 @@ internal sealed class CrewStatusHudConfig
                 "Gecikmeli fildişi hasar izinin kayma hızı.",
                 new AcceptableValueRange<float>(0.40f, 5.00f)));
 
+        ScaleCurveMode = config.Bind(
+            "03. Gorunum ve Tipografi",
+            "ScaleCurveMode",
+            CrewScaleCurveMode.Perspective3D,
+            "Mesafe ölçekleme eğrisi: Perspective3D (v1.3.0 gerçek 3B blok benzeri perspektif + FOV telafisi) veya LegacyCurve (eski NearScale/FarScale).");
+
+        PerspectiveReferenceDistance = config.Bind(
+            "03. Gorunum ve Tipografi",
+            "PerspectiveReferenceDistance",
+            CrewStatusVisibilityEvaluator.DefaultPerspectiveReferenceDistance,
+            new ConfigDescription(
+                "3B perspektif eğrisinde PerspectiveCloseScale değerinin tam olarak üretildiği referans mesafe (metre).",
+                new AcceptableValueRange<float>(1.0f, 8.0f)));
+
+        PerspectiveSoftOffset = config.Bind(
+            "03. Gorunum ve Tipografi",
+            "PerspectiveSoftOffset",
+            CrewStatusVisibilityEvaluator.DefaultPerspectiveSoftOffset,
+            new ConfigDescription(
+                "Çok yakın mesafede (1 m altı) ölçeğin aşırı patlamasını yumuşatan hiperbolik perspektif tamponu (metre).",
+                new AcceptableValueRange<float>(0.25f, 4.0f)));
+
+        PerspectiveExponent = config.Bind(
+            "03. Gorunum ve Tipografi",
+            "PerspectiveExponent",
+            CrewStatusVisibilityEvaluator.DefaultPerspectiveExponent,
+            new ConfigDescription(
+                "3B perspektif küçülme üssü (1.0 tam pinhole projeksiyon, 0.86 doğal blok hissi).",
+                new AcceptableValueRange<float>(0.40f, 1.40f)));
+
+        PerspectiveCloseScale = config.Bind(
+            "03. Gorunum ve Tipografi",
+            "PerspectiveCloseScale",
+            CrewStatusVisibilityEvaluator.DefaultPerspectiveCloseScale,
+            new ConfigDescription(
+                "Referans mesafedeki (2.5 m) taban 3B perspektif ölçeği (~152 px bar genişliği).",
+                new AcceptableValueRange<float>(0.80f, 2.20f)));
+
+        PerspectiveMaxCloseScale = config.Bind(
+            "03. Gorunum ve Tipografi",
+            "PerspectiveMaxCloseScale",
+            CrewStatusVisibilityEvaluator.DefaultPerspectiveMaxCloseScale,
+            new ConfigDescription(
+                "Çok yakın mesafede (~1.2 m) izin verilen tavan 3B perspektif ölçeği (~189 px bar genişliği).",
+                new AcceptableValueRange<float>(1.00f, 2.60f)));
+
+        PerspectiveFarMinScale = config.Bind(
+            "03. Gorunum ve Tipografi",
+            "PerspectiveFarMinScale",
+            CrewStatusVisibilityEvaluator.DefaultPerspectiveFarMinScale,
+            new ConfigDescription(
+                "Uzak mesafede barın küçülebileceği taban 3B perspektif ölçeği (~40 px).",
+                new AcceptableValueRange<float>(0.20f, 0.90f)));
+
+        EnableFovCompensation = config.Bind(
+            "03. Gorunum ve Tipografi",
+            "EnableFovCompensation",
+            true,
+            "Kamera dikey görüş açısına (FOV, referans 60 derece) göre bar ölçeğini 3B dünya nesneleriyle orantılı tutar.");
+
         UiScaleMultiplier = config.Bind(
             "03. Gorunum ve Tipografi",
             "UiScaleMultiplier",
@@ -215,7 +284,7 @@ internal sealed class CrewStatusHudConfig
             "NearScale",
             CrewStatusVisibilityEvaluator.DefaultNearScale,
             new ConfigDescription(
-                "Yakın mesafedeki bar ölçeği.",
+                "Yalnızca LegacyCurve modunda kullanılan yakın mesafe bar ölçeği.",
                 new AcceptableValueRange<float>(0.70f, 1.50f)));
 
         FarScale = config.Bind(
@@ -223,7 +292,7 @@ internal sealed class CrewStatusHudConfig
             "FarScale",
             CrewStatusVisibilityEvaluator.DefaultFarScale,
             new ConfigDescription(
-                "Uzak mesafedeki perspektif bar ölçeği.",
+                "Yalnızca LegacyCurve modunda kullanılan uzak mesafe bar ölçeği.",
                 new AcceptableValueRange<float>(0.30f, 1.20f)));
 
         BarOpacity = config.Bind(
@@ -268,8 +337,17 @@ internal sealed class CrewStatusHudConfig
     public ConfigEntry<bool> ShowPlayerName { get; }
     public ConfigEntry<bool> ShowStatusBadges { get; }
     public ConfigEntry<bool> ShowBreathBar { get; }
+    public ConfigEntry<bool> ShowNumericHpOnCloseOrAim { get; }
     public ConfigEntry<float> ChipHoldSeconds { get; }
     public ConfigEntry<float> ChipGlideSpeed { get; }
+    public ConfigEntry<CrewScaleCurveMode> ScaleCurveMode { get; }
+    public ConfigEntry<float> PerspectiveReferenceDistance { get; }
+    public ConfigEntry<float> PerspectiveSoftOffset { get; }
+    public ConfigEntry<float> PerspectiveExponent { get; }
+    public ConfigEntry<float> PerspectiveCloseScale { get; }
+    public ConfigEntry<float> PerspectiveMaxCloseScale { get; }
+    public ConfigEntry<float> PerspectiveFarMinScale { get; }
+    public ConfigEntry<bool> EnableFovCompensation { get; }
     public ConfigEntry<float> UiScaleMultiplier { get; }
     public ConfigEntry<float> NearScale { get; }
     public ConfigEntry<float> FarScale { get; }
@@ -283,12 +361,15 @@ internal sealed class CrewStatusHudConfig
     public void RefreshCachedOptions()
     {
         float uiScale = Mathf.Clamp(UiScaleMultiplier.Value, 0.65f, 1.75f);
-        float near = Mathf.Clamp(NearScale.Value, 0.70f, 1.50f) * uiScale;
-        float far = Mathf.Clamp(FarScale.Value, 0.30f, 1.20f) * uiScale;
+        float near = Mathf.Clamp(NearScale.Value, 0.70f, 1.50f);
+        float far = Mathf.Clamp(FarScale.Value, 0.30f, 1.20f);
         if (far > near)
         {
             far = near;
         }
+
+        float perspMax = Mathf.Clamp(PerspectiveMaxCloseScale.Value, 1.00f, 2.60f);
+        float perspMin = Mathf.Clamp(PerspectiveFarMinScale.Value, 0.20f, perspMax);
 
         float maxDist = Mathf.Clamp(MaxDistance.Value, 10f, 120f);
         float barMaxDist = Mathf.Clamp(BarMaxDistance.Value, 8f, maxDist);
@@ -306,7 +387,16 @@ internal sealed class CrewStatusHudConfig
             farScale: far,
             nearScaleDistance: CrewStatusVisibilityEvaluator.DefaultNearScaleDistance,
             fadeStartRatio: CrewStatusVisibilityEvaluator.DefaultFadeStartRatio,
-            barMaxDistance: barMaxDist);
+            barMaxDistance: barMaxDist,
+            scaleCurveMode: ScaleCurveMode.Value,
+            perspectiveReferenceDistance: PerspectiveReferenceDistance.Value,
+            perspectiveSoftOffset: PerspectiveSoftOffset.Value,
+            perspectiveExponent: PerspectiveExponent.Value,
+            perspectiveCloseScale: PerspectiveCloseScale.Value,
+            perspectiveMaxCloseScale: perspMax,
+            perspectiveFarMinScale: perspMin,
+            enableFovCompensation: EnableFovCompensation.Value,
+            uiScaleMultiplier: uiScale);
 
         _cachedHudSettings = new CachedCrewHudSettings(
             enabled: Enabled.Value,
@@ -323,6 +413,7 @@ internal sealed class CrewStatusHudConfig
             chipGlideSpeed: ChipGlideSpeed.Value,
             barOpacity: Mathf.Clamp(BarOpacity.Value, 0.20f, 1.00f),
             idleOpacityMultiplier: Mathf.Clamp(IdleOpacityMultiplier.Value, 0.25f, 1.00f),
-            enableNetworkSync: EnableNetworkSync.Value);
+            enableNetworkSync: EnableNetworkSync.Value,
+            showNumericHpOnCloseOrAim: ShowNumericHpOnCloseOrAim.Value);
     }
 }

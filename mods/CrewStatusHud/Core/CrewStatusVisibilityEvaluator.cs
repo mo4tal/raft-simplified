@@ -24,7 +24,16 @@ public readonly struct CrewVisibilityOptions
         float farScale = CrewStatusVisibilityEvaluator.DefaultFarScale,
         float nearScaleDistance = CrewStatusVisibilityEvaluator.DefaultNearScaleDistance,
         float fadeStartRatio = CrewStatusVisibilityEvaluator.DefaultFadeStartRatio,
-        float barMaxDistance = CrewStatusVisibilityEvaluator.DefaultBarMaxDistance)
+        float barMaxDistance = CrewStatusVisibilityEvaluator.DefaultBarMaxDistance,
+        CrewScaleCurveMode scaleCurveMode = CrewScaleCurveMode.Perspective3D,
+        float perspectiveReferenceDistance = CrewStatusVisibilityEvaluator.DefaultPerspectiveReferenceDistance,
+        float perspectiveSoftOffset = CrewStatusVisibilityEvaluator.DefaultPerspectiveSoftOffset,
+        float perspectiveExponent = CrewStatusVisibilityEvaluator.DefaultPerspectiveExponent,
+        float perspectiveCloseScale = CrewStatusVisibilityEvaluator.DefaultPerspectiveCloseScale,
+        float perspectiveMaxCloseScale = CrewStatusVisibilityEvaluator.DefaultPerspectiveMaxCloseScale,
+        float perspectiveFarMinScale = CrewStatusVisibilityEvaluator.DefaultPerspectiveFarMinScale,
+        bool enableFovCompensation = true,
+        float uiScaleMultiplier = 1.0f)
     {
         MaxDistance = Math.Max(8f, maxDistance);
         BarMaxDistance = Math.Clamp(barMaxDistance, Math.Min(4f, MaxDistance), MaxDistance);
@@ -38,6 +47,16 @@ public readonly struct CrewVisibilityOptions
         FarScale = Math.Clamp(farScale, 0.20f, NearScale);
         NearScaleDistance = Math.Clamp(nearScaleDistance, 0.5f, MaxDistance * 0.5f);
         FadeStartRatio = Math.Clamp(fadeStartRatio, 0.20f, 0.95f);
+
+        ScaleCurveMode = scaleCurveMode;
+        PerspectiveReferenceDistance = Math.Clamp(perspectiveReferenceDistance, 1.0f, 8.0f);
+        PerspectiveSoftOffset = Math.Clamp(perspectiveSoftOffset, 0.25f, 4.0f);
+        PerspectiveExponent = Math.Clamp(perspectiveExponent, 0.40f, 1.40f);
+        PerspectiveCloseScale = Math.Clamp(perspectiveCloseScale, 0.80f, 2.20f);
+        PerspectiveMaxCloseScale = Math.Clamp(perspectiveMaxCloseScale, 1.00f, 2.60f);
+        PerspectiveFarMinScale = Math.Clamp(perspectiveFarMinScale, 0.20f, PerspectiveMaxCloseScale);
+        EnableFovCompensation = enableFovCompensation;
+        UiScaleMultiplier = Math.Clamp(uiScaleMultiplier, 0.65f, 1.75f);
     }
 
     public float MaxDistance { get; }
@@ -52,6 +71,16 @@ public readonly struct CrewVisibilityOptions
     public float FarScale { get; }
     public float NearScaleDistance { get; }
     public float FadeStartRatio { get; }
+
+    public CrewScaleCurveMode ScaleCurveMode { get; }
+    public float PerspectiveReferenceDistance { get; }
+    public float PerspectiveSoftOffset { get; }
+    public float PerspectiveExponent { get; }
+    public float PerspectiveCloseScale { get; }
+    public float PerspectiveMaxCloseScale { get; }
+    public float PerspectiveFarMinScale { get; }
+    public bool EnableFovCompensation { get; }
+    public float UiScaleMultiplier { get; }
 
     public static CrewVisibilityOptions Default => new();
 }
@@ -71,7 +100,8 @@ public readonly struct CrewCandidateInput
         float oxygenNormalized,
         CrewStatusFlags flags,
         float distanceSquared,
-        float cameraForwardDot)
+        float cameraForwardDot,
+        float cameraVerticalFovDegrees = CrewStatusVisibilityEvaluator.DefaultReferenceFovDegrees)
     {
         IsLocalPlayer = isLocalPlayer;
         IsThirdPerson = isThirdPerson;
@@ -83,6 +113,7 @@ public readonly struct CrewCandidateInput
         Flags = flags;
         DistanceSquared = distanceSquared;
         CameraForwardDot = cameraForwardDot;
+        CameraVerticalFovDegrees = cameraVerticalFovDegrees;
     }
 
     public bool IsLocalPlayer { get; }
@@ -95,10 +126,11 @@ public readonly struct CrewCandidateInput
     public CrewStatusFlags Flags { get; }
     public float DistanceSquared { get; }
     public float CameraForwardDot { get; }
+    public float CameraVerticalFovDegrees { get; }
 }
 
 /// <summary>
-/// Görünürlük, ölçek, saydamlık, kurtarma modu ve bağlamsal satır karar çıktısı.
+/// Görünürlük, ölçek, saydamlık, kurtarma modu, ayrıntı kademesi (LOD) ve bağlamsal satır karar çıktısı.
 /// </summary>
 public readonly struct CrewEvaluationResult
 {
@@ -114,7 +146,10 @@ public readonly struct CrewEvaluationResult
         bool shouldCompactSubBars,
         bool showBreathBar,
         bool hasCriticalBar,
-        bool isHealthyIdle)
+        bool isHealthyIdle,
+        float distanceMeters = 0f,
+        CrewDetailLod detailLod = CrewDetailLod.FarSilhouette,
+        float precisionTickAlpha = 0f)
     {
         IsVisible = isVisible;
         PriorityScore = priorityScore;
@@ -128,9 +163,12 @@ public readonly struct CrewEvaluationResult
         ShowBreathBar = showBreathBar;
         HasCriticalBar = hasCriticalBar;
         IsHealthyIdle = isHealthyIdle;
+        DistanceMeters = distanceMeters;
+        DetailLod = detailLod;
+        PrecisionTickAlpha = precisionTickAlpha;
     }
 
-    public static CrewEvaluationResult Hidden => new(false, 0f, 1f, 0f, 0f, false, false, false, false, false, false, false);
+    public static CrewEvaluationResult Hidden => new(false, 0f, 1f, 0f, 0f, false, false, false, false, false, false, false, 0f, CrewDetailLod.FarSilhouette, 0f);
 
     public bool IsVisible { get; }
     public float PriorityScore { get; }
@@ -144,6 +182,9 @@ public readonly struct CrewEvaluationResult
     public bool ShowBreathBar { get; }
     public bool HasCriticalBar { get; }
     public bool IsHealthyIdle { get; }
+    public float DistanceMeters { get; }
+    public CrewDetailLod DetailLod { get; }
+    public float PrecisionTickAlpha { get; }
 }
 
 /// <summary>
@@ -166,6 +207,24 @@ public static class CrewStatusVisibilityEvaluator
     public const float BarFadeStartRatio = 0.68f;
     public const float FarSubBarCompactDistance = 13f;
     public const float PerspectiveScaleExponent = 1.40f;
+
+    // v1.3.0 gerçek 3B blok benzeri hiperbolik perspektif ve FOV telafi sabitleri
+    public const float DefaultReferenceFovDegrees = 60f;
+    public const float MinFovDegrees = 35f;
+    public const float MaxFovDegrees = 120f;
+    public const float MinFovFactor = 0.55f;
+    public const float MaxFovFactor = 1.45f;
+    public const float MinPerspectiveDistance = 0.35f;
+    public const float DefaultPerspectiveReferenceDistance = 2.5f;
+    public const float DefaultPerspectiveSoftOffset = 1.10f;
+    public const float DefaultPerspectiveExponent = 0.86f;
+    public const float DefaultPerspectiveCloseScale = 1.38f;
+    public const float DefaultPerspectiveMaxCloseScale = 1.72f;
+    public const float DefaultPerspectiveFarMinScale = 0.36f;
+
+    // v1.3.0 3-kademeli mesafe LOD eşikleri
+    public const float CloseLodScaleThreshold = 0.85f;
+    public const float MidLodScaleThreshold = 0.52f;
 
     public const float DefaultBarOpacity = 0.72f;
     public const float DefaultIdleOpacityMultiplier = 0.58f;
@@ -205,18 +264,32 @@ public static class CrewStatusVisibilityEvaluator
             return CrewEvaluationResult.Hidden;
         }
 
-        float scale = ComputeDistanceScale(
-            distance,
-            options.NearScaleDistance,
-            effectiveMaxDist,
-            options.NearScale,
-            options.FarScale);
+        float scale = options.ScaleCurveMode == CrewScaleCurveMode.Perspective3D
+            ? ComputePerspectiveDistanceScale(
+                distance,
+                input.CameraVerticalFovDegrees,
+                options.PerspectiveReferenceDistance,
+                options.PerspectiveSoftOffset,
+                options.PerspectiveExponent,
+                options.PerspectiveCloseScale,
+                options.PerspectiveMaxCloseScale,
+                options.PerspectiveFarMinScale,
+                options.EnableFovCompensation,
+                options.UiScaleMultiplier)
+            : ComputeDistanceScale(
+                distance,
+                options.NearScaleDistance,
+                effectiveMaxDist,
+                options.NearScale,
+                options.FarScale) * options.UiScaleMultiplier;
 
         float barsDistanceAlpha = isDowned
             ? 1f
             : ComputeDistanceAlpha(distance, options.BarMaxDistance, BarFadeStartRatio);
 
         bool inReticleCone = input.CameraForwardDot >= options.ReticleConeDot;
+        CrewDetailLod detailLod = ResolveDetailLod(scale, inReticleCone, barsDistanceAlpha);
+        float precisionTickAlpha = ComputePrecisionTickAlpha(detailLod, scale);
         bool isUnderwater = (input.Flags & CrewStatusFlags.Underwater) != 0;
         bool showBreathBar = input.HasSyncedTelemetry && !isDowned && (isUnderwater || input.OxygenNormalized < BreathRevealThreshold);
 
@@ -275,7 +348,10 @@ public static class CrewStatusVisibilityEvaluator
             shouldCompactSubBars: shouldCompactSubBars,
             showBreathBar: showBreathBar,
             hasCriticalBar: hasCriticalBar,
-            isHealthyIdle: isHealthyIdle);
+            isHealthyIdle: isHealthyIdle,
+            distanceMeters: distance,
+            detailLod: detailLod,
+            precisionTickAlpha: precisionTickAlpha);
     }
 
     public static float ComputeTargetOpacity(
@@ -337,6 +413,98 @@ public static class CrewStatusVisibilityEvaluator
         float t = Math.Clamp((distance - fadeStart) / span, 0f, 1f);
         float smooth = t * t * (3f - 2f * t);
         return Math.Clamp(1f - smooth, 0f, 1f);
+    }
+
+    public static float ComputeFovFactor(float verticalFovDegrees, bool enableFovCompensation = true)
+    {
+        if (!enableFovCompensation ||
+            float.IsNaN(verticalFovDegrees) ||
+            float.IsInfinity(verticalFovDegrees) ||
+            verticalFovDegrees <= 0f)
+        {
+            return 1f;
+        }
+
+        const float degToRad = MathF.PI / 180f;
+        float refHalfTan = MathF.Tan(DefaultReferenceFovDegrees * 0.5f * degToRad);
+        float clampedFov = Math.Clamp(verticalFovDegrees, MinFovDegrees, MaxFovDegrees);
+        float curHalfTan = MathF.Tan(clampedFov * 0.5f * degToRad);
+        if (curHalfTan <= 0.0001f)
+        {
+            return 1f;
+        }
+
+        return Math.Clamp(refHalfTan / curHalfTan, MinFovFactor, MaxFovFactor);
+    }
+
+    public static float ComputePerspectiveDistanceScale(
+        float distance,
+        float verticalFovDegrees = DefaultReferenceFovDegrees,
+        float referenceDistance = DefaultPerspectiveReferenceDistance,
+        float softOffset = DefaultPerspectiveSoftOffset,
+        float exponent = DefaultPerspectiveExponent,
+        float closeScale = DefaultPerspectiveCloseScale,
+        float maxCloseScale = DefaultPerspectiveMaxCloseScale,
+        float farMinScale = DefaultPerspectiveFarMinScale,
+        bool enableFovCompensation = true,
+        float uiScaleMultiplier = 1f)
+    {
+        float safeDist = (float.IsNaN(distance) || float.IsInfinity(distance))
+            ? referenceDistance
+            : MathF.Max(MinPerspectiveDistance, distance);
+        float safeRef = Math.Clamp(referenceDistance, 0.5f, 20f);
+        float safeSoft = Math.Clamp(softOffset, 0.10f, 10f);
+        float safeExp = Math.Clamp(exponent, 0.20f, 2.0f);
+        float safeClose = Math.Clamp(closeScale, 0.30f, 3.0f);
+        float safeMax = Math.Clamp(maxCloseScale, 0.40f, 3.5f);
+        float safeMin = Math.Clamp(farMinScale, 0.15f, safeMax);
+        float safeUi = Math.Clamp(uiScaleMultiplier, 0.50f, 2.50f);
+
+        float fovFactor = ComputeFovFactor(verticalFovDegrees, enableFovCompensation);
+        float ratio = (safeRef + safeSoft) / (safeDist + safeSoft);
+        float rawScale = safeClose * MathF.Pow(ratio, safeExp) * fovFactor;
+        float clamped = Math.Clamp(rawScale, safeMin, safeMax);
+        return clamped * safeUi;
+    }
+
+    public static CrewDetailLod ResolveDetailLod(
+        float effectiveScale,
+        bool isReticleTarget,
+        float barsDistanceAlpha)
+    {
+        if (float.IsNaN(barsDistanceAlpha) || barsDistanceAlpha <= 0.005f)
+        {
+            return CrewDetailLod.FarSilhouette;
+        }
+
+        if (isReticleTarget || effectiveScale >= CloseLodScaleThreshold)
+        {
+            return CrewDetailLod.ClosePrecision;
+        }
+
+        if (effectiveScale >= MidLodScaleThreshold)
+        {
+            return CrewDetailLod.MidTactical;
+        }
+
+        return CrewDetailLod.FarSilhouette;
+    }
+
+    public static float ComputePrecisionTickAlpha(CrewDetailLod detailLod, float effectiveScale)
+    {
+        if (detailLod == CrewDetailLod.FarSilhouette)
+        {
+            return 0f;
+        }
+
+        if (detailLod == CrewDetailLod.ClosePrecision)
+        {
+            return 1f;
+        }
+
+        float span = Math.Max(0.01f, CloseLodScaleThreshold - MidLodScaleThreshold);
+        float t = Math.Clamp((effectiveScale - MidLodScaleThreshold) / span, 0f, 1f);
+        return 0.30f + t * 0.55f;
     }
 
     public static float ComputeDistanceScale(

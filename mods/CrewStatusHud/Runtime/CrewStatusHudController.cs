@@ -24,6 +24,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
         public CrewEvaluationResult Eval;
         public float SpatialAlpha;
         public float EnvelopeHeight;
+        public bool ShowNumericReadout;
     }
 
     private static readonly float[] HandshakeRetryDelays = { 0.6f, 2.2f, 5.5f };
@@ -449,6 +450,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
         Transform camTransform = cam.transform;
         Vector3 camPos = camTransform.position;
         Vector3 camFwd = camTransform.forward;
+        float camVerticalFov = cam.fieldOfView;
 
         float canvasScaleFactor = Mathf.Max(0.01f, _canvas.scaleFactor);
         float invCanvasScale = 1f / canvasScaleFactor;
@@ -467,6 +469,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
         float barOpacity = hud.BarOpacity;
         float idleOpacityMultiplier = hud.IdleOpacityMultiplier;
         bool showBreathOption = hud.ShowBreathBar;
+        bool showNumericOption = hud.ShowNumericHpOnCloseOrAim;
         int occlusionMask = checkLos ? ResolveOcclusionLayerMask() : 0;
         bool suppressVanillaTags = hud.HideVanillaNameTags;
 
@@ -533,7 +536,8 @@ internal sealed class CrewStatusHudController : MonoBehaviour
                 oxygenNormalized: member.State.Oxygen,
                 flags: member.State.Flags,
                 distanceSquared: distSqr,
-                cameraForwardDot: camDot);
+                cameraForwardDot: camDot,
+                cameraVerticalFovDegrees: camVerticalFov);
 
             CrewEvaluationResult eval = CrewStatusVisibilityEvaluator.Evaluate(in candInput, in visOpts);
             if (!eval.IsVisible)
@@ -585,28 +589,34 @@ internal sealed class CrewStatusHudController : MonoBehaviour
                 member.OcclusionVisibility = 1f;
             }
 
+            bool barsVisible = eval.BarsDistanceAlpha > 0.005f;
             bool showBreath = showBreathOption && eval.ShowBreathBar;
-            float envHeight = eval.BarsDistanceAlpha <= 0.005f
-                ? (CrewWidgetMetrics.TopRowHeight + 2f)
-                : ((member.State.HasSyncedTelemetry ? CrewStatusWidget.EnvelopeHeightFull : CrewStatusWidget.EnvelopeHeightCompact)
-                   + (showBreath ? 6.5f : 0f));
-            float scaledW = CrewStatusWidget.WidgetWidth * eval.DistanceScale;
-            float scaledH = envHeight * eval.DistanceScale;
+            bool showNumericReadout = showNumericOption && barsVisible && eval.DetailLod == CrewDetailLod.ClosePrecision;
+            CrewWidgetMetrics.ComputeScaledScreenBox(
+                eval.DistanceScale,
+                barsVisible,
+                member.State.HasSyncedTelemetry,
+                eval.IsDownedRescueMode,
+                showBreath,
+                showNumericReadout,
+                out float envHeight,
+                out float boxWidth,
+                out float boxHeight);
 
             float clampedX = screenPt.x * invCanvasScale;
             float clampedY = screenPt.y * invCanvasScale;
             CrewOverlapSolver.ClampToCanvasRect(
                 ref clampedX,
                 ref clampedY,
-                halfWidth: (scaledW * 0.5f) + (12f * eval.DistanceScale),
-                halfHeight: scaledH * 0.5f,
+                halfWidth: (boxWidth * 0.5f) + (4f * eval.DistanceScale),
+                halfHeight: boxHeight * 0.5f,
                 rectWidth: canvasW,
                 rectHeight: canvasH);
 
             // Üst orta PlayerCompass pusula koridorunda çakışmayı önle
             if (Mathf.Abs(clampedX - (canvasW * 0.5f)) < (canvasW * 0.24f))
             {
-                float maxCompassClearY = Mathf.Max((scaledH * 0.5f) + 28f, canvasH - (scaledH * 0.5f) - 74f);
+                float maxCompassClearY = Mathf.Max((boxHeight * 0.5f) + 28f, canvasH - (boxHeight * 0.5f) - 74f);
                 if (clampedY > maxCompassClearY)
                 {
                     clampedY = maxCompassClearY;
@@ -618,8 +628,8 @@ internal sealed class CrewStatusHudController : MonoBehaviour
                 EntityId = member.EntityInstanceId,
                 X = clampedX,
                 Y = clampedY,
-                Width = scaledW + (16f * eval.DistanceScale),
-                Height = scaledH,
+                Width = boxWidth,
+                Height = boxHeight,
                 Depth = screenPt.z,
                 PriorityScore = eval.PriorityScore,
             };
@@ -630,6 +640,7 @@ internal sealed class CrewStatusHudController : MonoBehaviour
                 Eval = eval,
                 SpatialAlpha = finalAlpha,
                 EnvelopeHeight = envHeight,
+                ShowNumericReadout = showNumericReadout,
             };
 
             if (selectedCount < maxVisible)
@@ -780,7 +791,43 @@ internal sealed class CrewStatusHudController : MonoBehaviour
                 state.Oxygen,
                 pulseAlpha);
 
-            float popScale = cand.Eval.DistanceScale * (1f + slotState.ChipState.ImpactPopNormalized * 0.045f);
+            widget.UpdatePrecisionTicks(cand.Eval.PrecisionTickAlpha);
+
+            if (cand.ShowNumericReadout)
+            {
+                float bonusForReadout = state.HasSyncedTelemetry ? state.BonusHp : 0f;
+                bool hpReadoutChanged = slotState.TryRefreshHpReadout(
+                    state.Hp,
+                    bonusForReadout,
+                    cand.Eval.IsDownedRescueMode,
+                    out string hpReadoutText,
+                    out bool hasShield);
+                bool distReadoutChanged = slotState.TryRefreshDistanceText(
+                    cand.Eval.DistanceMeters,
+                    out string distReadoutText);
+                widget.UpdateNumericMicroReadout(
+                    show: true,
+                    hpText: hpReadoutText,
+                    hpChanged: hpReadoutChanged || isNewlyBound,
+                    hasShield: hasShield,
+                    isDowned: cand.Eval.IsDownedRescueMode,
+                    distanceText: distReadoutText,
+                    distanceChanged: distReadoutChanged || isNewlyBound);
+            }
+            else
+            {
+                widget.UpdateNumericMicroReadout(
+                    show: false,
+                    hpText: string.Empty,
+                    hpChanged: false,
+                    hasShield: false,
+                    isDowned: false,
+                    distanceText: string.Empty,
+                    distanceChanged: false);
+            }
+
+            float popRatio = 1f + slotState.ChipState.ImpactPopNormalized * 0.045f;
+            float popScale = cand.Eval.DistanceScale * popRatio;
             widget.SetBarsAlpha(cand.Eval.BarsDistanceAlpha);
             widget.SetPlacementAndOpacity(
                 placement.X,
@@ -792,8 +839,8 @@ internal sealed class CrewStatusHudController : MonoBehaviour
             CrewStatusExternalApi.PublishScreenBox(
                 placement.X,
                 placement.Y,
-                placement.Width,
-                placement.Height);
+                placement.Width * popRatio,
+                placement.Height * popRatio);
         }
 
         _slotPool.EndFrameReleaseUnused();

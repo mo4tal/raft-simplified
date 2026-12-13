@@ -39,6 +39,7 @@ internal static class CrewProceduralSprites
     public static Sprite? FlatSoftFillSprite { get; private set; }
     public static Sprite? BadgePillSprite { get; private set; }
     public static Sprite? CriticalTickSprite { get; private set; }
+    public static Sprite? PrecisionTickSprite { get; private set; }
     public static Sprite? HeartTabSprite { get; private set; }
     public static Sprite? DropletTabSprite { get; private set; }
     public static Sprite? DrumstickTabSprite { get; private set; }
@@ -58,6 +59,7 @@ internal static class CrewProceduralSprites
         FlatSoftFillSprite = CreateOrganicFillSprite(48, 16, cornerRadius: 2.0f, withHighlightGradient: false);
         BadgePillSprite = CreateBadgePillSprite(40, 20, cornerRadius: 5.5f);
         CriticalTickSprite = CreateCriticalTickSprite(4, 16);
+        PrecisionTickSprite = CreatePrecisionTickSprite(2, 12);
 
         HeartTabSprite = CreateParchmentBadgeSprite(36, 36, ParchmentIconKind.Heart, "Crew_HeartTab");
         DropletTabSprite = CreateParchmentBadgeSprite(32, 32, ParchmentIconKind.WaterDroplet, "Crew_DropletTab");
@@ -76,6 +78,7 @@ internal static class CrewProceduralSprites
         DestroySpriteAndTexture(FlatSoftFillSprite);
         DestroySpriteAndTexture(BadgePillSprite);
         DestroySpriteAndTexture(CriticalTickSprite);
+        DestroySpriteAndTexture(PrecisionTickSprite);
         DestroySpriteAndTexture(HeartTabSprite);
         DestroySpriteAndTexture(DropletTabSprite);
         DestroySpriteAndTexture(DrumstickTabSprite);
@@ -88,6 +91,7 @@ internal static class CrewProceduralSprites
         FlatSoftFillSprite = null;
         BadgePillSprite = null;
         CriticalTickSprite = null;
+        PrecisionTickSprite = null;
         HeartTabSprite = null;
         DropletTabSprite = null;
         DrumstickTabSprite = null;
@@ -336,6 +340,26 @@ internal static class CrewProceduralSprites
         tex.SetPixels(pixels);
         tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
         return CreateProtectedSprite(tex, Vector4.zero, "CrewHud_CriticalTickSprite");
+    }
+
+    private static Sprite CreatePrecisionTickSprite(int width, int height)
+    {
+        var tex = CreateProtectedTexture(width, height, "CrewHud_PrecisionTick");
+        var pixels = new Color[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                // İnce koyu ahşap gölge + sıcak fildişi kılavuz çizgisi (%25/%50/%75)
+                pixels[y * width + x] = x == 0
+                    ? new Color(0.16f, 0.10f, 0.05f, 0.72f)
+                    : new Color(0.96f, 0.92f, 0.84f, 0.88f);
+            }
+        }
+
+        tex.SetPixels(pixels);
+        tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+        return CreateProtectedSprite(tex, Vector4.zero, "CrewHud_PrecisionTickSprite");
     }
 
     private static Sprite CreateParchmentBadgeSprite(int width, int height, ParchmentIconKind kind, string name)

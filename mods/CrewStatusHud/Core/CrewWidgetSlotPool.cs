@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Threading;
 
 namespace RaftSimplified.CrewStatusHud.Core;
 
@@ -143,6 +144,151 @@ public static class CrewHitDeltaFormatter
 }
 
 /// <summary>
+/// Yakın mesafe veya nişangâh odağı için sıfır tahsisatlı sayısal HP/kalkan (<c>85 / 100</c> veya <c>85+15</c>)
+/// ve mesafe (<c>2.5 m</c> / <c>15 m</c>) mikro okuma biçimlendiricisi (<c>CultureInfo.InvariantCulture</c>).
+/// </summary>
+public static class CrewNumericReadoutFormatter
+{
+    public const int MaxStandardHp = 100;
+    public const int MaxDistanceMeters = 250;
+
+    private static readonly string[] HpOf100Table = BuildHpOf100Table();
+    private static readonly string[]?[] HpPlusShieldRows = new string[MaxStandardHp + 1][];
+    private static readonly object ShieldCacheLock = new();
+
+    private static readonly string[] CloseDistanceTenthsTable = BuildCloseDistanceTenthsTable();
+    private static readonly string[] MeterDistanceTable = BuildMeterDistanceTable();
+
+    public static string FormatHpShield(int hpPercent, int bonusShieldPercent)
+    {
+        int clampedHp = Math.Clamp(hpPercent, 0, MaxStandardHp);
+        int clampedShield = Math.Clamp(bonusShieldPercent, 0, MaxStandardHp);
+        if (clampedShield == 0)
+        {
+            return HpOf100Table[clampedHp];
+        }
+
+        string[]? row = Volatile.Read(ref HpPlusShieldRows[clampedHp]);
+        if (row != null)
+        {
+            string? cached = Volatile.Read(ref row[clampedShield]);
+            if (cached != null)
+            {
+                return cached;
+            }
+        }
+
+        lock (ShieldCacheLock)
+        {
+            row = HpPlusShieldRows[clampedHp];
+            if (row == null)
+            {
+                row = new string[MaxStandardHp + 1];
+                Volatile.Write(ref HpPlusShieldRows[clampedHp], row);
+            }
+
+            string? existing = row[clampedShield];
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            string created = string.Concat(
+                clampedHp.ToString(CultureInfo.InvariantCulture),
+                "+",
+                clampedShield.ToString(CultureInfo.InvariantCulture));
+            Volatile.Write(ref row[clampedShield], created);
+            return created;
+        }
+    }
+
+    public static string FormatHpShieldFromNormalized(
+        float hpNormalized,
+        float bonusHpNormalized,
+        bool isDowned,
+        out int hpInt,
+        out int shieldInt)
+    {
+        if (isDowned)
+        {
+            hpInt = 0;
+            shieldInt = 0;
+            return HpOf100Table[0];
+        }
+
+        float safeHp = (float.IsNaN(hpNormalized) || float.IsInfinity(hpNormalized))
+            ? 0f
+            : Math.Clamp(hpNormalized, 0f, 1f);
+        float safeBonus = (float.IsNaN(bonusHpNormalized) || float.IsInfinity(bonusHpNormalized))
+            ? 0f
+            : Math.Clamp(bonusHpNormalized, 0f, 1f);
+
+        hpInt = Math.Clamp((int)MathF.Round(safeHp * MaxStandardHp), 0, MaxStandardHp);
+        shieldInt = Math.Clamp((int)MathF.Round(safeBonus * MaxStandardHp), 0, MaxStandardHp);
+        return FormatHpShield(hpInt, shieldInt);
+    }
+
+    public static string FormatDistance(float distanceMeters)
+    {
+        return FormatDistance(distanceMeters, out _);
+    }
+
+    public static string FormatDistance(float distanceMeters, out int quantizedKey)
+    {
+        if (float.IsNaN(distanceMeters) || float.IsInfinity(distanceMeters) || distanceMeters <= 0f)
+        {
+            quantizedKey = 0;
+            return CloseDistanceTenthsTable[0];
+        }
+
+        if (distanceMeters < 9.95f)
+        {
+            int tenths = Math.Clamp((int)MathF.Round(distanceMeters * 10f), 0, 99);
+            quantizedKey = tenths;
+            return CloseDistanceTenthsTable[tenths];
+        }
+
+        int meters = Math.Clamp((int)MathF.Round(distanceMeters), 10, MaxDistanceMeters);
+        quantizedKey = 100 + meters;
+        return MeterDistanceTable[meters];
+    }
+
+    private static string[] BuildHpOf100Table()
+    {
+        var table = new string[MaxStandardHp + 1];
+        for (int i = 0; i <= MaxStandardHp; i++)
+        {
+            table[i] = i.ToString(CultureInfo.InvariantCulture) + " / 100";
+        }
+
+        return table;
+    }
+
+    private static string[] BuildCloseDistanceTenthsTable()
+    {
+        var table = new string[100];
+        for (int i = 0; i < 100; i++)
+        {
+            float val = i * 0.1f;
+            table[i] = val.ToString("0.0", CultureInfo.InvariantCulture) + " m";
+        }
+
+        return table;
+    }
+
+    private static string[] BuildMeterDistanceTable()
+    {
+        var table = new string[MaxDistanceMeters + 1];
+        for (int i = 0; i <= MaxDistanceMeters; i++)
+        {
+            table[i] = i.ToString(CultureInfo.InvariantCulture) + " m";
+        }
+
+        return table;
+    }
+}
+
+/// <summary>
 /// Havuzdaki tek bir ekip widget yuvasının mantıksal bağlama, önbellekli metin ve yumuşak geçiş durumu.
 /// </summary>
 public sealed class CrewSlotState
@@ -160,7 +306,13 @@ public sealed class CrewSlotState
     public string CachedBadgeText { get; private set; } = string.Empty;
     public int CachedSignedDelta { get; private set; }
     public string CachedDeltaText { get; private set; } = string.Empty;
+    public string CachedHpReadoutText { get; private set; } = string.Empty;
+    public string CachedDistanceText { get; private set; } = string.Empty;
     public bool IsBound => BoundEntityId != UnboundEntityId;
+
+    private int _cachedHpReadoutInt = -1;
+    private int _cachedShieldReadoutInt = -1;
+    private int _cachedDistanceKey = -1;
 
     internal void BindNewEntity(int entityId, float normalizedHp)
     {
@@ -195,6 +347,11 @@ public sealed class CrewSlotState
         CachedBadgeText = string.Empty;
         CachedSignedDelta = 0;
         CachedDeltaText = string.Empty;
+        CachedHpReadoutText = string.Empty;
+        CachedDistanceText = string.Empty;
+        _cachedHpReadoutInt = -1;
+        _cachedShieldReadoutInt = -1;
+        _cachedDistanceKey = -1;
     }
 
     public bool TryRefreshNameText(string resolvedName, out string nameText)
@@ -239,6 +396,48 @@ public sealed class CrewSlotState
         CachedSignedDelta = signedDelta;
         CachedDeltaText = CrewHitDeltaFormatter.FormatSignedDelta(signedDelta);
         deltaText = CachedDeltaText;
+        return true;
+    }
+
+    public bool TryRefreshHpReadout(
+        float hpNormalized,
+        float bonusHpNormalized,
+        bool isDowned,
+        out string readoutText,
+        out bool hasShield)
+    {
+        string formatted = CrewNumericReadoutFormatter.FormatHpShieldFromNormalized(
+            hpNormalized,
+            bonusHpNormalized,
+            isDowned,
+            out int hpInt,
+            out int shieldInt);
+        hasShield = shieldInt > 0;
+        if (_cachedHpReadoutInt == hpInt && _cachedShieldReadoutInt == shieldInt)
+        {
+            readoutText = CachedHpReadoutText;
+            return false;
+        }
+
+        _cachedHpReadoutInt = hpInt;
+        _cachedShieldReadoutInt = shieldInt;
+        CachedHpReadoutText = formatted;
+        readoutText = CachedHpReadoutText;
+        return true;
+    }
+
+    public bool TryRefreshDistanceText(float distanceMeters, out string distanceText)
+    {
+        string formatted = CrewNumericReadoutFormatter.FormatDistance(distanceMeters, out int key);
+        if (_cachedDistanceKey == key)
+        {
+            distanceText = CachedDistanceText;
+            return false;
+        }
+
+        _cachedDistanceKey = key;
+        CachedDistanceText = formatted;
+        distanceText = CachedDistanceText;
         return true;
     }
 }
