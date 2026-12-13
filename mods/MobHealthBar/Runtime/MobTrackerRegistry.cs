@@ -38,6 +38,9 @@ internal sealed class TrackedMobEntry
     public float VerticalAnchorOffset;
     public float SmoothedAnchorY;
     public bool HasSmoothedAnchorY;
+    public float SmoothedAnchorOffsetX;
+    public float SmoothedAnchorOffsetZ;
+    public bool HasSmoothedAnchorXZ;
     public Vector3 LastValidWorldAnchor;
 
     public float LastDamagedUnscaledTime = -9999f;
@@ -89,6 +92,9 @@ internal sealed class TrackedMobEntry
         VerticalAnchorOffset = 1.2f;
         SmoothedAnchorY = 0f;
         HasSmoothedAnchorY = false;
+        SmoothedAnchorOffsetX = 0f;
+        SmoothedAnchorOffsetZ = 0f;
+        HasSmoothedAnchorXZ = false;
         LastValidWorldAnchor = Vector3.zero;
         LastDamagedUnscaledTime = -9999f;
         LastObservedHp = -1f;

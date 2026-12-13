@@ -29,10 +29,13 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
         public TrackedMobEntry Entry;
         public float CurrentHp;
         public float MaxHp;
+        public float DistanceMeters;
         public float Scale;
         public float Alpha;
         public float PriorityScore;
         public bool IsInvulnerable;
+        public bool IsRecentlyDamaged;
+        public MobDetailLod DetailLod;
         public MobDynamicTrait Traits;
     }
 
@@ -308,6 +311,7 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
         Transform camTransform = cam.transform;
         Vector3 camPos = camTransform.position;
         Vector3 camFwd = camTransform.forward;
+        float camVerticalFov = cam.fieldOfView;
 
         float canvasScaleFactor = Mathf.Max(0.01f, _canvas.scaleFactor);
         float invCanvasScale = 1f / canvasScaleFactor;
@@ -329,6 +333,8 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
         bool showCombo = hud.ShowComboMultiplier;
         bool showKillLinger = hud.ShowKillBlowLinger;
         bool showStarvingAlert = hud.ShowStarvingDomesticAlert;
+        bool showPrecisionRulerTicks = hud.ShowPrecisionRulerTicks;
+        bool showTacticalTelemetry = hud.ShowTacticalTelemetry;
         HitDeltaDisplayMode deltaMode = hud.HitDeltaMode;
         float chipHold = hud.ChipHoldSeconds;
         float chipGlide = hud.ChipGlideSpeed;
@@ -473,6 +479,7 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
                 : ResolveDynamicTraits(entry, entity, showStarvingAlert);
 
             float secondsSinceDamaged = now - entry.LastDamagedUnscaledTime;
+            bool isRecentlyDamaged = secondsSinceDamaged >= 0f && secondsSinceDamaged <= visOpts.CombatHoldSeconds;
             var candidateInput = new MobCandidateInput(
                 category: entry.Descriptor.Category,
                 currentHp: currentHp,
@@ -486,7 +493,8 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
                 traits: traits,
                 isTamedDomestic: isTamedDomestic,
                 isDeathLingering: isDeathLingering,
-                deathLingerNormalized: deathLingerNormalized);
+                deathLingerNormalized: deathLingerNormalized,
+                cameraVerticalFovDegrees: camVerticalFov);
 
             MobEvaluationResult eval = MobVisibilityEvaluator.Evaluate(in candidateInput, in visOpts);
             if (!eval.IsVisible)
@@ -549,13 +557,18 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
 
             float impactPopScale = 1f + entry.PersistentChipState.ImpactPopNormalized * 0.055f;
             float finalScale = eval.DistanceScale * impactPopScale;
+            float distanceMeters = distSqr > 0.0001f ? Mathf.Sqrt(distSqr) : 0f;
+            MobDetailLod detailLod = eval.DetailLod;
 
             float baseWidth = entry.Descriptor.Category == MobCategory.Boss
                 ? MobHealthBarWidget.BossWidth
                 : MobHealthBarWidget.StandardWidth;
             float scaledWidth = baseWidth * eval.DistanceScale;
+            bool willShowTags = showDynamicTags && detailLod != MobDetailLod.FarSilhouette && traits != MobDynamicTrait.None;
+            bool willShowTelemetry = showTacticalTelemetry && detailLod == MobDetailLod.ClosePrecision;
             float envelopeH = MobHealthBarWidget.TotalEnvelopeHeight +
-                              (showDynamicTags && traits != MobDynamicTrait.None ? 14f : 0f);
+                              (willShowTags ? 15f : 0f) +
+                              (willShowTelemetry ? 12f : 0f);
             float scaledHeight = envelopeH * eval.DistanceScale;
 
             var candidate = new SelectedCandidate
@@ -563,14 +576,19 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
                 Entry = entry,
                 CurrentHp = currentHp,
                 MaxHp = maxHp,
+                DistanceMeters = distanceMeters,
                 Scale = finalScale,
                 Alpha = finalAlpha * barOpacity,
                 PriorityScore = eval.PriorityScore,
                 IsInvulnerable = entity.IsInvurnerable,
+                IsRecentlyDamaged = isRecentlyDamaged,
+                DetailLod = detailLod,
                 Traits = traits,
             };
 
-            float rightDeltaPad = deltaMode != HitDeltaDisplayMode.Off ? 44f * eval.DistanceScale : 0f;
+            float rightDeltaPad = (deltaMode != HitDeltaDisplayMode.Off && detailLod != MobDetailLod.FarSilhouette)
+                ? 50f * eval.DistanceScale
+                : 0f;
             float minBarCenterX = (scaledWidth * 0.5f) + 12f;
             float maxBarCenterX = MathF.Max(minBarCenterX + 8f, canvasW - (scaledWidth * 0.5f) - rightDeltaPad - 10f);
             float minBarCenterY = (scaledHeight * 0.5f) + 14f;
@@ -666,6 +684,7 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
 
             MobHealthBarWidget widget = _widgets[slotIdx];
             MobCategory category = entry.Descriptor.Category;
+            MobDetailLod lod = cand.DetailLod;
 
             widget.ApplyCategoryStyle(
                 category,
@@ -685,18 +704,28 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
                 }
             }
 
-            string rawTraitText = showDynamicTags
+            bool showTagsForLod = showDynamicTags && lod != MobDetailLod.FarSilhouette;
+            string rawTraitText = showTagsForLod
                 ? SpeciesProfileCatalog.ResolveTraitLabel(cand.Traits, effectiveLanguage)
                 : string.Empty;
             bool traitChanged = slotState.TryRefreshTraitText(rawTraitText, out string cachedTrait);
-            widget.UpdateStateTag(showDynamicTags, cand.Traits, traitChanged || isNewlyBound, cachedTrait);
+            widget.UpdateStateTag(showTagsForLod, cand.Traits, traitChanged || isNewlyBound, cachedTrait);
 
-            widget.SetHpVisible(showHpText);
-            if (showHpText &&
-                (slotState.TryRefreshHpText(cand.CurrentHp, cand.MaxHp, hpFormat, effectiveLanguage, out string cachedHp) || isNewlyBound))
+            bool showHpForLod = showHpText && lod != MobDetailLod.FarSilhouette;
+            widget.SetHpVisible(showHpForLod);
+            if (showHpForLod &&
+                (slotState.TryRefreshHpText(cand.CurrentHp, cand.MaxHp, hpFormat, effectiveLanguage, lod, out string cachedHp) || isNewlyBound))
             {
                 widget.SetHpString(cachedHp);
             }
+
+            widget.UpdateRulerTicks(
+                showPrecisionRulerTicks,
+                cand.MaxHp,
+                category,
+                entry.Profile.BossPhaseTickCount,
+                lod,
+                slotState.ChipState.IsCriticalLowHp);
 
             bool isArmored = (cand.Traits & MobDynamicTrait.ArmoredShell) != 0;
             widget.UpdateBarRatiosAndColors(
@@ -711,24 +740,43 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
                 slotState.ChipState.IsCriticalLowHp,
                 criticalPulse);
 
-            int dmgDelta = slotState.ChipState.DisplayedDamageDelta;
+            bool showTelemetryForLod = showTacticalTelemetry && lod == MobDetailLod.ClosePrecision;
+            int currentHpTenths = HpTextFormatter.QuantizeDisplayHpTenths(cand.CurrentHp);
+            bool telemetryChanged = slotState.TryRefreshTelemetryText(
+                cand.DistanceMeters,
+                currentHpTenths,
+                slotState.ChipState.LastHitDamageTenths,
+                cand.IsRecentlyDamaged,
+                effectiveLanguage,
+                showTelemetryForLod ? lod : MobDetailLod.FarSilhouette,
+                out string cachedTelemetry);
+            widget.UpdateTacticalTelemetry(
+                showTelemetryForLod,
+                hpPlacement,
+                telemetryChanged || isNewlyBound,
+                cachedTelemetry);
+
+            int dmgDeltaTenths = slotState.ChipState.DisplayedDamageTenths;
             float dmgAlpha = slotState.ChipState.DeltaAlpha;
-            int healDelta = slotState.ChipState.DisplayedHealDelta;
+            int healDeltaTenths = slotState.ChipState.DisplayedHealTenths;
             float healAlpha = slotState.ChipState.HealAlpha;
 
-            bool useHealDelta = (dmgDelta <= 0 || dmgAlpha <= 0.01f) && healDelta > 0 && healAlpha > 0.01f;
-            int deltaMagnitude = useHealDelta ? healDelta : dmgDelta;
+            bool useHealDelta = (dmgDeltaTenths <= 0 || dmgAlpha <= 0.01f) && healDeltaTenths > 0 && healAlpha > 0.01f;
+            int deltaMagnitudeTenths = useHealDelta ? healDeltaTenths : dmgDeltaTenths;
             float deltaAlpha = useHealDelta ? healAlpha : dmgAlpha;
             int comboHits = (!useHealDelta && showCombo) ? slotState.ChipState.ComboHitCount : 1;
 
-            bool deltaTextChanged = slotState.TryRefreshSignedDeltaText(
-                deltaMagnitude,
+            bool deltaTextChanged = slotState.TryRefreshSignedDeltaTenthsText(
+                deltaMagnitudeTenths,
                 comboHits,
                 useHealDelta,
                 out string cachedDelta);
+            HitDeltaDisplayMode effectiveDeltaMode = lod == MobDetailLod.FarSilhouette
+                ? HitDeltaDisplayMode.Off
+                : deltaMode;
             widget.UpdateSignedDelta(
-                deltaMode,
-                deltaMagnitude,
+                effectiveDeltaMode,
+                deltaMagnitudeTenths,
                 useHealDelta,
                 deltaAlpha,
                 deltaTextChanged || isNewlyBound,
@@ -761,6 +809,8 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
         Vector3 rootPos = rootTransform.position;
         float fallbackY = rootPos.y + entry.VerticalAnchorOffset + extraPetTagClearance;
         float targetY = fallbackY;
+        float targetOffsetX = 0f;
+        float targetOffsetZ = 0f;
 
         Renderer? rend = entry.CachedRenderer;
         if (rend != null && rend.enabled)
@@ -772,6 +822,19 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
                 float clampedLiveY = Mathf.Clamp(liveTopY, fallbackY - 1.35f, fallbackY + 1.85f);
                 float weight = entry.Profile.LiveBoundsWeight;
                 targetY = Mathf.Lerp(fallbackY, clampedLiveY, weight);
+            }
+
+            if (b.size.x > 0.08f && b.size.x < 14.0f && b.size.z > 0.08f && b.size.z < 14.0f)
+            {
+                SpeciesProfileCatalog.ComputeBlendedHorizontalOffset(
+                    rootPos.x,
+                    rootPos.z,
+                    b.center.x,
+                    b.center.z,
+                    blendWeight: 0.60f,
+                    maxRadius: 2.0f,
+                    out targetOffsetX,
+                    out targetOffsetZ);
             }
         }
 
@@ -789,7 +852,30 @@ internal sealed class MobHealthBarHudController : MonoBehaviour
                 entry.Profile.PostureSmoothingSpeed);
         }
 
-        Vector3 anchor = new(rootPos.x, entry.SmoothedAnchorY, rootPos.z);
+        if (!entry.HasSmoothedAnchorXZ)
+        {
+            entry.SmoothedAnchorOffsetX = targetOffsetX;
+            entry.SmoothedAnchorOffsetZ = targetOffsetZ;
+            entry.HasSmoothedAnchorXZ = true;
+        }
+        else
+        {
+            entry.SmoothedAnchorOffsetX = SpeciesProfileCatalog.SmoothVerticalAnchor(
+                entry.SmoothedAnchorOffsetX,
+                targetOffsetX,
+                dt,
+                entry.Profile.PostureSmoothingSpeed);
+            entry.SmoothedAnchorOffsetZ = SpeciesProfileCatalog.SmoothVerticalAnchor(
+                entry.SmoothedAnchorOffsetZ,
+                targetOffsetZ,
+                dt,
+                entry.Profile.PostureSmoothingSpeed);
+        }
+
+        Vector3 anchor = new(
+            rootPos.x + entry.SmoothedAnchorOffsetX,
+            entry.SmoothedAnchorY,
+            rootPos.z + entry.SmoothedAnchorOffsetZ);
         entry.LastValidWorldAnchor = anchor;
         return anchor;
     }

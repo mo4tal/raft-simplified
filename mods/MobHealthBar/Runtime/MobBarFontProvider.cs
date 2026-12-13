@@ -18,7 +18,7 @@ internal static class MobBarFontProvider
     private const string RequiredTurkishGlyphs = "çÇğĞıİöÖşŞüÜ";
 
     private const string PrewarmGlyphSet =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 /%+-().,:'\"!?•—–…×★[]" +
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 /%+-().,:'\"!?~•—–…×★[]" +
         "çğıİöşüÇĞÖŞÜâîûÂÎÛ";
 
     private static TMP_FontAsset? _primaryFontAsset;

@@ -33,6 +33,26 @@ public enum HpTextFormat : byte
     Percentage = 2,
     Hidden = 3,
     CurrentMaxAndPercent = 4,
+    DetailedPrecision = 5,
+}
+
+/// <summary>
+/// Mesafeye bağlı 3B ölçekleme eğrisi modu.
+/// </summary>
+public enum MobScaleCurveMode : byte
+{
+    Perspective3D = 0,
+    LegacyLinear = 1,
+}
+
+/// <summary>
+/// Ekran ölçeğine göre 3 kademeli görsel ayrıntı düzeyi (LOD).
+/// </summary>
+public enum MobDetailLod : byte
+{
+    FarSilhouette = 0,
+    MidTactical = 1,
+    ClosePrecision = 2,
 }
 
 /// <summary>
