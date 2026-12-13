@@ -14,6 +14,7 @@ public sealed class HarvestSessionTracker
         public int TargetInstanceId { get; }
         public HarvestMaterialKind MaterialKind { get; }
         public TreeSubSpecies SubSpecies { get; }
+        public HarvestPropArchetype Archetype { get; }
         public int TotalHitsRequired { get; }
         public int CurrentHits { get; internal set; }
         public float LastHitTimeSeconds { get; internal set; }
@@ -26,6 +27,7 @@ public sealed class HarvestSessionTracker
             int targetInstanceId,
             HarvestMaterialKind materialKind,
             TreeSubSpecies subSpecies,
+            HarvestPropArchetype archetype,
             int totalHitsRequired,
             IReadOnlyList<HarvestYieldEntry>[] perHitDrops,
             float createdAtSeconds)
@@ -33,6 +35,7 @@ public sealed class HarvestSessionTracker
             TargetInstanceId = targetInstanceId;
             MaterialKind = materialKind;
             SubSpecies = subSpecies;
+            Archetype = archetype;
             TotalHitsRequired = Math.Max(1, totalHitsRequired);
             PerHitDrops = perHitDrops;
             LastHitTimeSeconds = createdAtSeconds;
@@ -126,16 +129,34 @@ public sealed class HarvestSessionTracker
         HarvestClassificationResult classification,
         float yieldMultiplier,
         uint deterministicSeed,
-        float nowSeconds)
+        float nowSeconds) =>
+        RegisterHit(
+            targetInstanceId,
+            classification,
+            yieldMultiplier,
+            deterministicSeed,
+            nowSeconds,
+            hitPower: 1);
+
+    public HarvestHitOutcome RegisterHit(
+        int targetInstanceId,
+        HarvestClassificationResult classification,
+        float yieldMultiplier,
+        uint deterministicSeed,
+        float nowSeconds,
+        int hitPower)
     {
         if (classification == null || !classification.IsHarvestable)
         {
             return new HarvestHitOutcome(
                 targetInstanceId,
                 HarvestMaterialKind.None,
+                TreeSubSpecies.None,
+                HarvestPropArchetype.Generic,
                 totalHitsRequired: 1,
                 currentHits: 0,
                 remainingHits: 1,
+                damageDealt: 0,
                 isBroken: false,
                 grantedItems: Array.Empty<HarvestYieldEntry>());
         }
@@ -161,6 +182,7 @@ public sealed class HarvestSessionTracker
                 targetInstanceId,
                 classification.MaterialKind,
                 classification.SubSpecies,
+                classification.Archetype,
                 requiredHits,
                 perHit,
                 nowSeconds);
@@ -168,13 +190,16 @@ public sealed class HarvestSessionTracker
             StoreSession(targetInstanceId, session);
         }
 
-        int hitIndex = Math.Clamp(session.CurrentHits, 0, session.TotalHitsRequired - 1);
-        session.CurrentHits = Math.Min(session.TotalHitsRequired, session.CurrentHits + 1);
+        int clampedPower = Math.Clamp(hitPower, 1, session.TotalHitsRequired);
+        int startIndex = Math.Clamp(session.CurrentHits, 0, session.TotalHitsRequired - 1);
+        int newHits = Math.Min(session.TotalHitsRequired, session.CurrentHits + clampedPower);
+        int actualDamage = Math.Max(1, newHits - session.CurrentHits);
+        int endExclusive = Math.Clamp(newHits, startIndex + 1, session.PerHitDrops.Length);
+
+        session.CurrentHits = newHits;
         session.LastHitTimeSeconds = nowSeconds;
 
-        IReadOnlyList<HarvestYieldEntry> drops = hitIndex < session.PerHitDrops.Length
-            ? session.PerHitDrops[hitIndex]
-            : Array.Empty<HarvestYieldEntry>();
+        IReadOnlyList<HarvestYieldEntry> drops = CollectDropsInRange(session.PerHitDrops, startIndex, endExclusive);
 
         bool broken = session.CurrentHits >= session.TotalHitsRequired;
         if (broken)
@@ -186,11 +211,62 @@ public sealed class HarvestSessionTracker
         return new HarvestHitOutcome(
             targetInstanceId,
             session.MaterialKind,
+            session.SubSpecies,
+            session.Archetype,
             session.TotalHitsRequired,
             session.CurrentHits,
             session.RemainingHits,
+            actualDamage,
             broken,
             drops);
+    }
+
+    private static IReadOnlyList<HarvestYieldEntry> CollectDropsInRange(
+        IReadOnlyList<HarvestYieldEntry>[] perHitDrops,
+        int startIndex,
+        int endExclusive)
+    {
+        if (startIndex >= perHitDrops.Length || startIndex >= endExclusive)
+        {
+            return Array.Empty<HarvestYieldEntry>();
+        }
+
+        if (endExclusive - startIndex == 1)
+        {
+            return perHitDrops[startIndex];
+        }
+
+        var merged = new List<HarvestYieldEntry>(4);
+        for (int idx = startIndex; idx < endExclusive && idx < perHitDrops.Length; idx++)
+        {
+            IReadOnlyList<HarvestYieldEntry> slice = perHitDrops[idx];
+            for (int j = 0; j < slice.Count; j++)
+            {
+                HarvestYieldEntry entry = slice[j];
+                if (entry.Amount <= 0 || string.IsNullOrEmpty(entry.ItemUniqueName))
+                {
+                    continue;
+                }
+
+                bool found = false;
+                for (int k = 0; k < merged.Count; k++)
+                {
+                    if (string.Equals(merged[k].ItemUniqueName, entry.ItemUniqueName, StringComparison.Ordinal))
+                    {
+                        merged[k] = new HarvestYieldEntry(entry.ItemUniqueName, merged[k].Amount + entry.Amount);
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (!found)
+                {
+                    merged.Add(entry);
+                }
+            }
+        }
+
+        return merged.Count > 0 ? merged.ToArray() : Array.Empty<HarvestYieldEntry>();
     }
 
     public void RemoveTarget(int targetInstanceId)

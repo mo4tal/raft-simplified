@@ -5,7 +5,7 @@ namespace RaftSimplified.HarvestEverything.Core;
 
 /// <summary>
 /// Oyuncunun kendi salını, canlı varlıkları, hikaye/görev nesnelerini ve ana ada zeminini
-/// %100 koruyan; dekoratif çevre nesnelerini malzeme ve boyutlarına göre sınıflandıran saf C# motoru.
+/// %100 koruyan; dekoratif çevre nesnelerini malzeme, arketip ve boyutlarına göre sınıflandıran saf C# motoru.
 /// Tüm metin eşleşmeleri StringComparison.OrdinalIgnoreCase kullanır (Türkçe I/ı yerel ayarından etkilenmez).
 /// </summary>
 public static class HarvestSafetyClassifier
@@ -65,6 +65,7 @@ public static class HarvestSafetyClassifier
         "NPCVisual",
         "Shark",
         "Seagull",
+        "ResourceRegenerative",
     };
 
     private static readonly string[] VehicleComponentTokens =
@@ -256,10 +257,28 @@ public static class HarvestSafetyClassifier
         "glass",
         "window",
         "windshield",
+        "windscreen",
         "windowpane",
         "mirror",
         "bottle_glass",
         "lantern_glass",
+        "skylight",
+        "porthole",
+        "aquarium_glass",
+        "display_case",
+        "showcase",
+        "vitrine",
+        "greenhouse_glass",
+        "glass_panel",
+        "glass_wall",
+        "glass_door",
+        "dome_glass",
+        "sunroof",
+        "jar_deco",
+        "wine_bottle",
+        "flask",
+        "beaker",
+        "lightbulb",
     };
 
     private static readonly string[] PlasticKeywords =
@@ -270,13 +289,48 @@ public static class HarvestSafetyClassifier
         "tarp",
         "tarpaulin",
         "buoy",
+        "lifebuoy",
+        "life_buoy",
+        "life_ring",
+        "liferaft",
         "float_deco",
+        "floatie",
+        "inflatable",
         "jerrycan",
         "waterjug",
         "cooler",
+        "icebox",
         "tire",
         "tyre",
         "traffic_cone",
+        "trafficcone",
+        "road_cone",
+        "pylon",
+        "milk_crate",
+        "crate_plastic",
+        "bin_plastic",
+        "bucket_deco",
+        "tub_plastic",
+        "barrel_plastic",
+        "drum_plastic",
+        "fender_boat",
+        "bottle_plastic",
+        "container_plastic",
+        "pvc",
+        "hose",
+        "tubing",
+        "chair_plastic",
+        "table_plastic",
+        "stool_plastic",
+        "pot_plastic",
+        "trashbag",
+        "trash_bag",
+        "garbage_bag",
+        "waste_pile",
+        "surfboard_deco",
+        "sled_plastic",
+        "barrier_plastic",
+        "kayak_plastic",
     };
 
     private static readonly string[] CrateKeywords =
@@ -288,9 +342,77 @@ public static class HarvestSafetyClassifier
         "wooden_box",
         "pallet",
         "cask",
+        "keg",
         "woodbarrel",
         "wood_barrel",
         "wooden_barrel",
+        "winebarrel",
+        "wine_barrel",
+        "supplybox",
+        "supply_box",
+        "ammobox",
+        "footlocker",
+        "chest_deco",
+        "tub_wood",
+        "shipping_crate",
+        "cargo_crate",
+        "fruit_crate",
+        "fish_crate",
+    };
+
+    private static readonly string[] TechScrapKeywords =
+    {
+        "radio_deco",
+        "monitor",
+        "screen_deco",
+        "crt",
+        "television",
+        "tv_deco",
+        "controlpanel",
+        "control_panel",
+        "switchboard",
+        "fusebox",
+        "fuse_box",
+        "breakerbox",
+        "junctionbox",
+        "streetlamp",
+        "streetlight",
+        "lamppost",
+        "lamp_post",
+        "appliance",
+        "fridge_deco",
+        "washingmachine",
+        "microwave",
+        "stove_deco",
+        "oven_deco",
+        "solar_deco",
+        "solarpanel",
+        "solar_panel",
+        "generator_deco",
+        "hvac",
+        "ac_unit",
+        "aircon",
+        "radiator",
+        "transformer",
+        "speaker",
+        "server_rack",
+        "computer_deco",
+        "keyboard",
+        "printer",
+        "fan_deco",
+        "ventilation",
+        "turbine_deco",
+        "camera_deco",
+        "projector",
+        "battery_deco",
+        "circuit",
+        "wire_spool",
+        "wirespool",
+        "neon_sign",
+        "electrical",
+        "electronic",
+        "console_deco",
+        "radar_deco",
     };
 
     private static readonly string[] MetalKeywords =
@@ -307,6 +429,7 @@ public static class HarvestSafetyClassifier
         "metal_barrel",
         "fuel_barrel",
         "drum_metal",
+        "drum",
         "forklift",
         "tractor",
         "airplane",
@@ -325,11 +448,15 @@ public static class HarvestSafetyClassifier
         "chainlink",
         "fence_metal",
         "boiler",
-        "streetlamp",
         "car_wreck",
         "truck_wreck",
         "vehicle_wreck",
-        "generator_deco",
+        "bus_wreck",
+        "van_wreck",
+        "car_body",
+        "chassis",
+        "fender",
+        "bumper",
         "duct",
         "vent_metal",
         "rust",
@@ -342,6 +469,119 @@ public static class HarvestSafetyClassifier
         "engine",
         "girder",
         "railing",
+        "guardrail",
+        "handrail",
+        "bike",
+        "bicycle",
+        "motorcycle",
+        "scooter",
+        "cart",
+        "shopping_cart",
+        "trolley",
+        "handtruck",
+        "dolly",
+        "dumpster",
+        "trashcan",
+        "trash_can",
+        "garbage_can",
+        "bin_metal",
+        "roadsign",
+        "road_sign",
+        "stopsign",
+        "street_sign",
+        "traffic_sign",
+        "canister",
+        "propane",
+        "gas_tank",
+        "gastank",
+        "cylinder_metal",
+        "scaffold",
+        "catwalk",
+        "grate",
+        "grating",
+        "grid_metal",
+        "chain",
+        "anchor_deco",
+        "pontoon",
+        "barricade_metal",
+        "bollard",
+        "truss",
+        "ibeam",
+        "rebar",
+        "barbed_wire",
+        "gate_metal",
+        "hatch_deco",
+        "valve",
+        "flange",
+        "manifold",
+        "tank_metal",
+        "silo",
+        "chimney_metal",
+        "exhaust",
+        "muffler",
+        "boat_metal",
+        "barge",
+        "crane_deco",
+        "hoist",
+        "winch_deco",
+        "pulley",
+        "gear_deco",
+        "toolbox",
+        "mailbox",
+        "hydrant",
+        "fire_hydrant",
+        "bench_metal",
+        "chair_metal",
+        "table_metal",
+        "bed_metal",
+        "shelf_metal",
+        "rack_metal",
+        "cage_deco",
+        "sign_metal",
+        "oilcan",
+    };
+
+    private static readonly string[] ClayAndCeramicKeywords =
+    {
+        "pottery",
+        "terracotta",
+        "ceramic",
+        "claypot",
+        "clay_pot",
+        "flowerpot",
+        "flower_pot",
+        "vase",
+        "urn",
+        "amphora",
+        "jug_clay",
+        "planter",
+        "rooftile",
+        "roof_tile",
+        "tile_clay",
+        "tiles_deco",
+        "sandbag",
+        "sand_bag",
+        "mudpile",
+        "mud_pile",
+        "mudmound",
+        "anthill",
+        "termite",
+        "wicker",
+        "rattan",
+        "basket",
+        "haybale",
+        "hay_bale",
+        "strawbale",
+        "straw_bale",
+        "haystack",
+        "adobe",
+        "porcelain",
+        "crock",
+        "bowl_deco",
+        "mug_deco",
+        "plate_deco",
+        "clay_pile",
+        "clay_jug",
     };
 
     private static readonly string[] StoneKeywords =
@@ -358,18 +598,99 @@ public static class HarvestSafetyClassifier
         "cairn",
         "slate",
         "granite",
+        "basalt",
+        "limestone",
+        "sandstone",
+        "obsidian",
+        "marble",
+        "shale",
+        "gravel",
+        "scree",
+        "cinderblock",
+        "cinder_block",
         "gravestone",
         "statue_stone",
         "pillar_stone",
+        "pillar_concrete",
+        "column",
+        "pedestal",
+        "obelisk",
+        "monolith",
+        "arch_stone",
+        "ruin",
+        "ruins",
+        "stonewall",
+        "wall_stone",
+        "brickwall",
+        "chimney",
+        "hearth",
+        "fireplace_deco",
+        "fountain_deco",
+        "bench_stone",
+        "table_stone",
         "cliff",
         "crag",
         "outcrop",
         "coral",
         "reef",
+        "brain_coral",
+        "tube_coral",
+        "elkhorn",
         "clam",
         "shell",
+        "oyster_cluster",
         "barnacle",
         "stalagmite",
+        "stalactite",
+        "iceblock",
+        "ice_chunk",
+        "glacier_chunk",
+    };
+
+    private static readonly string[] FabricKeywords =
+    {
+        "tent",
+        "awning",
+        "canopy",
+        "hammock",
+        "cloth",
+        "fabric",
+        "canvas",
+        "sail_deco",
+        "sails_deco",
+        "curtain",
+        "drape",
+        "rug",
+        "carpet",
+        "sack",
+        "burlap",
+        "bag_deco",
+        "bags_deco",
+        "net_deco",
+        "nets_deco",
+        "fishingnet",
+        "fishing_net",
+        "rope_coil",
+        "ropecoil",
+        "ropepile",
+        "rope_pile",
+        "flag_deco",
+        "flags_deco",
+        "banner",
+        "pennant",
+        "umbrella",
+        "parasol",
+        "cushion",
+        "pillow",
+        "mattress",
+        "bedroll",
+        "sleepingbag",
+        "sleeping_bag",
+        "towel",
+        "blanket",
+        "laundry",
+        "clothesline",
+        "tapestry",
     };
 
     private static readonly string[] FoliageKeywords =
@@ -380,6 +701,8 @@ public static class HarvestSafetyClassifier
         "bamboo",
         "reed",
         "cane",
+        "cattail",
+        "bulrush",
         "ivy",
         "vine",
         "weed",
@@ -388,13 +711,41 @@ public static class HarvestSafetyClassifier
         "undergrowth",
         "hedge",
         "moss",
+        "lichen",
         "kelp",
         "seaweed",
+        "seagrass",
+        "sea_grass",
+        "anemone",
+        "sea_anemone",
+        "seafan",
+        "sea_fan",
+        "sea_fern",
         "plant",
         "flower_deco",
         "algae",
         "algea",
         "sponge",
+        "cactus",
+        "cacti",
+        "succulent",
+        "agave",
+        "aloe",
+        "mushroom",
+        "fungi",
+        "toadstool",
+        "lilypad",
+        "palmfrond",
+        "frond",
+        "bramble",
+        "thorn",
+        "thicket",
+        "clover",
+        "tallgrass",
+        "tumbleweed",
+        "potted_plant",
+        "houseplant",
+        "herb_deco",
     };
 
     private static readonly string[] WoodKeywords =
@@ -407,6 +758,12 @@ public static class HarvestSafetyClassifier
         "trunk",
         "stump",
         "branch",
+        "root",
+        "roots",
+        "deadwood",
+        "firewood",
+        "woodpile",
+        "logpile",
         "palm",
         "pine",
         "birch",
@@ -417,27 +774,60 @@ public static class HarvestSafetyClassifier
         "spruce",
         "oak",
         "fence",
+        "palisade",
+        "barricade",
         "hut",
         "shack",
         "cabin",
         "shed",
+        "outhouse",
+        "doghouse",
+        "birdhouse",
+        "gazebo",
+        "pergola",
         "dock",
         "pier",
+        "jetty",
+        "piling",
         "beam",
+        "rafter",
+        "joist",
         "scaffolding",
         "table",
         "chair",
         "bench",
         "stool",
         "shelf",
+        "bookshelf",
+        "bookcase",
+        "wardrobe",
+        "cupboard",
+        "dresser",
+        "cabinet",
+        "desk",
+        "counter",
+        "bedframe",
+        "bed_deco",
+        "bunk",
         "furniture",
         "wagon",
         "rowboat",
+        "canoe",
+        "kayak",
+        "dinghy",
         "boat_wreck",
         "shipwreck",
+        "raft_wreck",
         "wreck",
+        "flotsam",
+        "sled",
+        "sledge",
+        "toboggan",
         "totem",
+        "tiki",
         "sign_wood",
+        "signpost",
+        "noticeboard",
         "log",
         "fl_foundation",
         "fl_pillar",
@@ -457,6 +847,14 @@ public static class HarvestSafetyClassifier
         "hull",
         "mast",
         "oar",
+        "paddle_deco",
+        "shutter",
+        "door_broken",
+        "gate_wood",
+        "porch",
+        "veranda",
+        "walkway_wood",
+        "bridge_plank",
     };
 
     public static HarvestClassificationResult Classify(
@@ -546,8 +944,29 @@ public static class HarvestSafetyClassifier
             return HarvestClassificationResult.Rejected(SafetyRejectReason.ExcludedByUserKeyword);
         }
 
-        // 11. Malzeme ve ağaç alt türü tespiti
+        // 11. Malzeme ve ağaç alt türü tespiti (çoklu mesh/materyal/PhysicMaterial dahil)
         HarvestMaterialKind material = DetectMaterialKind(snapshot, safety, out TreeSubSpecies subSpecies);
+        bool usedSmartLandmarkFallback = false;
+
+        if (material == HarvestMaterialKind.None &&
+            safety.EnableSmartLandmarkPropFallback &&
+            snapshot.IsInsideLandmark)
+        {
+            material = TryInferBoundedLandmarkFallbackMaterial(
+                snapshot,
+                sizeX,
+                sizeY,
+                sizeZ,
+                maxHorizontal,
+                footprintArea,
+                sanitizedVolume);
+
+            if (material != HarvestMaterialKind.None)
+            {
+                usedSmartLandmarkFallback = true;
+            }
+        }
+
         if (material == HarvestMaterialKind.None)
         {
             return HarvestClassificationResult.Rejected(SafetyRejectReason.UnrecognizedMaterial);
@@ -570,6 +989,7 @@ public static class HarvestSafetyClassifier
             return HarvestClassificationResult.Rejected(SafetyRejectReason.TooLargeStructure);
         }
 
+        HarvestPropArchetype archetype = DetectPropArchetype(snapshot, material, subSpecies);
         int recommendedHits = HarvestYieldCalculator.CalculateRequiredHits(
             material,
             sanitizedVolume,
@@ -578,8 +998,249 @@ public static class HarvestSafetyClassifier
         return HarvestClassificationResult.Accepted(
             material,
             subSpecies,
+            archetype,
             sanitizedVolume,
-            recommendedHits);
+            recommendedHits,
+            usedSmartLandmarkFallback);
+    }
+
+    private static HarvestMaterialKind TryInferBoundedLandmarkFallbackMaterial(
+        TargetInspectionSnapshot s,
+        float sizeX,
+        float sizeY,
+        float sizeZ,
+        float maxHorizontal,
+        float footprintArea,
+        float sanitizedVolume)
+    {
+        // Katı boyut ve renderer üst sınırları — büyük binalara veya zemin levhalarına ASLA uygulanmaz
+        if (maxHorizontal > 7.0f ||
+            sizeY > 7.5f ||
+            sanitizedVolume > 36f ||
+            s.RendererCount > 12)
+        {
+            return HarvestMaterialKind.None;
+        }
+
+        // Yassı zemin / yürüme plakası / görünmez Obstruction çarpıştırıcısı koruması
+        if ((maxHorizontal >= 3.2f && sizeY <= 0.45f) ||
+            (footprintArea >= 16f && sizeY <= 0.75f) ||
+            EqualsIgnoreCase(s.LayerName, "Obstruction"))
+        {
+            return HarvestMaterialKind.None;
+        }
+
+        if (ContainsIgnoreCase(s.ObjectName, "floor") ||
+            ContainsIgnoreCase(s.ObjectName, "ceiling") ||
+            ContainsIgnoreCase(s.ObjectName, "walk") ||
+            ContainsIgnoreCase(s.ObjectName, "navmesh"))
+        {
+            return HarvestMaterialKind.None;
+        }
+
+        // 1. Katman ipucu (Tree -> Ahşap)
+        if (EqualsIgnoreCase(s.LayerName, "Tree"))
+        {
+            return HarvestMaterialKind.Wood;
+        }
+
+        // 2. PhysicMaterial ipucu
+        HarvestMaterialKind fromPhysicMat = InferFromPhysicMaterial(s.PhysicMaterialName);
+        if (fromPhysicMat != HarvestMaterialKind.None)
+        {
+            return fromPhysicMat;
+        }
+
+        // 3. Debris katmanı -> Ahşap enkaz
+        if (EqualsIgnoreCase(s.LayerName, "Debris"))
+        {
+            return HarvestMaterialKind.Wood;
+        }
+
+        // 4. Sıkı sınırlı Landmark içi fiziksel dekor nesnesi son çıkarımı: basık geniş kütle -> Taş, diğerleri -> Ahşap
+        if (maxHorizontal >= 2.2f && sizeY <= maxHorizontal * 1.05f && Math.Min(sizeX, sizeZ) >= 1.2f)
+        {
+            return HarvestMaterialKind.Stone;
+        }
+
+        return HarvestMaterialKind.Wood;
+    }
+
+    private static HarvestMaterialKind InferFromPhysicMaterial(string? physicMaterialName)
+    {
+        if (string.IsNullOrWhiteSpace(physicMaterialName))
+        {
+            return HarvestMaterialKind.None;
+        }
+
+        if (ContainsIgnoreCase(physicMaterialName, "wood") ||
+            ContainsIgnoreCase(physicMaterialName, "bark") ||
+            ContainsIgnoreCase(physicMaterialName, "timber") ||
+            ContainsIgnoreCase(physicMaterialName, "plank"))
+        {
+            return HarvestMaterialKind.Wood;
+        }
+
+        if (ContainsIgnoreCase(physicMaterialName, "metal") ||
+            ContainsIgnoreCase(physicMaterialName, "iron") ||
+            ContainsIgnoreCase(physicMaterialName, "steel"))
+        {
+            return HarvestMaterialKind.Metal;
+        }
+
+        if (ContainsIgnoreCase(physicMaterialName, "rock") ||
+            ContainsIgnoreCase(physicMaterialName, "stone") ||
+            ContainsIgnoreCase(physicMaterialName, "concrete") ||
+            ContainsIgnoreCase(physicMaterialName, "brick"))
+        {
+            return HarvestMaterialKind.Stone;
+        }
+
+        if (ContainsIgnoreCase(physicMaterialName, "foliage") ||
+            ContainsIgnoreCase(physicMaterialName, "bush") ||
+            ContainsIgnoreCase(physicMaterialName, "leaf") ||
+            ContainsIgnoreCase(physicMaterialName, "leaves") ||
+            ContainsIgnoreCase(physicMaterialName, "grass") ||
+            ContainsIgnoreCase(physicMaterialName, "plant"))
+        {
+            return HarvestMaterialKind.Foliage;
+        }
+
+        if (ContainsIgnoreCase(physicMaterialName, "cloth") ||
+            ContainsIgnoreCase(physicMaterialName, "fabric") ||
+            ContainsIgnoreCase(physicMaterialName, "rope"))
+        {
+            return HarvestMaterialKind.Fabric;
+        }
+
+        if (ContainsIgnoreCase(physicMaterialName, "clay") ||
+            ContainsIgnoreCase(physicMaterialName, "ceramic") ||
+            ContainsIgnoreCase(physicMaterialName, "sand") ||
+            ContainsIgnoreCase(physicMaterialName, "dirt") ||
+            ContainsIgnoreCase(physicMaterialName, "mud"))
+        {
+            return HarvestMaterialKind.ClayAndCeramic;
+        }
+
+        if (ContainsIgnoreCase(physicMaterialName, "plastic") ||
+            ContainsIgnoreCase(physicMaterialName, "rubber"))
+        {
+            return HarvestMaterialKind.Plastic;
+        }
+
+        if (ContainsIgnoreCase(physicMaterialName, "glass"))
+        {
+            return HarvestMaterialKind.Glass;
+        }
+
+        return HarvestMaterialKind.None;
+    }
+
+    private static HarvestPropArchetype DetectPropArchetype(
+        TargetInspectionSnapshot s,
+        HarvestMaterialKind material,
+        TreeSubSpecies subSpecies)
+    {
+        switch (material)
+        {
+            case HarvestMaterialKind.Wood:
+                if (subSpecies != TreeSubSpecies.None)
+                {
+                    return HarvestHudTextTable.GetDefaultArchetype(material, subSpecies);
+                }
+
+                if (ContainsAnyIdentity(s, "stump", "log", "branch", "driftwood", "trunk", "root", "roots", "deadwood", "firewood", "stick"))
+                {
+                    return HarvestPropArchetype.LogOrBranch;
+                }
+
+                if (ContainsAnyIdentity(s, "fence", "palisade", "barricade", "gate_wood", "sign_wood", "signpost", "noticeboard", "post"))
+                {
+                    return HarvestPropArchetype.WoodFence;
+                }
+
+                if (ContainsAnyIdentity(s, "table", "chair", "bench", "stool", "shelf", "bookshelf", "bookcase", "wardrobe", "cupboard", "dresser", "cabinet", "desk", "counter", "bedframe", "bed_deco", "bunk", "furniture"))
+                {
+                    return HarvestPropArchetype.WoodFurniture;
+                }
+
+                if (ContainsAnyIdentity(s, "dock", "pier", "jetty", "piling", "wreck", "hull", "boathull", "mast", "rowboat", "canoe", "kayak", "dinghy", "shack", "hut", "cabin", "shed", "scaffolding", "fl_foundation", "fl_pillar", "fl_roof", "flotsam", "walkway_wood", "bridge_plank", "wagon"))
+                {
+                    return HarvestPropArchetype.DockOrWreck;
+                }
+
+                return HarvestPropArchetype.WoodProp;
+
+            case HarvestMaterialKind.Crate:
+                if (ContainsAnyIdentity(s, "barrel", "cask", "keg", "tub_wood"))
+                {
+                    return HarvestPropArchetype.WoodBarrel;
+                }
+
+                return HarvestPropArchetype.WoodCrate;
+
+            case HarvestMaterialKind.Foliage:
+                if (ContainsAnyIdentity(s, "bamboo", "reed", "cane", "cattail", "bulrush"))
+                {
+                    return HarvestPropArchetype.BambooOrReed;
+                }
+
+                if (ContainsAnyIdentity(s, "kelp", "seaweed", "algae", "algea", "sponge", "seagrass", "sea_grass", "anemone", "seafan", "sea_fan", "sea_fern"))
+                {
+                    return HarvestPropArchetype.SeaPlant;
+                }
+
+                return HarvestPropArchetype.BushOrFoliage;
+
+            case HarvestMaterialKind.Stone:
+                if (ContainsAnyIdentity(s, "coral", "reef", "clam", "shell", "barnacle", "oyster", "elkhorn"))
+                {
+                    return HarvestPropArchetype.CoralOrReef;
+                }
+
+                return HarvestPropArchetype.RockOrStone;
+
+            case HarvestMaterialKind.ClayAndCeramic:
+                return HarvestPropArchetype.ClayOrPottery;
+
+            case HarvestMaterialKind.Metal:
+                if (ContainsAnyIdentity(s, "barrel", "drum", "oildrum", "oil_drum", "canister", "propane", "gas_tank", "gastank", "tank_metal", "cylinder_metal", "oilcan"))
+                {
+                    return HarvestPropArchetype.MetalBarrel;
+                }
+
+                if (ContainsAnyIdentity(s, "pipe", "valve", "duct", "flange", "manifold", "hydrant", "exhaust", "muffler", "boiler"))
+                {
+                    return HarvestPropArchetype.PipeOrValve;
+                }
+
+                if (ContainsAnyIdentity(s, "car_", "truck_", "vehicle", "forklift", "tractor", "airplane", "cockpit", "bus_", "van_", "bike", "bicycle", "motorcycle", "scooter", "cart", "trolley", "wheelbarrow", "chassis", "fender", "bumper"))
+                {
+                    return HarvestPropArchetype.VehicleWreck;
+                }
+
+                return HarvestPropArchetype.ScrapMetal;
+
+            case HarvestMaterialKind.TechScrap:
+                return HarvestPropArchetype.TechScrap;
+
+            case HarvestMaterialKind.Fabric:
+                return HarvestPropArchetype.FabricOrRope;
+
+            case HarvestMaterialKind.Plastic:
+                if (ContainsAnyIdentity(s, "buoy", "lifebuoy", "life_buoy", "life_ring", "tire", "tyre", "fender_boat", "float_deco", "floatie", "liferaft"))
+                {
+                    return HarvestPropArchetype.BuoyOrTire;
+                }
+
+                return HarvestPropArchetype.PlasticWaste;
+
+            case HarvestMaterialKind.Glass:
+                return HarvestPropArchetype.GlassOrWindow;
+
+            default:
+                return HarvestPropArchetype.Generic;
+        }
     }
 
     private static bool IsPlayerRaftOrPlacedObject(TargetInspectionSnapshot s)
@@ -750,9 +1411,9 @@ public static class HarvestSafetyClassifier
             return true;
         }
 
-        if (ContainsIgnoreCase(s.ShaderName, "Water") ||
-            ContainsIgnoreCase(s.ShaderName, "Ocean") ||
-            ContainsIgnoreCase(s.ShaderName, "Skybox"))
+        if (ContainsShaderToken(s, "Water") ||
+            ContainsShaderToken(s, "Ocean") ||
+            ContainsShaderToken(s, "Skybox"))
         {
             return true;
         }
@@ -762,7 +1423,8 @@ public static class HarvestSafetyClassifier
             string kw = SystemObjectKeywords[i];
             if (ContainsIgnoreCase(s.ObjectName, kw) ||
                 ContainsIgnoreCase(s.ParentName, kw) ||
-                ContainsIgnoreCase(s.MeshName, kw))
+                ContainsIgnoreCase(s.MeshName, kw) ||
+                ContainsInList(s.AdditionalMeshNames, kw))
             {
                 return true;
             }
@@ -801,7 +1463,8 @@ public static class HarvestSafetyClassifier
         {
             string kw = TerrainGroundKeywords[i];
             if (ContainsIgnoreCase(s.ObjectName, kw) ||
-                ContainsIgnoreCase(s.MeshName, kw))
+                ContainsIgnoreCase(s.MeshName, kw) ||
+                ContainsInList(s.AdditionalMeshNames, kw))
             {
                 return true;
             }
@@ -878,12 +1541,17 @@ public static class HarvestSafetyClassifier
             return HarvestMaterialKind.Plastic;
         }
 
-        // Genel "barrel" ayrımı: metal/yakıt varili -> Metal, ahşap/fıçı varil -> Crate
+        // Genel "barrel" ayrımı: metal/yakıt varili -> Metal, plastik -> Plastic, ahşap/fıçı varil -> Crate
         if (ContainsAnyIdentity(s, "barrel"))
         {
             if (ContainsAnyIdentity(s, "metal", "oil", "fuel", "rust", "iron", "steel", "gas"))
             {
                 return HarvestMaterialKind.Metal;
+            }
+
+            if (ContainsAnyIdentity(s, "plastic", "blue_drum"))
+            {
+                return HarvestMaterialKind.Plastic;
             }
 
             return HarvestMaterialKind.Crate;
@@ -895,16 +1563,34 @@ public static class HarvestSafetyClassifier
             return HarvestMaterialKind.Crate;
         }
 
+        // Elektronik Hurda (sokak lambası, güneş paneli, sigorta kutusu, dekoratif cihazlar)
+        if (MatchesAnyKeyword(s, TechScrapKeywords))
+        {
+            return HarvestMaterialKind.TechScrap;
+        }
+
         // Metal / Hurda / Boru / Konteyner / Araç Enkazı
         if (MatchesAnyKeyword(s, MetalKeywords))
         {
             return HarvestMaterialKind.Metal;
         }
 
-        // Kaya / Taş / Beton / Tuğla
+        // Kil / Seramik / Çömlek / Kum Torbası / Hasır Sepet
+        if (MatchesAnyKeyword(s, ClayAndCeramicKeywords))
+        {
+            return HarvestMaterialKind.ClayAndCeramic;
+        }
+
+        // Kaya / Taş / Beton / Tuğla / Mercan
         if (MatchesAnyKeyword(s, StoneKeywords))
         {
             return HarvestMaterialKind.Stone;
+        }
+
+        // Kumaş / Çadır / Tente / Hamak / Halat / Ağ
+        if (MatchesAnyKeyword(s, FabricKeywords))
+        {
+            return HarvestMaterialKind.Fabric;
         }
 
         // Ağaç alt türü açıkça eşleştiyse ve çalı değilse doğrudan Ahşap kabul edilir
@@ -913,7 +1599,7 @@ public static class HarvestSafetyClassifier
             return HarvestMaterialKind.Wood;
         }
 
-        // Çalı / Bitki / Bambu / Sarmaşık
+        // Çalı / Bitki / Bambu / Sarmaşık / Deniz Bitkisi
         if (MatchesAnyKeyword(s, FoliageKeywords))
         {
             return HarvestMaterialKind.Foliage;
@@ -929,6 +1615,13 @@ public static class HarvestSafetyClassifier
         if (EqualsIgnoreCase(s.Tag, "Tree"))
         {
             return HarvestMaterialKind.Wood;
+        }
+
+        // PhysicMaterial doğrudan eşleşmesi (jenerik isimli sahne nesnelerinde yüksek doğruluk)
+        HarvestMaterialKind fromPhysic = InferFromPhysicMaterial(s.PhysicMaterialName);
+        if (fromPhysic != HarvestMaterialKind.None)
+        {
+            return fromPhysic;
         }
 
         return HarvestMaterialKind.None;
@@ -983,7 +1676,10 @@ public static class HarvestSafetyClassifier
                 ContainsIgnoreCase(s.ParentName, kw) ||
                 ContainsIgnoreCase(s.MeshName, kw) ||
                 ContainsIgnoreCase(s.MaterialName, kw) ||
-                ContainsIgnoreCase(s.HierarchyPath, kw))
+                ContainsIgnoreCase(s.PhysicMaterialName, kw) ||
+                ContainsIgnoreCase(s.HierarchyPath, kw) ||
+                ContainsInList(s.AdditionalMeshNames, kw) ||
+                ContainsInList(s.AdditionalMaterialNames, kw))
             {
                 return true;
             }
@@ -1001,7 +1697,11 @@ public static class HarvestSafetyClassifier
                 ContainsIgnoreCase(s.ParentName, kw) ||
                 ContainsIgnoreCase(s.MeshName, kw) ||
                 ContainsIgnoreCase(s.MaterialName, kw) ||
-                ContainsIgnoreCase(s.ShaderName, kw))
+                ContainsIgnoreCase(s.ShaderName, kw) ||
+                ContainsIgnoreCase(s.PhysicMaterialName, kw) ||
+                ContainsInList(s.AdditionalMeshNames, kw) ||
+                ContainsInList(s.AdditionalMaterialNames, kw) ||
+                ContainsInList(s.AdditionalShaderNames, kw))
             {
                 return true;
             }
@@ -1018,7 +1718,31 @@ public static class HarvestSafetyClassifier
             if (ContainsIgnoreCase(s.ObjectName, kw) ||
                 ContainsIgnoreCase(s.ParentName, kw) ||
                 ContainsIgnoreCase(s.MeshName, kw) ||
-                ContainsIgnoreCase(s.MaterialName, kw))
+                ContainsIgnoreCase(s.MaterialName, kw) ||
+                ContainsIgnoreCase(s.PhysicMaterialName, kw) ||
+                ContainsInList(s.AdditionalMeshNames, kw) ||
+                ContainsInList(s.AdditionalMaterialNames, kw))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ContainsShaderToken(TargetInspectionSnapshot s, string token) =>
+        ContainsIgnoreCase(s.ShaderName, token) || ContainsInList(s.AdditionalShaderNames, token);
+
+    private static bool ContainsInList(IReadOnlyList<string>? list, string needle)
+    {
+        if (list == null || list.Count == 0)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (ContainsIgnoreCase(list[i], needle))
             {
                 return true;
             }

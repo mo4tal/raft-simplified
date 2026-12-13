@@ -9,11 +9,13 @@ namespace RaftSimplified.HarvestEverything.Runtime;
 
 /// <summary>
 /// Raycast ile vurulan bir Collider'dan mantıksal dekoratif nesne kökünü (prop root) bulur
-/// ve sıfır sahne taramasıyla yalnızca hedef nesne üzerinde inceleme kesiti (TargetInspectionSnapshot) üretir.
+/// ve sıfır sahne taramasıyla çoklu mesh, çoklu materyal ve PhysicMaterial kimliklerini
+/// tek geçişte çıkarıp önbelleğe alır (ilk inceleme sonrası 0 B/frame).
 /// </summary>
 internal static class TargetHierarchyResolver
 {
     private const int MaxColliderRootCacheSize = 2048;
+    private const int MaxExtraIdentityTokens = 20;
 
     private static readonly Dictionary<int, Transform?> ColliderToRootCache = new(256);
     private static readonly Queue<int> ColliderCacheOrder = new(256);
@@ -21,7 +23,11 @@ internal static class TargetHierarchyResolver
     private static readonly List<Renderer> RendererScratch = new(32);
     private static readonly List<Collider> ColliderScratch = new(16);
     private static readonly List<Component> ComponentScratch = new(32);
+    private static readonly List<Material> MaterialScratch = new(8);
     private static readonly List<string> ComponentNamesScratch = new(24);
+    private static readonly List<string> ExtraMeshNamesScratch = new(16);
+    private static readonly List<string> ExtraMaterialNamesScratch = new(16);
+    private static readonly List<string> ExtraShaderNamesScratch = new(8);
     private static readonly StringBuilder PathBuilder = new(160);
 
     public static void ClearCache()
@@ -31,7 +37,11 @@ internal static class TargetHierarchyResolver
         RendererScratch.Clear();
         ColliderScratch.Clear();
         ComponentScratch.Clear();
+        MaterialScratch.Clear();
         ComponentNamesScratch.Clear();
+        ExtraMeshNamesScratch.Clear();
+        ExtraMaterialNamesScratch.Clear();
+        ExtraShaderNamesScratch.Clear();
     }
 
     public static Transform? ResolvePropRoot(Collider? hitCollider)
@@ -73,7 +83,9 @@ internal static class TargetHierarchyResolver
             return start;
         }
 
-        // 1. LODGroup kökü varsa (Landmark sınırının altında kalmak şartıyla!) en doğal prefab kökü odur
+        // 1. LODGroup kökü varsa (Landmark sınırının altında kalmak şartıyla!) en doğal prefab kökü odur.
+        // Eğer enclosing LODGroup maxAllowedRenderers sınırını aşıyorsa (örn. ada bina kümesi),
+        // başarısız olmak yerine vurulan alt dekoratif düğüme temizce düşeriz.
         int maxAllowedRenderers = (Plugin.Settings != null && Plugin.Settings.CachedAllowLargeStructures) ? 80 : 36;
         LODGroup? lodGroup = FindNearestLodGroupBelow(start, stopParent);
         if (lodGroup != null &&
@@ -119,7 +131,95 @@ internal static class TargetHierarchyResolver
             currentRenderers = parentRenderers;
         }
 
+        // 3. Tek mesh'li alt parça (masa ayağı, kasa kapağı, dolap kapısı vb.) ise ve hemen üstündeki
+        // ebeveyn kompakt bir dekoratif nesneyse (parentRenderers <= 8, küçük bounds, korunan bileşen yok),
+        // bütünleşik prop köküne yüksel.
+        if (currentRenderers == 1)
+        {
+            Transform? parent = current.parent;
+            if (parent != null &&
+                parent != stopParent &&
+                parent.GetComponent<Landmark>() == null &&
+                !IsProtectedBoundaryTransform(parent) &&
+                !HarvestSafetyClassifier.IsProtectedUnityTag(SafeGetTag(parent.gameObject)) &&
+                IsCompactDecorativeParent(parent, stopParent))
+            {
+                return parent;
+            }
+        }
+
         return current;
+    }
+
+    private static bool IsCompactDecorativeParent(Transform candidateParent, Transform? stopExclusiveLandmark)
+    {
+        RendererScratch.Clear();
+        candidateParent.GetComponentsInChildren(true, RendererScratch);
+        int parentRenderers = 0;
+        bool hasBounds = false;
+        Bounds combined = default;
+
+        for (int i = 0; i < RendererScratch.Count; i++)
+        {
+            Renderer r = RendererScratch[i];
+            if (r == null || r is ParticleSystemRenderer)
+            {
+                continue;
+            }
+
+            parentRenderers++;
+            if (parentRenderers > 8)
+            {
+                RendererScratch.Clear();
+                return false;
+            }
+
+            Bounds rb = r.bounds;
+            if (r.enabled && (rb.size.x > 0.001f || rb.size.y > 0.001f || rb.size.z > 0.001f))
+            {
+                if (!hasBounds)
+                {
+                    combined = rb;
+                    hasBounds = true;
+                }
+                else
+                {
+                    combined.Encapsulate(rb);
+                }
+            }
+        }
+
+        RendererScratch.Clear();
+        if (parentRenderers < 2 || !hasBounds)
+        {
+            return false;
+        }
+
+        float maxHorizontal = Math.Max(combined.size.x, combined.size.z);
+        float volume = combined.size.x * combined.size.y * combined.size.z;
+        if (maxHorizontal > 6.0f || combined.size.y > 6.5f || volume > 36f)
+        {
+            return false;
+        }
+
+        InspectBoundedHierarchyCategories(
+            candidateParent,
+            stopExclusiveLandmark,
+            out bool hasRaftOrBlock,
+            out bool hasPlayerOrAi,
+            out bool hasVehicle,
+            out bool hasStoryOrQuest,
+            out bool hasVanillaHarvestOrLoot,
+            out bool hasCameraLightOrUi,
+            out bool hasTerrain);
+
+        return !hasRaftOrBlock &&
+               !hasPlayerOrAi &&
+               !hasVehicle &&
+               !hasStoryOrQuest &&
+               !hasVanillaHarvestOrLoot &&
+               !hasCameraLightOrUi &&
+               !hasTerrain;
     }
 
     private static LODGroup? FindNearestLodGroupBelow(Transform start, Transform? stopExclusive)
@@ -170,11 +270,17 @@ internal static class TargetHierarchyResolver
             hasTerrain = true;
         }
 
-        // Çarpıştırıcı durumu
+        // Çarpıştırıcı durumu ve PhysicMaterial kimliği
         ColliderScratch.Clear();
         propRoot.GetComponentsInChildren(true, ColliderScratch);
         bool hasSolidCollider = hitCollider != null && !hitCollider.isTrigger;
         bool hasAnyTrigger = hitCollider != null && hitCollider.isTrigger;
+        string physicMaterialName = string.Empty;
+
+        if (hitCollider != null && hitCollider.sharedMaterial != null)
+        {
+            physicMaterialName = hitCollider.sharedMaterial.name ?? string.Empty;
+        }
 
         for (int i = 0; i < ColliderScratch.Count; i++)
         {
@@ -192,10 +298,18 @@ internal static class TargetHierarchyResolver
             {
                 hasSolidCollider = true;
             }
+
+            if (physicMaterialName.Length == 0 && col.sharedMaterial != null)
+            {
+                physicMaterialName = col.sharedMaterial.name ?? string.Empty;
+            }
         }
 
-        // Görünür mesh renderer'lar, mesh/materyal/shader kimliği ve birleşik Bounds
+        // Görünür tüm child Renderer'lar, TÜM mesh/sharedMaterials/shader kimlikleri ve birleşik Bounds
         RendererScratch.Clear();
+        ExtraMeshNamesScratch.Clear();
+        ExtraMaterialNamesScratch.Clear();
+        ExtraShaderNamesScratch.Clear();
         propRoot.GetComponentsInChildren(true, RendererScratch);
 
         int validRendererCount = 0;
@@ -228,35 +342,76 @@ internal static class TargetHierarchyResolver
                 }
             }
 
-            if (meshName.Length == 0)
+            // Mesh kimliği (ilk + ek benzersiz mesh adları)
+            string currentMesh = string.Empty;
+            if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null)
             {
-                if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null)
+                currentMesh = smr.sharedMesh.name ?? string.Empty;
+            }
+            else
+            {
+                MeshFilter? mf = r.GetComponent<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null)
                 {
-                    meshName = smr.sharedMesh.name ?? string.Empty;
-                }
-                else
-                {
-                    MeshFilter? mf = r.GetComponent<MeshFilter>();
-                    if (mf != null && mf.sharedMesh != null)
-                    {
-                        meshName = mf.sharedMesh.name ?? string.Empty;
-                    }
+                    currentMesh = mf.sharedMesh.name ?? string.Empty;
                 }
             }
 
-            if (materialName.Length == 0)
+            if (currentMesh.Length > 0)
             {
-                Material? sharedMat = r.sharedMaterial;
-                if (sharedMat != null)
+                if (meshName.Length == 0)
                 {
-                    materialName = sharedMat.name ?? string.Empty;
-                    if (sharedMat.shader != null)
+                    meshName = currentMesh;
+                }
+                else if (!string.Equals(meshName, currentMesh, StringComparison.OrdinalIgnoreCase))
+                {
+                    AddUniqueLimited(ExtraMeshNamesScratch, currentMesh, MaxExtraIdentityTokens);
+                }
+            }
+
+            // Tüm sharedMaterials (sıfır tahsisli Renderer.GetSharedMaterials listesi ile)
+            MaterialScratch.Clear();
+            r.GetSharedMaterials(MaterialScratch);
+            for (int m = 0; m < MaterialScratch.Count; m++)
+            {
+                Material? sharedMat = MaterialScratch[m];
+                if (sharedMat == null)
+                {
+                    continue;
+                }
+
+                string matName = sharedMat.name ?? string.Empty;
+                if (matName.Length > 0)
+                {
+                    if (materialName.Length == 0)
                     {
-                        shaderName = sharedMat.shader.name ?? string.Empty;
+                        materialName = matName;
+                    }
+                    else if (!string.Equals(materialName, matName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        AddUniqueLimited(ExtraMaterialNamesScratch, matName, MaxExtraIdentityTokens);
+                    }
+                }
+
+                if (sharedMat.shader != null)
+                {
+                    string shName = sharedMat.shader.name ?? string.Empty;
+                    if (shName.Length > 0)
+                    {
+                        if (shaderName.Length == 0)
+                        {
+                            shaderName = shName;
+                        }
+                        else if (!string.Equals(shaderName, shName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            AddUniqueLimited(ExtraShaderNamesScratch, shName, MaxExtraIdentityTokens);
+                        }
                     }
                 }
             }
         }
+
+        MaterialScratch.Clear();
 
         if (!hasBounds)
         {
@@ -283,6 +438,13 @@ internal static class TargetHierarchyResolver
         ColliderScratch.Clear();
         RendererScratch.Clear();
 
+        string[] extraMeshNames = ExtraMeshNamesScratch.Count > 0 ? ExtraMeshNamesScratch.ToArray() : Array.Empty<string>();
+        string[] extraMaterialNames = ExtraMaterialNamesScratch.Count > 0 ? ExtraMaterialNamesScratch.ToArray() : Array.Empty<string>();
+        string[] extraShaderNames = ExtraShaderNamesScratch.Count > 0 ? ExtraShaderNamesScratch.ToArray() : Array.Empty<string>();
+        ExtraMeshNamesScratch.Clear();
+        ExtraMaterialNamesScratch.Clear();
+        ExtraShaderNamesScratch.Clear();
+
         string[] componentNames = CollectComponentTypeNames(propRoot);
         string hierarchyPath = BuildCompactHierarchyPath(propRoot);
         int layer = go.layer;
@@ -302,11 +464,16 @@ internal static class TargetHierarchyResolver
             MeshName = meshName,
             MaterialName = materialName,
             ShaderName = shaderName,
+            PhysicMaterialName = physicMaterialName,
+            AdditionalMeshNames = extraMeshNames,
+            AdditionalMaterialNames = extraMaterialNames,
+            AdditionalShaderNames = extraShaderNames,
             IsActiveInHierarchy = go.activeInHierarchy,
             HasSolidCollider = hasSolidCollider,
             IsTriggerOnly = !hasSolidCollider && hasAnyTrigger,
             HasRenderer = validRendererCount > 0,
             RendererCount = validRendererCount,
+            IsInsideLandmark = owningLandmark != null && propRoot != landmarkRoot,
             HasRaftOrBlockInHierarchy = hasRaftOrBlock,
             HasPlayerOrAiInHierarchy = hasPlayerOrAi,
             HasVehicleInHierarchy = hasVehicle,
@@ -423,8 +590,6 @@ internal static class TargetHierarchyResolver
             ref hasTerrain);
 
         // 2. Ata düğümleri tek geçişte tara — AMA Landmark kökünde KESİN OLARAK dur!
-        // Raft'ın tüm Landmark kökleri üzerinde PickupItem_Networked, ValidTerrainPointGenerator ve
-        // batık sallarda RaftLandmark bulunur; bunların ada içi çocuklara sızmasını engelliyoruz.
         Transform? curr = propRoot.parent;
         int depth = 0;
         while (curr != null && depth < 16)
@@ -511,6 +676,7 @@ internal static class TargetHierarchyResolver
                 case Network_Entity:
                 case Network_Entity_Redirect:
                 case NPC_Model:
+                case ResourceRegenerative:
                     hasPlayerOrAi = true;
                     break;
 
@@ -586,6 +752,24 @@ internal static class TargetHierarchyResolver
                     break;
             }
         }
+    }
+
+    private static void AddUniqueLimited(List<string> list, string value, int maxCount)
+    {
+        if (list.Count >= maxCount || string.IsNullOrEmpty(value))
+        {
+            return;
+        }
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (string.Equals(list[i], value, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+        }
+
+        list.Add(value);
     }
 
     private static int CountValidMeshRenderers(List<Renderer> list)
