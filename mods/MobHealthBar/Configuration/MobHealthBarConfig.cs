@@ -24,6 +24,8 @@ internal readonly struct CachedMobHudSettings
         bool showComboMultiplier,
         bool showKillBlowLinger,
         bool showStarvingDomesticAlert,
+        bool showPrecisionRulerTicks,
+        bool showTacticalTelemetry,
         HitDeltaDisplayMode hitDeltaMode,
         float chipHoldSeconds,
         float chipGlideSpeed,
@@ -43,6 +45,8 @@ internal readonly struct CachedMobHudSettings
         ShowComboMultiplier = showComboMultiplier;
         ShowKillBlowLinger = showKillBlowLinger;
         ShowStarvingDomesticAlert = showStarvingDomesticAlert;
+        ShowPrecisionRulerTicks = showPrecisionRulerTicks;
+        ShowTacticalTelemetry = showTacticalTelemetry;
         HitDeltaMode = hitDeltaMode;
         ChipHoldSeconds = chipHoldSeconds;
         ChipGlideSpeed = chipGlideSpeed;
@@ -76,6 +80,10 @@ internal readonly struct CachedMobHudSettings
     public bool ShowKillBlowLinger { get; }
 
     public bool ShowStarvingDomesticAlert { get; }
+
+    public bool ShowPrecisionRulerTicks { get; }
+
+    public bool ShowTacticalTelemetry { get; }
 
     public HitDeltaDisplayMode HitDeltaMode { get; }
 
@@ -219,8 +227,8 @@ internal sealed class MobHealthBarConfig
         HpFormat = config.Bind(
             "04. Gorunum ve Tipografi",
             "HpFormat",
-            HpTextFormat.CurrentAndMax,
-            "Sayısal can gösterimi: CurrentAndMax (85 / 100), CurrentOnly (85), Percentage (%85), CurrentMaxAndPercent (85 / 100 (%85)), Hidden (Gizli).");
+            HpTextFormat.DetailedPrecision,
+            "Sayısal can gösterimi: DetailedPrecision (85 / 100 (%85) ve kesirli 84.6 / 100 (%84.6) — varsayılan), CurrentAndMax (85 / 100), CurrentOnly (85), Percentage (%85), CurrentMaxAndPercent (85 / 100 (%85)), Hidden (Gizli).");
 
         HpPlacement = config.Bind(
             "04. Gorunum ve Tipografi",
@@ -251,6 +259,18 @@ internal sealed class MobHealthBarConfig
             "ShowKillBlowLinger",
             true,
             "Öldürücü darbede can barının aniden kaybolması yerine ~0.38 sn boyunca zarifçe boşalarak sönümlenmesini sağlar.");
+
+        ShowPrecisionRulerTicks = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "ShowPrecisionRulerTicks",
+            true,
+            "Maksimum cana göre dinamik ölçeklenen HP cetvel çentiklerini (10/25/50 HP bölücüler, Boss faz çizgileri ve %20 kritik işaret) gösterir.");
+
+        ShowTacticalTelemetry = config.Bind(
+            "04. Gorunum ve Tipografi",
+            "ShowTacticalTelemetry",
+            true,
+            "Yakın hassasiyet kademesinde (ClosePrecision) bar altında mesafe (ör. 3.2 m) ve çatışmada tahmini kalan vuruş (~3 vuruş) satırını gösterir.");
 
         HitDeltaMode = config.Bind(
             "04. Gorunum ve Tipografi",
@@ -287,7 +307,7 @@ internal sealed class MobHealthBarConfig
             "NearScale",
             0.96f,
             new ConfigDescription(
-                "Yakın mesafedeki bar ölçeği.",
+                "Eski doğrusal modda (ScaleCurveMode = LegacyLinear) yakın mesafedeki bar ölçeği.",
                 new AcceptableValueRange<float>(0.70f, 1.50f)));
 
         FarScale = config.Bind(
@@ -295,7 +315,7 @@ internal sealed class MobHealthBarConfig
             "FarScale",
             0.68f,
             new ConfigDescription(
-                "Uzak mesafedeki bar ölçeği.",
+                "Eski doğrusal modda (ScaleCurveMode = LegacyLinear) uzak mesafedeki bar ölçeği.",
                 new AcceptableValueRange<float>(0.45f, 1.20f)));
 
         BarOpacity = config.Bind(
@@ -305,6 +325,66 @@ internal sealed class MobHealthBarConfig
             new ConfigDescription(
                 "Can barı genel saydamlık katsayısı (0.35 = çok şeffaf, 1.00 = opak).",
                 new AcceptableValueRange<float>(0.35f, 1.00f)));
+
+        ScaleCurveMode = config.Bind(
+            "05. 3B Perspektif Olcekleme",
+            "ScaleCurveMode",
+            MobScaleCurveMode.Perspective3D,
+            "Mesafe ölçekleme eğrisi: Perspective3D (3B bloklarla orantılı gerçek iğne-deliği perspektif — varsayılan) veya LegacyLinear (eski doğrusal ölçek).");
+
+        PerspectiveReferenceDistance = config.Bind(
+            "05. 3B Perspektif Olcekleme",
+            "PerspectiveReferenceDistance",
+            2.6f,
+            new ConfigDescription(
+                "3B perspektif eğrisinde PerspectiveCloseScale değerine ulaşılan referans mesafe (metre).",
+                new AcceptableValueRange<float>(0.6f, 12.0f)));
+
+        PerspectiveSoftOffset = config.Bind(
+            "05. 3B Perspektif Olcekleme",
+            "PerspectiveSoftOffset",
+            1.15f,
+            new ConfigDescription(
+                "Çok yakın mesafede hiperbolik büyümeyi yumuşatan perspektif taban payı (metre).",
+                new AcceptableValueRange<float>(0.20f, 6.0f)));
+
+        PerspectiveExponent = config.Bind(
+            "05. 3B Perspektif Olcekleme",
+            "PerspectiveExponent",
+            0.88f,
+            new ConfigDescription(
+                "Hiperbolik 3B perspektif düşüş üssü (1.0 = saf 1/d optik düşüş, 0.88 = okunabilirlik dengeli).",
+                new AcceptableValueRange<float>(0.35f, 1.35f)));
+
+        PerspectiveCloseScale = config.Bind(
+            "05. 3B Perspektif Olcekleme",
+            "PerspectiveCloseScale",
+            1.08f,
+            new ConfigDescription(
+                "Referans mesafedeki (2.6m) hedef bar ölçeği.",
+                new AcceptableValueRange<float>(0.65f, 1.85f)));
+
+        PerspectiveMaxCloseScale = config.Bind(
+            "05. 3B Perspektif Olcekleme",
+            "PerspectiveMaxCloseScale",
+            1.42f,
+            new ConfigDescription(
+                "Çok yakın mesafede (1–2m) barın ulaşabileceği üst ölçek sınırı.",
+                new AcceptableValueRange<float>(0.85f, 2.20f)));
+
+        PerspectiveFarMinScale = config.Bind(
+            "05. 3B Perspektif Olcekleme",
+            "PerspectiveFarMinScale",
+            0.28f,
+            new ConfigDescription(
+                "Uzak mesafede barın düşebileceği alt ölçek sınırı.",
+                new AcceptableValueRange<float>(0.18f, 0.85f)));
+
+        EnableFovCompensation = config.Bind(
+            "05. 3B Perspektif Olcekleme",
+            "EnableFovCompensation",
+            true,
+            "Kamera dikey görüş açısı (FOV) 60° dışına çıktığında bar boyutunu 3B perspektifle orantılı tutar.");
 
         RefreshCachedOptions();
     }
@@ -355,6 +435,10 @@ internal sealed class MobHealthBarConfig
 
     public ConfigEntry<bool> ShowKillBlowLinger { get; }
 
+    public ConfigEntry<bool> ShowPrecisionRulerTicks { get; }
+
+    public ConfigEntry<bool> ShowTacticalTelemetry { get; }
+
     public ConfigEntry<HitDeltaDisplayMode> HitDeltaMode { get; }
 
     public ConfigEntry<float> ChipHoldSeconds { get; }
@@ -368,6 +452,22 @@ internal sealed class MobHealthBarConfig
     public ConfigEntry<float> FarScale { get; }
 
     public ConfigEntry<float> BarOpacity { get; }
+
+    public ConfigEntry<MobScaleCurveMode> ScaleCurveMode { get; }
+
+    public ConfigEntry<float> PerspectiveReferenceDistance { get; }
+
+    public ConfigEntry<float> PerspectiveSoftOffset { get; }
+
+    public ConfigEntry<float> PerspectiveExponent { get; }
+
+    public ConfigEntry<float> PerspectiveCloseScale { get; }
+
+    public ConfigEntry<float> PerspectiveMaxCloseScale { get; }
+
+    public ConfigEntry<float> PerspectiveFarMinScale { get; }
+
+    public ConfigEntry<bool> EnableFovCompensation { get; }
 
     public MobVisibilityOptions VisibilityOptions => _cachedVisibilityOptions;
 
@@ -398,7 +498,16 @@ internal sealed class MobHealthBarConfig
             farScale: far,
             nearScaleDistance: 4.5f,
             fadeStartRatio: 0.68f,
-            showStarvingDomesticAlert: ShowStarvingDomesticAlert.Value);
+            showStarvingDomesticAlert: ShowStarvingDomesticAlert.Value,
+            scaleCurveMode: ScaleCurveMode.Value,
+            perspectiveReferenceDistance: PerspectiveReferenceDistance.Value,
+            perspectiveSoftOffset: PerspectiveSoftOffset.Value,
+            perspectiveExponent: PerspectiveExponent.Value,
+            perspectiveCloseScale: PerspectiveCloseScale.Value,
+            perspectiveMaxCloseScale: PerspectiveMaxCloseScale.Value,
+            perspectiveFarMinScale: PerspectiveFarMinScale.Value,
+            enableFovCompensation: EnableFovCompensation.Value,
+            uiScaleMultiplier: uiScale);
 
         _cachedHudSettings = new CachedMobHudSettings(
             enabled: Enabled.Value,
@@ -415,6 +524,8 @@ internal sealed class MobHealthBarConfig
             showComboMultiplier: ShowComboMultiplier.Value,
             showKillBlowLinger: ShowKillBlowLinger.Value,
             showStarvingDomesticAlert: ShowStarvingDomesticAlert.Value,
+            showPrecisionRulerTicks: ShowPrecisionRulerTicks.Value,
+            showTacticalTelemetry: ShowTacticalTelemetry.Value,
             hitDeltaMode: HitDeltaMode.Value,
             chipHoldSeconds: ChipHoldSeconds.Value,
             chipGlideSpeed: ChipGlideSpeed.Value,

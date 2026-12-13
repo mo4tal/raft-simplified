@@ -27,7 +27,16 @@ public readonly struct MobVisibilityOptions
         float farScale = 0.74f,
         float nearScaleDistance = 4.5f,
         float fadeStartRatio = 0.68f,
-        bool showStarvingDomesticAlert = true)
+        bool showStarvingDomesticAlert = true,
+        MobScaleCurveMode scaleCurveMode = MobScaleCurveMode.Perspective3D,
+        float perspectiveReferenceDistance = 2.6f,
+        float perspectiveSoftOffset = 1.15f,
+        float perspectiveExponent = 0.88f,
+        float perspectiveCloseScale = 1.08f,
+        float perspectiveMaxCloseScale = 1.42f,
+        float perspectiveFarMinScale = 0.28f,
+        bool enableFovCompensation = true,
+        float uiScaleMultiplier = 1.0f)
     {
         MaxDistance = Math.Max(4f, maxDistance);
         BossMaxDistance = Math.Max(MaxDistance, bossMaxDistance);
@@ -44,6 +53,16 @@ public readonly struct MobVisibilityOptions
         NearScaleDistance = Math.Clamp(nearScaleDistance, 0.5f, MaxDistance * 0.5f);
         FadeStartRatio = Math.Clamp(fadeStartRatio, 0.25f, 0.95f);
         ShowStarvingDomesticAlert = showStarvingDomesticAlert;
+
+        ScaleCurveMode = scaleCurveMode;
+        PerspectiveReferenceDistance = Math.Clamp(perspectiveReferenceDistance, 0.5f, 15.0f);
+        PerspectiveSoftOffset = Math.Clamp(perspectiveSoftOffset, 0.15f, 6.0f);
+        PerspectiveExponent = Math.Clamp(perspectiveExponent, 0.30f, 1.50f);
+        PerspectiveCloseScale = Math.Clamp(perspectiveCloseScale, 0.50f, 2.00f);
+        PerspectiveMaxCloseScale = Math.Clamp(perspectiveMaxCloseScale, PerspectiveCloseScale, 2.50f);
+        PerspectiveFarMinScale = Math.Clamp(perspectiveFarMinScale, 0.15f, PerspectiveCloseScale);
+        EnableFovCompensation = enableFovCompensation;
+        UiScaleMultiplier = Math.Clamp(uiScaleMultiplier, 0.65f, 1.75f);
     }
 
     public float MaxDistance { get; }
@@ -76,6 +95,24 @@ public readonly struct MobVisibilityOptions
 
     public bool ShowStarvingDomesticAlert { get; }
 
+    public MobScaleCurveMode ScaleCurveMode { get; }
+
+    public float PerspectiveReferenceDistance { get; }
+
+    public float PerspectiveSoftOffset { get; }
+
+    public float PerspectiveExponent { get; }
+
+    public float PerspectiveCloseScale { get; }
+
+    public float PerspectiveMaxCloseScale { get; }
+
+    public float PerspectiveFarMinScale { get; }
+
+    public bool EnableFovCompensation { get; }
+
+    public float UiScaleMultiplier { get; }
+
     public static MobVisibilityOptions Default => new();
 }
 
@@ -97,7 +134,8 @@ public readonly struct MobCandidateInput
         MobDynamicTrait traits = MobDynamicTrait.None,
         bool isTamedDomestic = true,
         bool isDeathLingering = false,
-        float deathLingerNormalized = 1f)
+        float deathLingerNormalized = 1f,
+        float cameraVerticalFovDegrees = 60f)
     {
         Category = category;
         CurrentHp = currentHp;
@@ -112,6 +150,7 @@ public readonly struct MobCandidateInput
         IsTamedDomestic = isTamedDomestic;
         IsDeathLingering = isDeathLingering;
         DeathLingerNormalized = deathLingerNormalized;
+        CameraVerticalFovDegrees = cameraVerticalFovDegrees;
     }
 
     public MobCategory Category { get; }
@@ -139,6 +178,8 @@ public readonly struct MobCandidateInput
     public bool IsDeathLingering { get; }
 
     public float DeathLingerNormalized { get; }
+
+    public float CameraVerticalFovDegrees { get; }
 }
 
 /// <summary>
@@ -152,7 +193,8 @@ public readonly struct MobEvaluationResult
         float distanceScale,
         float distanceAlpha,
         bool isReticleTarget,
-        bool bypassBlockOcclusion = false)
+        bool bypassBlockOcclusion = false,
+        MobDetailLod detailLod = MobDetailLod.ClosePrecision)
     {
         IsVisible = isVisible;
         PriorityScore = priorityScore;
@@ -160,9 +202,10 @@ public readonly struct MobEvaluationResult
         DistanceAlpha = distanceAlpha;
         IsReticleTarget = isReticleTarget;
         BypassBlockOcclusion = bypassBlockOcclusion;
+        DetailLod = detailLod;
     }
 
-    public static MobEvaluationResult Hidden => new(false, 0f, 1f, 0f, false, false);
+    public static MobEvaluationResult Hidden => new(false, 0f, 1f, 0f, false, false, MobDetailLod.FarSilhouette);
 
     public bool IsVisible { get; }
 
@@ -175,6 +218,8 @@ public readonly struct MobEvaluationResult
     public bool IsReticleTarget { get; }
 
     public bool BypassBlockOcclusion { get; }
+
+    public MobDetailLod DetailLod { get; }
 }
 
 /// <summary>
@@ -183,6 +228,9 @@ public readonly struct MobEvaluationResult
 public static class MobVisibilityEvaluator
 {
     public const float MinForwardDot = 0.05f;
+    public const float ReferenceVerticalFovDegrees = 60f;
+    public const float CloseLodMinScale = 0.76f;
+    public const float MidLodMinScale = 0.46f;
     private const float WoundedEpsilon = 0.01f;
 
     public static MobEvaluationResult Evaluate(in MobCandidateInput input, in MobVisibilityOptions options)
@@ -319,21 +367,44 @@ public static class MobVisibilityEvaluator
             return MobEvaluationResult.Hidden;
         }
 
-        float scale = ComputeDistanceScale(
-            distance,
-            options.NearScaleDistance,
-            effectiveMaxDist,
-            options.NearScale,
-            options.FarScale);
+        float scale;
+        if (options.ScaleCurveMode == MobScaleCurveMode.Perspective3D)
+        {
+            scale = ComputePerspectiveDistanceScale(
+                distance,
+                in options,
+                input.CameraVerticalFovDegrees,
+                profile.BodyScaleFactor);
 
-        if (input.Category == MobCategory.Boss)
-        {
-            scale *= 1.12f;
+            if (input.Category == MobCategory.Boss)
+            {
+                scale *= 1.05f;
+            }
+            else if (inReticleCone)
+            {
+                scale *= 1.035f;
+            }
         }
-        else if (inReticleCone)
+        else
         {
-            scale *= 1.035f;
+            scale = ComputeDistanceScale(
+                distance,
+                options.NearScaleDistance,
+                effectiveMaxDist,
+                options.NearScale,
+                options.FarScale);
+
+            if (input.Category == MobCategory.Boss)
+            {
+                scale *= 1.12f;
+            }
+            else if (inReticleCone)
+            {
+                scale *= 1.035f;
+            }
         }
+
+        MobDetailLod detailLod = ResolveDetailLod(scale, inReticleCone);
 
         float priority = ComputePriorityScore(
             input.Category,
@@ -355,7 +426,8 @@ public static class MobVisibilityEvaluator
             distanceScale: scale,
             distanceAlpha: alpha,
             isReticleTarget: inReticleCone,
-            bypassBlockOcclusion: bypassBlockOcclusion);
+            bypassBlockOcclusion: bypassBlockOcclusion,
+            detailLod: detailLod);
     }
 
     public static float EvaluateCriticalPulse(float timeSeconds, float frequency = 4.2f)
@@ -414,6 +486,76 @@ public static class MobVisibilityEvaluator
 
         float t = Math.Clamp((distance - nearDistance) / (maxDistance - nearDistance), 0f, 1f);
         return nearScale + (farScale - nearScale) * t;
+    }
+
+    /// <summary>
+    /// Kamera dikey görüş açısı (FOV) değiştiğinde barın 3B cisimlerle orantılı kalması için referans 60° FOV telafisi üretir.
+    /// </summary>
+    public static float ComputeFovCompensationFactor(float cameraVerticalFovDegrees, bool enableFovCompensation = true)
+    {
+        if (!enableFovCompensation ||
+            float.IsNaN(cameraVerticalFovDegrees) ||
+            float.IsInfinity(cameraVerticalFovDegrees) ||
+            cameraVerticalFovDegrees <= 0f)
+        {
+            return 1f;
+        }
+
+        const float DegToRad = MathF.PI / 180f;
+        float clampedFov = Math.Clamp(cameraVerticalFovDegrees, 35f, 120f);
+        float refTan = MathF.Tan(ReferenceVerticalFovDegrees * 0.5f * DegToRad);
+        float curTan = MathF.Tan(clampedFov * 0.5f * DegToRad);
+        return curTan > 0.0001f ? Math.Clamp(refTan / curTan, 0.55f, 1.45f) : 1f;
+    }
+
+    /// <summary>
+    /// Gerçek 3B iğne-deliği (pinhole) hiperbolik perspektif ölçeklemesi: yakında 3B Raft blokları/yaratıklarıyla
+    /// uyumlu biçimde büyür, uzaklaştıkça doğal ve kesintisiz biçimde küçülür.
+    /// </summary>
+    public static float ComputePerspectiveDistanceScale(
+        float distance,
+        in MobVisibilityOptions options,
+        float cameraVerticalFovDegrees = ReferenceVerticalFovDegrees,
+        float speciesBodyScale = 1.0f)
+    {
+        float safeDist = float.IsNaN(distance) || float.IsInfinity(distance)
+            ? options.PerspectiveReferenceDistance
+            : MathF.Max(0.35f, distance);
+
+        float fovFactor = ComputeFovCompensationFactor(cameraVerticalFovDegrees, options.EnableFovCompensation);
+        float bodyScale = float.IsNaN(speciesBodyScale) || float.IsInfinity(speciesBodyScale)
+            ? 1.0f
+            : Math.Clamp(speciesBodyScale, 0.70f, 1.40f);
+
+        float numerator = options.PerspectiveReferenceDistance + options.PerspectiveSoftOffset;
+        float denominator = safeDist + options.PerspectiveSoftOffset;
+        float ratio = denominator > 0.0001f ? (numerator / denominator) : 1f;
+
+        float rawScale = options.PerspectiveCloseScale *
+                         MathF.Pow(ratio, options.PerspectiveExponent) *
+                         fovFactor *
+                         bodyScale;
+
+        float clamped = Math.Clamp(rawScale, options.PerspectiveFarMinScale, options.PerspectiveMaxCloseScale);
+        return clamped * options.UiScaleMultiplier;
+    }
+
+    /// <summary>
+    /// Mesafe ölçeği ve nişangâh odaklanmasına göre 3 kademeli ayrıntı düzeyini (<see cref="MobDetailLod"/>) belirler.
+    /// </summary>
+    public static MobDetailLod ResolveDetailLod(float distanceScale, bool isReticleTarget)
+    {
+        if (isReticleTarget || distanceScale >= CloseLodMinScale)
+        {
+            return MobDetailLod.ClosePrecision;
+        }
+
+        if (distanceScale >= MidLodMinScale)
+        {
+            return MobDetailLod.MidTactical;
+        }
+
+        return MobDetailLod.FarSilhouette;
     }
 
     /// <summary>

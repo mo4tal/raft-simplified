@@ -44,6 +44,12 @@ public struct DamageChipState
 
     public int DisplayedHealDelta { get; private set; }
 
+    public int DisplayedDamageTenths { get; private set; }
+
+    public int DisplayedHealTenths { get; private set; }
+
+    public int LastHitDamageTenths { get; private set; }
+
     public int ComboHitCount { get; private set; }
 
     public bool IsInitialized => _isInitialized;
@@ -69,7 +75,7 @@ public struct DamageChipState
     {
         get
         {
-            if (_deltaDuration <= 0.0001f || _deltaTimer <= 0f || DisplayedDamageDelta <= 0)
+            if (_deltaDuration <= 0.0001f || _deltaTimer <= 0f || (DisplayedDamageTenths <= 0 && DisplayedDamageDelta <= 0))
             {
                 return 0f;
             }
@@ -84,7 +90,7 @@ public struct DamageChipState
     {
         get
         {
-            if (_healDeltaDuration <= 0.0001f || _healDeltaTimer <= 0f || DisplayedHealDelta <= 0)
+            if (_healDeltaDuration <= 0.0001f || _healDeltaTimer <= 0f || (DisplayedHealTenths <= 0 && DisplayedHealDelta <= 0))
             {
                 return 0f;
             }
@@ -131,6 +137,9 @@ public struct DamageChipState
         HoldTimer = 0f;
         DisplayedDamageDelta = 0;
         DisplayedHealDelta = 0;
+        DisplayedDamageTenths = 0;
+        DisplayedHealTenths = 0;
+        LastHitDamageTenths = 0;
         ComboHitCount = 0;
         _flashTimer = 0f;
         _flashDuration = DefaultFlashDurationSeconds;
@@ -201,20 +210,29 @@ public struct DamageChipState
             HoldTimer = Math.Max(0f, SanitizePositive(holdSeconds, DefaultHoldSeconds));
 
             float rawDrop = Math.Max(0f, _lastRawHp - Math.Max(0f, safeCur));
+            int dropTenths = (int)MathF.Round(rawDrop * 10f);
+            if (dropTenths <= 0 && rawDrop > 0.01f)
+            {
+                dropTenths = 1;
+            }
+
             int dropInt = (int)MathF.Round(rawDrop);
             if (dropInt <= 0 && rawDrop > 0.05f)
             {
                 dropInt = 1;
             }
 
-            if (dropInt > 0)
+            if (dropTenths > 0)
             {
+                LastHitDamageTenths = dropTenths;
                 if (_deltaTimer > 0f)
                 {
+                    DisplayedDamageTenths += dropTenths;
                     DisplayedDamageDelta += dropInt;
                 }
                 else
                 {
+                    DisplayedDamageTenths = dropTenths;
                     DisplayedDamageDelta = dropInt;
                 }
 
@@ -232,6 +250,7 @@ public struct DamageChipState
                 _deltaTimer = _deltaDuration;
                 _healDeltaTimer = 0f;
                 DisplayedHealDelta = 0;
+                DisplayedHealTenths = 0;
             }
 
             _flashDuration = Math.Max(0.02f, SanitizePositive(flashSeconds, DefaultFlashDurationSeconds));
@@ -255,20 +274,28 @@ public struct DamageChipState
             }
 
             float rawGain = Math.Max(0f, Math.Max(0f, safeCur) - _lastRawHp);
+            int gainTenths = (int)MathF.Round(rawGain * 10f);
+            if (gainTenths <= 0 && rawGain > 0.01f)
+            {
+                gainTenths = 1;
+            }
+
             int gainInt = (int)MathF.Round(rawGain);
             if (gainInt <= 0 && rawGain > 0.05f)
             {
                 gainInt = 1;
             }
 
-            if (gainInt > 0)
+            if (gainTenths > 0)
             {
                 if (_healDeltaTimer > 0f)
                 {
+                    DisplayedHealTenths += gainTenths;
                     DisplayedHealDelta += gainInt;
                 }
                 else
                 {
+                    DisplayedHealTenths = gainTenths;
                     DisplayedHealDelta = gainInt;
                 }
 
@@ -332,6 +359,7 @@ public struct DamageChipState
             if (_deltaTimer <= 0f)
             {
                 DisplayedDamageDelta = 0;
+                DisplayedDamageTenths = 0;
             }
         }
 
@@ -341,6 +369,7 @@ public struct DamageChipState
             if (_healDeltaTimer <= 0f)
             {
                 DisplayedHealDelta = 0;
+                DisplayedHealTenths = 0;
             }
         }
 

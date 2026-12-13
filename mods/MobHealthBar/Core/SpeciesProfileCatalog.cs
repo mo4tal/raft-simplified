@@ -19,7 +19,8 @@ public readonly struct SpeciesBehaviorProfile
         bool isAerial = false,
         bool isAquatic = false,
         bool hasArmorState = false,
-        int bossPhaseTickCount = 0)
+        int bossPhaseTickCount = 0,
+        float bodyScaleFactor = 1.0f)
     {
         SpeciesCode = speciesCode;
         RangeMultiplier = Math.Clamp(rangeMultiplier, 0.5f, 2.0f);
@@ -31,6 +32,7 @@ public readonly struct SpeciesBehaviorProfile
         IsAquatic = isAquatic;
         HasArmorState = hasArmorState;
         BossPhaseTickCount = Math.Clamp(bossPhaseTickCount, 0, 4);
+        BodyScaleFactor = Math.Clamp(bodyScaleFactor, 0.70f, 1.40f);
     }
 
     public int SpeciesCode { get; }
@@ -43,6 +45,7 @@ public readonly struct SpeciesBehaviorProfile
     public bool IsAquatic { get; }
     public bool HasArmorState { get; }
     public int BossPhaseTickCount { get; }
+    public float BodyScaleFactor { get; }
 }
 
 /// <summary>
@@ -95,6 +98,46 @@ public static class SpeciesProfileCatalog
         float factor = 1f - MathF.Exp(-speed * dt);
         float next = currentY + (targetY - currentY) * factor;
         return MathF.Abs(next - targetY) <= 0.002f ? targetY : next;
+    }
+
+    /// <summary>
+    /// Uzun gövdeli 3B yaratıklarda (Köpekbalığı, Ayı, Domuz, Bosslar) barın yatayda gerçek gövde merkezine
+    /// güvenli yarıçap içinde harmanlanmasını hesaplar.
+    /// </summary>
+    public static void ComputeBlendedHorizontalOffset(
+        float rootX,
+        float rootZ,
+        float boundsCenterX,
+        float boundsCenterZ,
+        float blendWeight,
+        float maxRadius,
+        out float offsetX,
+        out float offsetZ)
+    {
+        if (float.IsNaN(rootX) || float.IsNaN(rootZ) ||
+            float.IsNaN(boundsCenterX) || float.IsNaN(boundsCenterZ) ||
+            float.IsInfinity(rootX) || float.IsInfinity(rootZ) ||
+            float.IsInfinity(boundsCenterX) || float.IsInfinity(boundsCenterZ))
+        {
+            offsetX = 0f;
+            offsetZ = 0f;
+            return;
+        }
+
+        float w = Math.Clamp(float.IsNaN(blendWeight) ? 0.60f : blendWeight, 0f, 1f);
+        float dx = (boundsCenterX - rootX) * w;
+        float dz = (boundsCenterZ - rootZ) * w;
+        float safeMaxR = Math.Max(0.1f, float.IsNaN(maxRadius) ? 2.0f : maxRadius);
+        float lenSqr = dx * dx + dz * dz;
+        if (lenSqr > safeMaxR * safeMaxR)
+        {
+            float scale = safeMaxR / MathF.Sqrt(lenSqr);
+            dx *= scale;
+            dz *= scale;
+        }
+
+        offsetX = dx;
+        offsetZ = dz;
     }
 
     /// <summary>
@@ -163,7 +206,8 @@ public static class SpeciesProfileCatalog
                 passiveAggroRadiusMultiplier: 0.75f,
                 postureSmoothingSpeed: 8.0f,
                 liveBoundsWeight: 0.70f,
-                isAerial: true),
+                isAerial: true,
+                bodyScaleFactor: 0.92f),
 
             [CreatureCatalog.TypeStoneBird] = new(
                 CreatureCatalog.TypeStoneBird,
@@ -171,7 +215,8 @@ public static class SpeciesProfileCatalog
                 passiveAggroRadiusMultiplier: 1.15f,
                 postureSmoothingSpeed: 7.5f,
                 liveBoundsWeight: 0.75f,
-                isAerial: true),
+                isAerial: true,
+                bodyScaleFactor: 1.00f),
 
             [CreatureCatalog.TypeStoneBirdCaravan] = new(
                 CreatureCatalog.TypeStoneBirdCaravan,
@@ -179,7 +224,8 @@ public static class SpeciesProfileCatalog
                 passiveAggroRadiusMultiplier: 1.15f,
                 postureSmoothingSpeed: 7.5f,
                 liveBoundsWeight: 0.75f,
-                isAerial: true),
+                isAerial: true,
+                bodyScaleFactor: 1.00f),
 
             // 2. Su yaratıkları (Köpekbalığı sal ısırırken LoS blok bypass + sakin devriye yarıçapı)
             [CreatureCatalog.TypeShark] = new(
@@ -189,7 +235,8 @@ public static class SpeciesProfileCatalog
                 postureSmoothingSpeed: 10.5f,
                 liveBoundsWeight: 0.90f,
                 bypassBlockOcclusionWhenAttackingRaft: true,
-                isAquatic: true),
+                isAquatic: true,
+                bodyScaleFactor: 1.00f),
 
             [CreatureCatalog.TypePufferFish] = new(
                 CreatureCatalog.TypePufferFish,
@@ -197,7 +244,8 @@ public static class SpeciesProfileCatalog
                 passiveAggroRadiusMultiplier: 0.85f,
                 postureSmoothingSpeed: 9.0f,
                 liveBoundsWeight: 0.85f,
-                isAquatic: true),
+                isAquatic: true,
+                bodyScaleFactor: 0.92f),
 
             [CreatureCatalog.TypeAnglerFish] = new(
                 CreatureCatalog.TypeAnglerFish,
@@ -205,7 +253,8 @@ public static class SpeciesProfileCatalog
                 passiveAggroRadiusMultiplier: 0.95f,
                 postureSmoothingSpeed: 9.5f,
                 liveBoundsWeight: 0.90f,
-                isAquatic: true),
+                isAquatic: true,
+                bodyScaleFactor: 1.00f),
 
             // 3. Ağır kara yırtıcıları ve hücum yaratıkları (şaha kalkma/sıçrama canlı tavan takibi)
             [CreatureCatalog.TypeBoar] = new(
@@ -213,35 +262,40 @@ public static class SpeciesProfileCatalog
                 rangeMultiplier: 1.05f,
                 passiveAggroRadiusMultiplier: 1.05f,
                 postureSmoothingSpeed: 12.5f,
-                liveBoundsWeight: 1.0f),
+                liveBoundsWeight: 1.0f,
+                bodyScaleFactor: 1.00f),
 
             [CreatureCatalog.TypePig] = new(
                 CreatureCatalog.TypePig,
                 rangeMultiplier: 1.05f,
                 passiveAggroRadiusMultiplier: 1.05f,
                 postureSmoothingSpeed: 12.5f,
-                liveBoundsWeight: 1.0f),
+                liveBoundsWeight: 1.0f,
+                bodyScaleFactor: 1.00f),
 
             [CreatureCatalog.TypeBear] = new(
                 CreatureCatalog.TypeBear,
                 rangeMultiplier: 1.12f,
                 passiveAggroRadiusMultiplier: 1.10f,
                 postureSmoothingSpeed: 12.5f,
-                liveBoundsWeight: 1.0f),
+                liveBoundsWeight: 1.0f,
+                bodyScaleFactor: 1.10f),
 
             [CreatureCatalog.TypePolarBear] = new(
                 CreatureCatalog.TypePolarBear,
                 rangeMultiplier: 1.15f,
                 passiveAggroRadiusMultiplier: 1.12f,
                 postureSmoothingSpeed: 12.5f,
-                liveBoundsWeight: 1.0f),
+                liveBoundsWeight: 1.0f,
+                bodyScaleFactor: 1.10f),
 
             [CreatureCatalog.TypeHyena] = new(
                 CreatureCatalog.TypeHyena,
                 rangeMultiplier: 1.10f,
                 passiveAggroRadiusMultiplier: 1.08f,
                 postureSmoothingSpeed: 13.0f,
-                liveBoundsWeight: 1.0f),
+                liveBoundsWeight: 1.0f,
+                bodyScaleFactor: 1.00f),
 
             // 4. Çevik / zırhlı / mekanik düşmanlar
             [CreatureCatalog.TypeRat] = new(
@@ -249,14 +303,16 @@ public static class SpeciesProfileCatalog
                 rangeMultiplier: 0.90f,
                 passiveAggroRadiusMultiplier: 0.88f,
                 postureSmoothingSpeed: 13.5f,
-                liveBoundsWeight: 0.85f),
+                liveBoundsWeight: 0.85f,
+                bodyScaleFactor: 0.92f),
 
             [CreatureCatalog.TypeRatTangaroa] = new(
                 CreatureCatalog.TypeRatTangaroa,
                 rangeMultiplier: 0.92f,
                 passiveAggroRadiusMultiplier: 0.90f,
                 postureSmoothingSpeed: 13.5f,
-                liveBoundsWeight: 0.85f),
+                liveBoundsWeight: 0.85f,
+                bodyScaleFactor: 0.92f),
 
             [CreatureCatalog.TypeRoach] = new(
                 CreatureCatalog.TypeRoach,
@@ -264,14 +320,16 @@ public static class SpeciesProfileCatalog
                 passiveAggroRadiusMultiplier: 0.95f,
                 postureSmoothingSpeed: 12.0f,
                 liveBoundsWeight: 0.90f,
-                hasArmorState: true),
+                hasArmorState: true,
+                bodyScaleFactor: 0.92f),
 
             [CreatureCatalog.TypeButlerBot] = new(
                 CreatureCatalog.TypeButlerBot,
                 rangeMultiplier: 1.00f,
                 passiveAggroRadiusMultiplier: 0.95f,
                 postureSmoothingSpeed: 11.0f,
-                liveBoundsWeight: 0.95f),
+                liveBoundsWeight: 0.95f,
+                bodyScaleFactor: 1.10f),
 
             // 5. Boss / Alfa yaratıklar (%25/%50/%75 faz çentikleri + geniş menzil + kalkan/iyileşme)
             [CreatureCatalog.TypeMamaBear] = new(
@@ -280,7 +338,8 @@ public static class SpeciesProfileCatalog
                 passiveAggroRadiusMultiplier: 1.35f,
                 postureSmoothingSpeed: 12.0f,
                 liveBoundsWeight: 1.0f,
-                bossPhaseTickCount: 3),
+                bossPhaseTickCount: 3,
+                bodyScaleFactor: 1.08f),
 
             [CreatureCatalog.TypeBossVaruna] = new(
                 CreatureCatalog.TypeBossVaruna,
@@ -290,7 +349,8 @@ public static class SpeciesProfileCatalog
                 liveBoundsWeight: 0.95f,
                 isAquatic: true,
                 hasArmorState: true,
-                bossPhaseTickCount: 3),
+                bossPhaseTickCount: 3,
+                bodyScaleFactor: 1.08f),
 
             [CreatureCatalog.TypeHyenaBoss] = new(
                 CreatureCatalog.TypeHyenaBoss,
@@ -299,7 +359,8 @@ public static class SpeciesProfileCatalog
                 postureSmoothingSpeed: 13.0f,
                 liveBoundsWeight: 1.0f,
                 hasArmorState: true,
-                bossPhaseTickCount: 3),
+                bossPhaseTickCount: 3,
+                bodyScaleFactor: 1.08f),
 
             // 6. Ada vahşi & sal evcil hayvanları
             [CreatureCatalog.TypeLlama] = new(
@@ -307,21 +368,24 @@ public static class SpeciesProfileCatalog
                 rangeMultiplier: 1.0f,
                 passiveAggroRadiusMultiplier: 0.80f,
                 postureSmoothingSpeed: 10.0f,
-                liveBoundsWeight: 0.95f),
+                liveBoundsWeight: 0.95f,
+                bodyScaleFactor: 1.10f),
 
             [CreatureCatalog.TypeGoat] = new(
                 CreatureCatalog.TypeGoat,
                 rangeMultiplier: 1.0f,
                 passiveAggroRadiusMultiplier: 0.80f,
                 postureSmoothingSpeed: 10.0f,
-                liveBoundsWeight: 0.95f),
+                liveBoundsWeight: 0.95f,
+                bodyScaleFactor: 1.00f),
 
             [CreatureCatalog.TypeChicken] = new(
                 CreatureCatalog.TypeChicken,
                 rangeMultiplier: 0.92f,
                 passiveAggroRadiusMultiplier: 0.75f,
                 postureSmoothingSpeed: 10.5f,
-                liveBoundsWeight: 0.85f),
+                liveBoundsWeight: 0.85f,
+                bodyScaleFactor: 0.92f),
         };
     }
 }
