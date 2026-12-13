@@ -34,7 +34,7 @@ internal sealed class HarvestHudController : MonoBehaviour
         AccessTools.FieldRefAccess<string?>(typeof(LocalizationManager), "mCurrentLanguage");
 
     private static readonly AccessTools.FieldRef<object, string?> CurrentLanguageCodeFieldRef =
-        AccessTools.FieldRefAccess<string?>(typeof(LocalizationManager), "mCurrentLanguageCode");
+        AccessTools.FieldRefAccess<string?>(typeof(LocalizationManager), "mLanguageCode");
 
     private static HarvestHudController? _instance;
     private static bool _isEnsuringI2Sources;
