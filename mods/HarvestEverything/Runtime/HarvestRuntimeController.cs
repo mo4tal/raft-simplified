@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using FMODUnity;
+using HarmonyLib;
 using RaftSimplified.HarvestEverything.Core;
 using Steamworks;
 using UnityEngine;
@@ -8,11 +9,13 @@ using UnityEngine;
 namespace RaftSimplified.HarvestEverything.Runtime;
 
 /// <summary>
-/// Çevre nesnesi vuruş işleme, sıfır-tahsisli (0 B/frame) vuruş/küçülme animasyon havuzu,
-/// ada sıfırlama (OnLandmarkReset) geri yükleyicisi ve isteğe bağlı co-op kırılma eşleyicisi.
+/// Çevre nesnesi vuruş işleme, bileşen tabanlı alet/seviye çözümü, doğal FMOD ses ve parçacık havuzu,
+/// sıfır-tahsisli (0 B/frame) vuruş/küçülme animasyonları, ada sıfırlama geri yükleyicisi ve co-op kırılma eşleyicisi.
 /// </summary>
 internal static class HarvestRuntimeController
 {
+    public const float CloseHookScrapeMaxRange = 3.35f;
+
     private enum TweenKind : byte
     {
         None = 0,
@@ -47,6 +50,30 @@ internal static class HarvestRuntimeController
         }
     }
 
+    private readonly struct CachedToolIdentity
+    {
+        public readonly HarvestToolKind Kind;
+        public readonly HarvestToolTier Tier;
+
+        public CachedToolIdentity(HarvestToolKind kind, HarvestToolTier tier)
+        {
+            Kind = kind;
+            Tier = tier;
+        }
+    }
+
+    private static readonly AccessTools.FieldRef<UseItemController, ItemConnection?> UseItemActiveObjectRef =
+        AccessTools.FieldRefAccess<UseItemController, ItemConnection?>("activeObject");
+
+    private static readonly AccessTools.FieldRef<Axe, StudioEventEmitter?> AxeSoundEmitterRef =
+        AccessTools.FieldRefAccess<Axe, StudioEventEmitter?>("axeSoundEmitter");
+
+    private static readonly AccessTools.FieldRef<Hook, StudioEventEmitter?> HookGatherEmitterRef =
+        AccessTools.FieldRefAccess<Hook, StudioEventEmitter?>("eventEmitter_gather");
+
+    private static readonly AccessTools.FieldRef<Shovel, ParticleSystem?> ShovelDirtParticlesRef =
+        AccessTools.FieldRefAccess<Shovel, ParticleSystem?>("dirtParticles");
+
     private const int MaxActiveTweens = 24;
     private const float HitPulseDuration = 0.11f;
     private const float BreakShrinkDuration = 0.16f;
@@ -57,11 +84,26 @@ internal static class HarvestRuntimeController
     private static readonly Dictionary<int, List<DeactivatedPropRecord>> DeactivatedByLandmark = new(16);
     private static readonly List<DeactivatedPropRecord> UnparentedDeactivatedProps = new(32);
     private static readonly Collider[] RemoteSyncColliderBuffer = new Collider[24];
+    private static readonly Dictionary<int, CachedToolIdentity> ToolIdentityCache = new(16);
 
     private static bool _harvestModeInitialized;
     private static bool _harvestModeActive = true;
     private static int _cachedHarvestMask;
     private static bool _cachedHarvestMaskInitialized;
+
+    // Doğrulanmış vanilla FMOD EventReference ve PoolManager önbellekleri (oturum başına tek seferlik çözüm)
+    private static bool _audioRefsProbed;
+    private static EventReference _cachedAxeHitSound;
+    private static EventReference _cachedHookGatherSound;
+    private static EventReference _cachedShovelDigSound;
+    private static EventReference _cachedShearSnipSound;
+    private static EventReference _cachedImpactSound;
+
+    private static bool _particlePoolsProbed;
+    private static bool _hasReefPickPool;
+    private static bool _hasTreeBreakPool;
+    private static bool _hasStoneBreakPool;
+    private static bool _hasDeflectPool;
 
     public static HarvestSessionTracker SessionTracker { get; } = new(
         maxClassificationCacheEntries: 2048,
@@ -113,6 +155,125 @@ internal static class HarvestRuntimeController
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Eldeki aleti önce aktif Unity bileşeninden (Axe, Machete, Shovel, Hook, ResourceCollector_Shear),
+    /// yedek olarak Item_Base.UniqueName üzerinden çözer ve UniqueIndex bazında önbelleğe alır (0 B/frame).
+    /// </summary>
+    public static bool TryResolveHeldTool(
+        Network_Player? localPlayer,
+        out HarvestToolKind toolKind,
+        out HarvestToolTier toolTier)
+    {
+        toolKind = HarvestToolKind.None;
+        toolTier = HarvestToolTier.Standard;
+
+        if (localPlayer == null)
+        {
+            return false;
+        }
+
+        PlayerItemManager? itemMgr = localPlayer.PlayerItemManager;
+        if ((object?)itemMgr == null || itemMgr.useItemController == null)
+        {
+            return false;
+        }
+
+        UseItemController controller = itemMgr.useItemController;
+        Item_Base? heldItem = controller.GetCurrentItemInHand();
+        if ((object?)heldItem == null || heldItem == null)
+        {
+            return false;
+        }
+
+        int uniqueIndex = heldItem.UniqueIndex;
+        if (ToolIdentityCache.TryGetValue(uniqueIndex, out CachedToolIdentity cached))
+        {
+            toolKind = cached.Kind;
+            toolTier = cached.Tier;
+            return toolKind != HarvestToolKind.None;
+        }
+
+        HarvestToolKind resolvedKind = HarvestToolKind.None;
+        ItemConnection? activeConn = UseItemActiveObjectRef(controller);
+        GameObject? activeObj = activeConn != null ? activeConn.obj : null;
+        if (activeObj != null)
+        {
+            if (activeObj.GetComponent<Axe>() != null || activeObj.GetComponentInChildren<Axe>(true) != null)
+            {
+                resolvedKind = HarvestToolKind.Axe;
+            }
+            else if (activeObj.GetComponent<Machete>() != null || activeObj.GetComponentInChildren<Machete>(true) != null)
+            {
+                resolvedKind = HarvestToolKind.Machete;
+            }
+            else if (activeObj.GetComponent<Shovel>() != null || activeObj.GetComponentInChildren<Shovel>(true) != null)
+            {
+                resolvedKind = HarvestToolKind.Shovel;
+            }
+            else if (activeObj.GetComponent<Hook>() != null || activeObj.GetComponentInChildren<Hook>(true) != null)
+            {
+                resolvedKind = HarvestToolKind.Hook;
+            }
+            else if (activeObj.GetComponent<ResourceCollector_Shear>() != null ||
+                     activeObj.GetComponentInChildren<ResourceCollector_Shear>(true) != null)
+            {
+                resolvedKind = HarvestToolKind.Shears;
+            }
+        }
+
+        string uniqueName = heldItem.UniqueName ?? string.Empty;
+        if (resolvedKind == HarvestToolKind.None)
+        {
+            if (uniqueName.StartsWith("Axe", StringComparison.OrdinalIgnoreCase))
+            {
+                resolvedKind = HarvestToolKind.Axe;
+            }
+            else if (string.Equals(uniqueName, "Machete", StringComparison.OrdinalIgnoreCase))
+            {
+                resolvedKind = HarvestToolKind.Machete;
+            }
+            else if (uniqueName.StartsWith("Shovel", StringComparison.OrdinalIgnoreCase))
+            {
+                resolvedKind = HarvestToolKind.Shovel;
+            }
+            else if (uniqueName.StartsWith("Hook_", StringComparison.OrdinalIgnoreCase))
+            {
+                resolvedKind = HarvestToolKind.Hook;
+            }
+            else if (uniqueName.StartsWith("Shear", StringComparison.OrdinalIgnoreCase))
+            {
+                resolvedKind = HarvestToolKind.Shears;
+            }
+        }
+
+        HarvestToolTier resolvedTier = HarvestYieldCalculator.ResolveToolTierFromUniqueName(uniqueName);
+        ToolIdentityCache[uniqueIndex] = new CachedToolIdentity(resolvedKind, resolvedTier);
+
+        toolKind = resolvedKind;
+        toolTier = resolvedTier;
+        return resolvedKind != HarvestToolKind.None;
+    }
+
+    public static HarvestToolTier ResolveHeldToolTier(Network_Player? localPlayer)
+    {
+        if (TryResolveHeldTool(localPlayer, out _, out HarvestToolTier tier))
+        {
+            return tier;
+        }
+
+        return HarvestToolTier.Standard;
+    }
+
+    public static float GetEffectiveCloseHookRange()
+    {
+        if (Plugin.Settings == null)
+        {
+            return CloseHookScrapeMaxRange;
+        }
+
+        return Mathf.Min(CloseHookScrapeMaxRange, Plugin.Settings.CachedHarvestRange);
     }
 
     public static bool TryInspectCollider(
@@ -173,7 +334,10 @@ internal static class HarvestRuntimeController
         RaycastHit hit,
         bool vanillaAlreadyConsumedDurability,
         Axe? axeInstance = null,
-        Shovel? shovelInstance = null)
+        Shovel? shovelInstance = null,
+        Hook? hookInstance = null,
+        ResourceCollector_Shear? shearInstance = null,
+        HarvestToolTier? explicitTier = null)
     {
         if (localPlayer == null || !localPlayer.IsLocalPlayer || localPlayer.Inventory == null)
         {
@@ -192,12 +356,20 @@ internal static class HarvestRuntimeController
                 out Transform? propRoot,
                 out HarvestClassificationResult? classification,
                 out _,
-                out _) ||
+                out int totalHits) ||
             propRoot == null ||
             classification == null)
         {
             return false;
         }
+
+        HarvestToolTier tier = explicitTier ?? ResolveHeldToolTier(localPlayer);
+        int hitPower = HarvestYieldCalculator.CalculateHitPower(
+            toolKind,
+            tier,
+            classification.MaterialKind,
+            totalHits,
+            Plugin.Settings.CachedEnableToolTierScaling);
 
         int targetId = propRoot.GetInstanceID();
         Vector3 localSeedPos = propRoot.localPosition;
@@ -208,15 +380,25 @@ internal static class HarvestRuntimeController
             classification,
             Plugin.Settings.CachedBalanceOptions.YieldMultiplier,
             deterministicSeed,
-            Time.unscaledTime);
+            Time.unscaledTime,
+            hitPower);
 
         if (outcome.GrantedItems.Count > 0)
         {
-            SafeHarvestGranter.GrantItemsChunked(localPlayer.Inventory, outcome.GrantedItems);
+            SafeHarvestGranter.GrantItemsChunked(localPlayer.Inventory, outcome.GrantedItems, localPlayer);
         }
 
         HandleToolDurability(localPlayer.Inventory, vanillaAlreadyConsumedDurability);
-        PlayTactileHitFeedback(localPlayer, toolKind, hit, outcome.IsBroken, axeInstance, shovelInstance);
+        PlayTactileHitFeedback(
+            localPlayer,
+            toolKind,
+            classification.MaterialKind,
+            hit,
+            outcome.IsBroken,
+            axeInstance,
+            shovelInstance,
+            hookInstance,
+            shearInstance);
 
         Landmark? owningLandmark = propRoot.GetComponentInParent<Landmark>();
         if (outcome.IsBroken)
@@ -262,7 +444,6 @@ internal static class HarvestRuntimeController
                 }
                 else
                 {
-                    // Sönümlü doğal vuruş esnemesi: 1.0 -> 0.94 -> 1.0
                     float pulse = 1f - 0.065f * Mathf.Sin(t * Mathf.PI);
                     tw.Target.localScale = tw.OriginalScale * pulse;
                 }
@@ -346,12 +527,24 @@ internal static class HarvestRuntimeController
         _activeTweenCount = 0;
         DeactivatedByLandmark.Clear();
         UnparentedDeactivatedProps.Clear();
+        ToolIdentityCache.Clear();
         SessionTracker.ClearAll();
         TargetHierarchyResolver.ClearCache();
         HarvestHudController.ResetHudState();
         _harvestModeInitialized = false;
         _cachedHarvestMask = 0;
         _cachedHarvestMaskInitialized = false;
+        _audioRefsProbed = false;
+        _cachedAxeHitSound = default;
+        _cachedHookGatherSound = default;
+        _cachedShovelDigSound = default;
+        _cachedShearSnipSound = default;
+        _cachedImpactSound = default;
+        _particlePoolsProbed = false;
+        _hasReefPickPool = false;
+        _hasTreeBreakPool = false;
+        _hasStoneBreakPool = false;
+        _hasDeflectPool = false;
     }
 
     public static void OnConfigUpdated()
@@ -508,7 +701,6 @@ internal static class HarvestRuntimeController
         }
         else if (vanillaAlreadyConsumedDurability)
         {
-            // Vanilla Axe.OnAxeHit dayanıklılığı zaten düşürdüyse ve kullanıcı kapatmışsa 1 kullanımı geri yükle
             Slot? selectedSlot = inventory.GetSelectedHotbarSlot();
             if (selectedSlot != null &&
                 !selectedSlot.IsEmpty &&
@@ -521,14 +713,116 @@ internal static class HarvestRuntimeController
         }
     }
 
+    private static void EnsureAudioAndParticleCaches(Network_Player localPlayer)
+    {
+        if (!_audioRefsProbed)
+        {
+            _audioRefsProbed = true;
+            try
+            {
+                UseItemController? ctrl = localPlayer.PlayerItemManager != null
+                    ? localPlayer.PlayerItemManager.useItemController
+                    : null;
+                if (ctrl != null && ctrl.allConnections != null)
+                {
+                    for (int i = 0; i < ctrl.allConnections.Count; i++)
+                    {
+                        ItemConnection? conn = ctrl.allConnections[i];
+                        GameObject? obj = conn != null ? conn.obj : null;
+                        if (obj == null)
+                        {
+                            continue;
+                        }
+
+                        if (_cachedAxeHitSound.IsNull)
+                        {
+                            Axe? axe = obj.GetComponent<Axe>() ?? obj.GetComponentInChildren<Axe>(true);
+                            if (axe != null)
+                            {
+                                StudioEventEmitter? emitter = AxeSoundEmitterRef(axe);
+                                if (emitter != null && !emitter.EventReference.IsNull)
+                                {
+                                    _cachedAxeHitSound = emitter.EventReference;
+                                }
+                            }
+                        }
+
+                        if (_cachedHookGatherSound.IsNull || _cachedImpactSound.IsNull)
+                        {
+                            Hook? hook = obj.GetComponent<Hook>() ?? obj.GetComponentInChildren<Hook>(true);
+                            if (hook != null)
+                            {
+                                if (_cachedHookGatherSound.IsNull)
+                                {
+                                    StudioEventEmitter? emitter = HookGatherEmitterRef(hook);
+                                    if (emitter != null && !emitter.EventReference.IsNull)
+                                    {
+                                        _cachedHookGatherSound = emitter.EventReference;
+                                    }
+                                }
+
+                                if (_cachedImpactSound.IsNull && hook.throwable != null && !hook.throwable.er_Impact.IsNull)
+                                {
+                                    _cachedImpactSound = hook.throwable.er_Impact;
+                                }
+                            }
+                        }
+
+                        if (_cachedShovelDigSound.IsNull)
+                        {
+                            Shovel? shovel = obj.GetComponent<Shovel>() ?? obj.GetComponentInChildren<Shovel>(true);
+                            if (shovel != null && !shovel.er_DigDown.IsNull)
+                            {
+                                _cachedShovelDigSound = shovel.er_DigDown;
+                            }
+                        }
+
+                        if (_cachedShearSnipSound.IsNull)
+                        {
+                            ResourceCollector_Shear? shear =
+                                obj.GetComponent<ResourceCollector_Shear>() ??
+                                obj.GetComponentInChildren<ResourceCollector_Shear>(true);
+                            if (shear != null && !shear.er_shearUse.IsNull)
+                            {
+                                _cachedShearSnipSound = shear.er_shearUse;
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogDebug($"Doğal FMOD ses referansı önbellekleme uyarısı: {ex.Message}");
+            }
+        }
+
+        if (!_particlePoolsProbed)
+        {
+            PoolManager? poolMgr = ComponentManager<PoolManager>.Value;
+            if (poolMgr != null)
+            {
+                _particlePoolsProbed = true;
+                _hasReefPickPool = poolMgr.GetPoolByName("ReefPick") != null;
+                _hasTreeBreakPool = poolMgr.GetPoolByName("Particle_TreeBreak") != null;
+                _hasStoneBreakPool = poolMgr.GetPoolByName("Vulture_StoneBreak") != null;
+                _hasDeflectPool = poolMgr.GetPoolByName("Particle_DamageDeflect") != null;
+            }
+        }
+    }
+
     private static void PlayTactileHitFeedback(
         Network_Player localPlayer,
         HarvestToolKind toolKind,
+        HarvestMaterialKind materialKind,
         RaycastHit hit,
         bool isBroken,
         Axe? axeInstance,
-        Shovel? shovelInstance)
+        Shovel? shovelInstance,
+        Hook? hookInstance,
+        ResourceCollector_Shear? shearInstance)
     {
+        EnsureAudioAndParticleCaches(localPlayer);
+
         CanvasHelper? canvas = ComponentManager<CanvasHelper>.Value;
         if (canvas != null)
         {
@@ -541,24 +835,209 @@ internal static class HarvestRuntimeController
             haptics.PlayOneShot(HapticEvent.Hit);
         }
 
-        if (axeInstance != null && toolKind == HarvestToolKind.Axe)
+        Quaternion hitRot = hit.normal.sqrMagnitude > 0.001f
+            ? Quaternion.LookRotation(hit.normal)
+            : Quaternion.identity;
+
+        // 1. Alet & malzeme uyumlu vuruş sesi + parçacığı (hiçbir alet sessiz kalmaz)
+        switch (toolKind)
         {
-            axeInstance.PlayEffect(localPlayer.transform.parent, hit.point, hit.normal);
-        }
-        else if (shovelInstance != null && toolKind == HarvestToolKind.Shovel && shovelInstance.shovelHead != null)
-        {
-            if (!shovelInstance.er_DigDown.IsNull)
-            {
-                RuntimeManager.PlayOneShot(shovelInstance.er_DigDown, hit.point);
-            }
+            case HarvestToolKind.Axe:
+                if (axeInstance != null &&
+                    (materialKind == HarvestMaterialKind.Wood ||
+                     materialKind == HarvestMaterialKind.Crate ||
+                     materialKind == HarvestMaterialKind.Foliage ||
+                     materialKind == HarvestMaterialKind.Fabric))
+                {
+                    axeInstance.PlayEffect(localPlayer.transform.parent, hit.point, hit.normal);
+                }
+                else
+                {
+                    if (axeInstance != null && _cachedHookGatherSound.IsNull)
+                    {
+                        axeInstance.PlayEffect(localPlayer.transform.parent, hit.point, hit.normal);
+                    }
+                    else
+                    {
+                        PlayMaterialImpactSound(materialKind, hit.point);
+                    }
+
+                    PlayMaterialHitParticles(materialKind, hit.point, hitRot);
+                }
+
+                break;
+
+            case HarvestToolKind.Machete:
+                PlayMaterialImpactSound(materialKind, hit.point);
+                PlayMaterialHitParticles(materialKind, hit.point, hitRot);
+                break;
+
+            case HarvestToolKind.Shovel:
+                if (shovelInstance != null && !shovelInstance.er_DigDown.IsNull)
+                {
+                    RuntimeManager.PlayOneShot(shovelInstance.er_DigDown, hit.point);
+                }
+                else
+                {
+                    PlayMaterialImpactSound(materialKind, hit.point);
+                }
+
+                bool playedShovelDirt = false;
+                if (shovelInstance != null)
+                {
+                    ParticleSystem? dirtPs = ShovelDirtParticlesRef(shovelInstance);
+                    if (dirtPs != null)
+                    {
+                        dirtPs.transform.position = hit.point;
+                        dirtPs.transform.rotation = hitRot;
+                        dirtPs.Play(withChildren: true);
+                        playedShovelDirt = true;
+                    }
+                }
+
+                if (!playedShovelDirt || materialKind == HarvestMaterialKind.Stone)
+                {
+                    PlayMaterialHitParticles(materialKind, hit.point, hitRot);
+                }
+
+                break;
+
+            case HarvestToolKind.Hook:
+                bool playedHookSound = false;
+                if (hookInstance != null)
+                {
+                    StudioEventEmitter? gatherEmitter = HookGatherEmitterRef(hookInstance);
+                    if (gatherEmitter != null)
+                    {
+                        gatherEmitter.Play();
+                        playedHookSound = true;
+                    }
+                }
+
+                if (!playedHookSound)
+                {
+                    PlayMaterialImpactSound(materialKind, hit.point);
+                }
+
+                PlayMaterialHitParticles(materialKind, hit.point, hitRot);
+                break;
+
+            case HarvestToolKind.Shears:
+                if (shearInstance != null && !shearInstance.er_shearUse.IsNull)
+                {
+                    RuntimeManager.PlayOneShot(shearInstance.er_shearUse, hit.point);
+                }
+                else if (!_cachedShearSnipSound.IsNull)
+                {
+                    RuntimeManager.PlayOneShot(_cachedShearSnipSound, hit.point);
+                }
+                else
+                {
+                    PlayMaterialImpactSound(materialKind, hit.point);
+                }
+
+                PlayMaterialHitParticles(materialKind, hit.point, hitRot);
+                break;
         }
 
+        // 2. Kırılma anında malzeme uyumlu doğal kırılma sesi ve parçacık patlaması
         if (isBroken)
         {
-            SoundManager? soundMgr = ComponentManager<SoundManager>.Value;
-            if (soundMgr != null)
+            PlayMaterialBreakParticles(materialKind, hit.point, hitRot);
+
+            if ((materialKind == HarvestMaterialKind.Foliage || materialKind == HarvestMaterialKind.Fabric) &&
+                !_cachedShearSnipSound.IsNull)
             {
-                soundMgr.PlayBlockBreak(hit.point, withWaterSound: false);
+                RuntimeManager.PlayOneShot(_cachedShearSnipSound, hit.point);
+            }
+            else
+            {
+                SoundManager? soundMgr = ComponentManager<SoundManager>.Value;
+                if (soundMgr != null)
+                {
+                    soundMgr.PlayBlockBreak(hit.point, withWaterSound: false);
+                }
+            }
+        }
+    }
+
+    private static void PlayMaterialImpactSound(HarvestMaterialKind materialKind, Vector3 position)
+    {
+        EventReference primary = materialKind switch
+        {
+            HarvestMaterialKind.Wood or HarvestMaterialKind.Crate => _cachedAxeHitSound,
+            HarvestMaterialKind.Foliage or HarvestMaterialKind.Fabric =>
+                !_cachedShearSnipSound.IsNull ? _cachedShearSnipSound : _cachedAxeHitSound,
+            HarvestMaterialKind.ClayAndCeramic =>
+                !_cachedShovelDigSound.IsNull ? _cachedShovelDigSound : _cachedHookGatherSound,
+            HarvestMaterialKind.Stone or HarvestMaterialKind.Metal or HarvestMaterialKind.TechScrap or
+                HarvestMaterialKind.Glass or HarvestMaterialKind.Plastic =>
+                !_cachedHookGatherSound.IsNull ? _cachedHookGatherSound : _cachedAxeHitSound,
+            _ => _cachedAxeHitSound,
+        };
+
+        if (!primary.IsNull)
+        {
+            RuntimeManager.PlayOneShot(primary, position);
+            return;
+        }
+
+        if (!_cachedAxeHitSound.IsNull)
+        {
+            RuntimeManager.PlayOneShot(_cachedAxeHitSound, position);
+        }
+        else if (!_cachedImpactSound.IsNull)
+        {
+            RuntimeManager.PlayOneShot(_cachedImpactSound, position);
+        }
+    }
+
+    private static void PlayMaterialHitParticles(HarvestMaterialKind materialKind, Vector3 position, Quaternion rotation)
+    {
+        string? poolName = materialKind switch
+        {
+            HarvestMaterialKind.Metal or HarvestMaterialKind.TechScrap or HarvestMaterialKind.Glass =>
+                _hasDeflectPool ? "Particle_DamageDeflect" : (_hasReefPickPool ? "ReefPick" : null),
+            HarvestMaterialKind.Stone or HarvestMaterialKind.ClayAndCeramic =>
+                _hasReefPickPool ? "ReefPick" : (_hasStoneBreakPool ? "Vulture_StoneBreak" : null),
+            _ => _hasReefPickPool ? "ReefPick" : null,
+        };
+
+        if (!string.IsNullOrEmpty(poolName))
+        {
+            try
+            {
+                ParticleManager.PlaySystem(poolName!, position, rotation);
+            }
+            catch
+            {
+                // Havuz sahnede aktif değilse sessizce atla
+            }
+        }
+    }
+
+    private static void PlayMaterialBreakParticles(HarvestMaterialKind materialKind, Vector3 position, Quaternion rotation)
+    {
+        string? poolName = materialKind switch
+        {
+            HarvestMaterialKind.Wood or HarvestMaterialKind.Crate or HarvestMaterialKind.Foliage or HarvestMaterialKind.Fabric =>
+                _hasTreeBreakPool ? "Particle_TreeBreak" : (_hasReefPickPool ? "ReefPick" : null),
+            HarvestMaterialKind.Stone or HarvestMaterialKind.ClayAndCeramic =>
+                _hasStoneBreakPool ? "Vulture_StoneBreak" : (_hasReefPickPool ? "ReefPick" : null),
+            HarvestMaterialKind.Metal or HarvestMaterialKind.TechScrap or HarvestMaterialKind.Glass =>
+                _hasDeflectPool ? "Particle_DamageDeflect" : (_hasReefPickPool ? "ReefPick" : null),
+            _ => _hasReefPickPool ? "ReefPick" : null,
+        };
+
+        if (!string.IsNullOrEmpty(poolName))
+        {
+            try
+            {
+                ParticleManager.PlaySystem(poolName!, position, rotation);
+            }
+            catch
+            {
+                // Havuz sahnede aktif değilse sessizce atla
             }
         }
     }

@@ -4,13 +4,18 @@ using System.Collections.Generic;
 namespace RaftSimplified.HarvestEverything.Core;
 
 /// <summary>
-/// Çevresel nesnelerin boyut tabanlı vuruş (HP) hesabı, alet uyumluluğu,
+/// Çevresel nesnelerin boyut tabanlı vuruş (HP) hesabı, alet uyumluluğu ve seviye ölçeklemesi,
 /// malzeme bazlı verim dağılımı ve yığın (StackSize) taşmasını önleyen parçalayıcı.
 /// </summary>
 public static class HarvestYieldCalculator
 {
     public const float MaxSanitizedAxisMeters = 1000f;
     public const float MinValidAxisMeters = 0.001f;
+
+    public const float HookScrapeIntervalBasicSeconds = 0.58f;
+    public const float HookScrapeIntervalStandardSeconds = 0.48f;
+    public const float HookScrapeIntervalTitaniumSeconds = 0.34f;
+    public const float HookScrapeIntervalUnscaledSeconds = 0.55f;
 
     public static bool IsFinitePositive(float value) =>
         !float.IsNaN(value) && !float.IsInfinity(value) && value >= MinValidAxisMeters;
@@ -78,10 +83,12 @@ public static class HarvestYieldCalculator
         int toughnessDelta = material switch
         {
             HarvestMaterialKind.Foliage => -1,
+            HarvestMaterialKind.Fabric => -1,
             HarvestMaterialKind.Plastic => -1,
             HarvestMaterialKind.Glass => -1,
             HarvestMaterialKind.Stone => 1,
             HarvestMaterialKind.Metal => 1,
+            HarvestMaterialKind.TechScrap => 1,
             _ => 0,
         };
 
@@ -106,6 +113,12 @@ public static class HarvestYieldCalculator
                 return tool == HarvestToolKind.Axe;
 
             case ToolCompatibilityMode.AllHarvestTools:
+                if (tool == HarvestToolKind.Shears)
+                {
+                    return material == HarvestMaterialKind.Foliage ||
+                           material == HarvestMaterialKind.Fabric;
+                }
+
                 return tool == HarvestToolKind.Axe ||
                        tool == HarvestToolKind.Machete ||
                        tool == HarvestToolKind.Shovel ||
@@ -123,23 +136,106 @@ public static class HarvestYieldCalculator
                         material == HarvestMaterialKind.Foliage ||
                         material == HarvestMaterialKind.Wood ||
                         material == HarvestMaterialKind.Plastic ||
-                        material == HarvestMaterialKind.Crate,
+                        material == HarvestMaterialKind.Crate ||
+                        material == HarvestMaterialKind.Fabric,
                     HarvestToolKind.Shovel =>
                         material == HarvestMaterialKind.Stone ||
+                        material == HarvestMaterialKind.ClayAndCeramic ||
                         material == HarvestMaterialKind.Foliage ||
                         material == HarvestMaterialKind.Plastic,
                     HarvestToolKind.Hook =>
                         material == HarvestMaterialKind.Metal ||
+                        material == HarvestMaterialKind.TechScrap ||
                         material == HarvestMaterialKind.Plastic ||
                         material == HarvestMaterialKind.Crate ||
                         material == HarvestMaterialKind.Glass ||
-                        material == HarvestMaterialKind.Stone,
+                        material == HarvestMaterialKind.Stone ||
+                        material == HarvestMaterialKind.ClayAndCeramic,
+                    HarvestToolKind.Shears =>
+                        material == HarvestMaterialKind.Foliage ||
+                        material == HarvestMaterialKind.Fabric,
                     _ => false,
                 };
 
             default:
                 return false;
         }
+    }
+
+    public static bool IsIdealMaterialMatch(HarvestToolKind tool, HarvestMaterialKind material) =>
+        tool switch
+        {
+            HarvestToolKind.Axe => material == HarvestMaterialKind.Wood || material == HarvestMaterialKind.Crate,
+            HarvestToolKind.Machete => material == HarvestMaterialKind.Foliage || material == HarvestMaterialKind.Fabric,
+            HarvestToolKind.Shovel => material == HarvestMaterialKind.ClayAndCeramic || material == HarvestMaterialKind.Stone,
+            HarvestToolKind.Hook =>
+                material == HarvestMaterialKind.Metal ||
+                material == HarvestMaterialKind.TechScrap ||
+                material == HarvestMaterialKind.Plastic ||
+                material == HarvestMaterialKind.Glass,
+            HarvestToolKind.Shears => material == HarvestMaterialKind.Foliage || material == HarvestMaterialKind.Fabric,
+            _ => false,
+        };
+
+    public static int CalculateHitPower(
+        HarvestToolKind tool,
+        HarvestToolTier tier,
+        HarvestMaterialKind material,
+        int totalHits,
+        bool enableToolTierScaling)
+    {
+        if (tool == HarvestToolKind.None || material == HarvestMaterialKind.None)
+        {
+            return 0;
+        }
+
+        if (!enableToolTierScaling)
+        {
+            return 1;
+        }
+
+        return tier switch
+        {
+            HarvestToolTier.Titanium => 2,
+            HarvestToolTier.Standard => (totalHits >= 3 && IsIdealMaterialMatch(tool, material)) ? 2 : 1,
+            _ => 1,
+        };
+    }
+
+    public static float GetHookScrapeIntervalSeconds(HarvestToolTier tier, bool enableToolTierScaling)
+    {
+        if (!enableToolTierScaling)
+        {
+            return HookScrapeIntervalUnscaledSeconds;
+        }
+
+        return tier switch
+        {
+            HarvestToolTier.Titanium => HookScrapeIntervalTitaniumSeconds,
+            HarvestToolTier.Standard => HookScrapeIntervalStandardSeconds,
+            _ => HookScrapeIntervalBasicSeconds,
+        };
+    }
+
+    public static HarvestToolTier ResolveToolTierFromUniqueName(string? itemUniqueName)
+    {
+        if (string.IsNullOrEmpty(itemUniqueName))
+        {
+            return HarvestToolTier.Standard;
+        }
+
+        if (itemUniqueName!.IndexOf("Titanium", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return HarvestToolTier.Titanium;
+        }
+
+        if (string.Equals(itemUniqueName, "Axe_Stone", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(itemUniqueName, "Hook_Plastic", StringComparison.OrdinalIgnoreCase))
+        {
+            return HarvestToolTier.Basic;
+        }
+
+        return HarvestToolTier.Standard;
     }
 
     public static IReadOnlyList<HarvestYieldEntry> BuildTotalYieldPlan(
@@ -302,6 +398,78 @@ public static class HarvestYieldCalculator
                 AddScaled(items, "Scrap", 0.40f + 0.30f * hits, mult, minGuaranteed: 1);
                 break;
             }
+
+            case HarvestMaterialKind.Fabric:
+            {
+                AddScaled(items, "Rope", 1.0f + 0.60f * hits, mult, minGuaranteed: 1);
+
+                if (rollA < 62)
+                {
+                    items.Add(new HarvestYieldEntry("Thatch", Math.Max(1, ScaleOptional(0.85f + 0.45f * hits, mult))));
+                }
+
+                if (rollB < 38)
+                {
+                    items.Add(new HarvestYieldEntry("Plastic", Math.Max(1, ScaleOptional(0.75f + 0.30f * hits, mult))));
+                }
+
+                break;
+            }
+
+            case HarvestMaterialKind.ClayAndCeramic:
+            {
+                AddScaled(items, "Clay", 1.05f + 0.65f * hits, mult, minGuaranteed: 1);
+
+                if (rollA < 52)
+                {
+                    items.Add(new HarvestYieldEntry("Sand", Math.Max(1, ScaleOptional(0.8f + 0.40f * hits, mult))));
+                }
+                else if (rollA < 82)
+                {
+                    items.Add(new HarvestYieldEntry("Stone", Math.Max(1, ScaleOptional(0.7f + 0.35f * hits, mult))));
+                }
+
+                if (rollB < 30)
+                {
+                    items.Add(new HarvestYieldEntry("Dirt", Math.Max(1, ScaleOptional(1.0f, mult))));
+                }
+                else if (rollB < 52)
+                {
+                    items.Add(new HarvestYieldEntry("Thatch", Math.Max(1, ScaleOptional(1.1f, mult))));
+                }
+
+                break;
+            }
+
+            case HarvestMaterialKind.TechScrap:
+            {
+                AddScaled(items, "Scrap", 1.15f + 0.70f * hits, mult, minGuaranteed: 1);
+
+                if (rollA < 54)
+                {
+                    items.Add(new HarvestYieldEntry("Bolt", Math.Max(1, ScaleOptional(0.85f + 0.30f * hits, mult))));
+                }
+                else
+                {
+                    items.Add(new HarvestYieldEntry("Hinge", Math.Max(1, ScaleOptional(0.75f + 0.25f * hits, mult))));
+                }
+
+                if (hits >= 3 && rollB < 36)
+                {
+                    items.Add(new HarvestYieldEntry("CopperOre", Math.Max(1, ScaleOptional(0.9f + 0.20f * hits, mult))));
+                }
+
+                if (rollC < 26)
+                {
+                    items.Add(new HarvestYieldEntry("Glass", Math.Max(1, ScaleOptional(1.0f, mult))));
+                }
+                else if (rollC < 52)
+                {
+                    items.Add(new HarvestYieldEntry("Plastic", Math.Max(1, ScaleOptional(1.1f, mult))));
+                }
+
+                break;
+            }
         }
 
         return items;
@@ -343,7 +511,6 @@ public static class HarvestYieldCalculator
 
             if (entryIdx == 0 && entry.Amount >= clampedHits)
             {
-                // Ana kaynağı her vuruşa dengeli dağıt, kalanı son kırılma vuruşuna ekle
                 int perHit = entry.Amount / clampedHits;
                 int remainder = entry.Amount % clampedHits;
                 for (int h = 0; h < clampedHits; h++)
@@ -357,7 +524,6 @@ public static class HarvestYieldCalculator
             }
             else if (entry.Amount > 1 && clampedHits >= 2)
             {
-                // İkincil kaynağı yarı yolda ve son kırılma vuruşunda paylaştır
                 int firstHalf = entry.Amount / 2;
                 int finalPart = entry.Amount - firstHalf;
                 int midHit = (clampedHits - 1) / 2;
@@ -380,7 +546,6 @@ public static class HarvestYieldCalculator
             }
             else
             {
-                // Tekil nadir/yan kaynaklar kırılma anında düşer
                 buckets[clampedHits - 1].Add(entry);
             }
         }

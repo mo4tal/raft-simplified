@@ -7,7 +7,7 @@ namespace RaftSimplified.HarvestEverything.Configuration;
 
 /// <summary>
 /// HarvestEverything BepInEx yapılandırma bağlayıcısı.
-/// Sıcak yolda (hot path) sıfır tahsis için güvenlik ve denge seçeneklerini önbelleğe alır.
+/// Sıcak yolda (hot path) sıfır tahsis için güvenlik, denge ve arayüz seçeneklerini önbelleğe alır.
 /// </summary>
 public sealed class HarvestEverythingConfig
 {
@@ -18,6 +18,7 @@ public sealed class HarvestEverythingConfig
 
     public ConfigEntry<bool> ProtectStoryObjects { get; }
     public ConfigEntry<bool> AllowLargeStructures { get; }
+    public ConfigEntry<bool> EnableSmartLandmarkPropFallback { get; }
     public ConfigEntry<string> CustomExcludedKeywords { get; }
     public ConfigEntry<string> CustomIncludedWoodKeywords { get; }
     public ConfigEntry<string> CustomIncludedStoneKeywords { get; }
@@ -26,6 +27,8 @@ public sealed class HarvestEverythingConfig
     public ConfigEntry<ToolCompatibilityMode> ToolMode { get; }
     public ConfigEntry<float> HarvestRange { get; }
     public ConfigEntry<bool> ConsumeToolDurability { get; }
+    public ConfigEntry<bool> AllowHookCloseScrapeAboveWater { get; }
+    public ConfigEntry<bool> EnableToolTierScaling { get; }
     public ConfigEntry<int> MinHits { get; }
     public ConfigEntry<int> MaxHits { get; }
     public ConfigEntry<float> HitCountMultiplier { get; }
@@ -33,6 +36,8 @@ public sealed class HarvestEverythingConfig
 
     public ConfigEntry<bool> ShowCrosshairIndicator { get; }
     public ConfigEntry<bool> ShowVanillaAimIcon { get; }
+    public ConfigEntry<bool> ShowYieldPreviewOnHud { get; }
+    public ConfigEntry<HarvestLanguageMode> HudLanguage { get; }
     public ConfigEntry<bool> EnableHitPulseAndShrink { get; }
 
     public ConfigEntry<bool> SyncPropBreakInMultiplayer { get; }
@@ -43,13 +48,18 @@ public sealed class HarvestEverythingConfig
     public bool CachedDefaultHarvestModeActive { get; private set; } = true;
     public KeyCode CachedToggleSafetyModeKey { get; private set; } = KeyCode.F9;
     public KeyCode CachedRequireModifierKey { get; private set; } = KeyCode.None;
-    public float CachedHarvestRange { get; private set; } = 4.5f;
+    public float CachedHarvestRange { get; private set; } = 4.75f;
     public bool CachedConsumeToolDurability { get; private set; } = true;
     public bool CachedAllowLargeStructures { get; private set; }
+    public bool CachedEnableSmartLandmarkPropFallback { get; private set; } = true;
+    public bool CachedAllowHookCloseScrapeAboveWater { get; private set; } = true;
+    public bool CachedEnableToolTierScaling { get; private set; } = true;
     public bool CachedShowCrosshairIndicator { get; private set; } = true;
     public bool CachedShowVanillaAimIcon { get; private set; } = true;
+    public bool CachedShowYieldPreviewOnHud { get; private set; } = true;
+    public HarvestLanguageMode CachedHudLanguage { get; private set; } = HarvestLanguageMode.GameLocalized;
     public bool CachedEnableHitPulseAndShrink { get; private set; } = true;
-    public bool CachedSyncPropBreakInMultiplayer { get; private set; }
+    public bool CachedSyncPropBreakInMultiplayer { get; private set; } = true;
 
     public HarvestEverythingConfig(ConfigFile config)
     {
@@ -94,6 +104,12 @@ public sealed class HarvestEverythingConfig
             false,
             "Büyük kulübe, iskele ve enkaz yapılarının kırılmasına izin verir (Terrain ve ana ada yürüyüş zemini her zaman korunur).");
 
+        EnableSmartLandmarkPropFallback = config.Bind(
+            "02. Guvenlik",
+            "EnableSmartLandmarkPropFallback",
+            true,
+            "Tüm 10 güvenlik filtresini geçen ada (Landmark) içi kompakt, jenerik isimli dekoratif nesnelerin (<=7m, <=36m³) katman/PhysicMaterial ipuçlarıyla hasat edilmesini sağlar.");
+
         CustomExcludedKeywords = config.Bind(
             "02. Guvenlik",
             "CustomExcludedKeywords",
@@ -122,7 +138,7 @@ public sealed class HarvestEverythingConfig
             "03. Aletler ve Denge",
             "ToolMode",
             ToolCompatibilityMode.AllHarvestTools,
-            "AllHarvestTools: Balta, Pala, Kürek ve Kanca; AxeOnly: Yalnızca Balta; MaterialMatchedTools: Malzemeye uygun alet.");
+            "AllHarvestTools: Balta, Pala, Kürek, Kanca ve Makas; AxeOnly: Yalnızca Balta; MaterialMatchedTools: Malzemeye uygun alet.");
 
         HarvestRange = config.Bind(
             "03. Aletler ve Denge",
@@ -137,6 +153,18 @@ public sealed class HarvestEverythingConfig
             "ConsumeToolDurability",
             true,
             "Çevre nesnelerine vurulduğunda eldeki aletin dayanıklılığı (durability) azalsın mı?");
+
+        AllowHookCloseScrapeAboveWater = config.Bind(
+            "03. Aletler ve Denge",
+            "AllowHookCloseScrapeAboveWater",
+            true,
+            "Kanca ile su üstünde yakın mesafedeki (<=3.35m) hasat edilebilir enkaz, kasa, metal ve mercanların kazınmasına izin verir (denize kanca atmayı engellemez).");
+
+        EnableToolTierScaling = config.Bind(
+            "03. Aletler ve Denge",
+            "EnableToolTierScaling",
+            true,
+            "Alet seviyesine göre vuruş gücü ve kanca hızını ölçekler (Taş/Plastik=1x, Metal/Hurda uygun malzemede +1 verimlilik, Titanyum=2x).");
 
         MinHits = config.Bind(
             "03. Aletler ve Denge",
@@ -174,13 +202,25 @@ public sealed class HarvestEverythingConfig
             "04. Arayuz ve Geri Bildirim",
             "ShowCrosshairIndicator",
             true,
-            "Hasat aleti tutarken nişangah altında nesne türü ve kalan vuruş göstergesini gösterir.");
+            "Hasat aleti tutarken nişangah altında nesne türü, bölünmüş dayanıklılık çubuğu ve kalan vuruş göstergesini gösterir.");
 
         ShowVanillaAimIcon = config.Bind(
             "04. Arayuz ve Geri Bildirim",
             "ShowVanillaAimIcon",
             true,
             "Hasat edilebilir çevre nesnesine bakarken Raft'ın doğal alet nişangah simgesini gösterir.");
+
+        ShowYieldPreviewOnHud = config.Bind(
+            "04. Arayuz ve Geri Bildirim",
+            "ShowYieldPreviewOnHud",
+            true,
+            "Nişangah göstergesi altında nesneden çıkması beklenen temel kaynakların kısa önizlemesini gösterir.");
+
+        HudLanguage = config.Bind(
+            "04. Arayuz ve Geri Bildirim",
+            "HudLanguage",
+            HarvestLanguageMode.GameLocalized,
+            "HUD dili: GameLocalized (oyun diline göre otomatik TR/EN), Turkish veya English.");
 
         EnableHitPulseAndShrink = config.Bind(
             "04. Arayuz ve Geri Bildirim",
@@ -191,7 +231,7 @@ public sealed class HarvestEverythingConfig
         SyncPropBreakInMultiplayer = config.Bind(
             "05. Cok Oyunculu",
             "SyncPropBreakInMultiplayer",
-            false,
+            true,
             "Co-op oturumda bu modu kullanan takım arkadaşları arasında kırılan nesneleri senkronize eder (.rgd kayıt dosyasına dokunmaz).");
 
         RebuildCachedOptions();
@@ -206,6 +246,7 @@ public sealed class HarvestEverythingConfig
         {
             ProtectStoryObjects = ProtectStoryObjects.Value,
             AllowLargeStructures = AllowLargeStructures.Value,
+            EnableSmartLandmarkPropFallback = EnableSmartLandmarkPropFallback.Value,
             CustomExcludedKeywords = HarvestSafetyClassifier.ParseKeywordCsv(CustomExcludedKeywords.Value),
             CustomIncludedWoodKeywords = HarvestSafetyClassifier.ParseKeywordCsv(CustomIncludedWoodKeywords.Value),
             CustomIncludedStoneKeywords = HarvestSafetyClassifier.ParseKeywordCsv(CustomIncludedStoneKeywords.Value),
@@ -219,6 +260,7 @@ public sealed class HarvestEverythingConfig
             HitCountMultiplier = Mathf.Clamp(HitCountMultiplier.Value, 0.25f, 3.0f),
             YieldMultiplier = Mathf.Clamp(YieldMultiplier.Value, 0.1f, 5.0f),
             ToolMode = ToolMode.Value,
+            EnableToolTierScaling = EnableToolTierScaling.Value,
         };
 
         CachedEnabled = Enabled.Value;
@@ -228,8 +270,13 @@ public sealed class HarvestEverythingConfig
         CachedHarvestRange = Mathf.Clamp(HarvestRange.Value, 2f, 8f);
         CachedConsumeToolDurability = ConsumeToolDurability.Value;
         CachedAllowLargeStructures = AllowLargeStructures.Value;
+        CachedEnableSmartLandmarkPropFallback = EnableSmartLandmarkPropFallback.Value;
+        CachedAllowHookCloseScrapeAboveWater = AllowHookCloseScrapeAboveWater.Value;
+        CachedEnableToolTierScaling = EnableToolTierScaling.Value;
         CachedShowCrosshairIndicator = ShowCrosshairIndicator.Value;
         CachedShowVanillaAimIcon = ShowVanillaAimIcon.Value;
+        CachedShowYieldPreviewOnHud = ShowYieldPreviewOnHud.Value;
+        CachedHudLanguage = HudLanguage.Value;
         CachedEnableHitPulseAndShrink = EnableHitPulseAndShrink.Value;
         CachedSyncPropBreakInMultiplayer = SyncPropBreakInMultiplayer.Value;
     }

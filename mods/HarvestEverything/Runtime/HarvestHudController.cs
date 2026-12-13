@@ -14,16 +14,27 @@ namespace RaftSimplified.HarvestEverything.Runtime;
 
 /// <summary>
 /// Keskin SDF Türkçe tipografi (0 bulanıklık) ve Raft'ın doğal ahşap/parşömen paletine %100 uyumlu,
-/// kare başına sıfır GC tahsisli (0 B/frame) nişangah altı hasat göstergesi ve F9 güvenlik bildirimi.
+/// kare başına sıfır GC tahsisli (0 B/frame) nişangah altı hasat göstergesi:
+/// - 27+ yerel dile uyumlu (TR/EN) özgül nesne arketipi + kalan vuruş
+/// - Vuruş sayısına bölünmüş dayanıklılık çubuğu çentikleri (önceden havuzlanmış)
+/// - İsteğe bağlı beklenen kaynak önizleme satırı ve F9 güvenlik bildirimi
 /// </summary>
 internal sealed class HarvestHudController : MonoBehaviour
 {
     private const string SharedTurkishSdfAssetName = "RaftTurkishFallback_DynamicSDF";
     private const string RequiredTurkishGlyphs = "çÇğĞıİöÖşŞüÜ";
     private const float AimScanIntervalSeconds = 0.065f;
+    private const float LanguagePollIntervalSeconds = 2.0f;
     private const float ToastDisplayDurationSeconds = 1.85f;
+    private const int MaxSegmentDividers = HarvestHudTextTable.MaxCachedHitSlots - 1;
     private const string TurkishWarmupChars =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789çğıİöşüÇĞÖŞÜÂâÎîÛû•/()-:[]! ";
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789çğıİöşüÇĞÖŞÜÂâÎîÛû•·/()-:[]! ";
+
+    private static readonly AccessTools.FieldRef<object, string?> CurrentLanguageFieldRef =
+        AccessTools.FieldRefAccess<string?>(typeof(LocalizationManager), "mCurrentLanguage");
+
+    private static readonly AccessTools.FieldRef<object, string?> CurrentLanguageCodeFieldRef =
+        AccessTools.FieldRefAccess<string?>(typeof(LocalizationManager), "mLanguageCode");
 
     private static HarvestHudController? _instance;
     private static bool _isEnsuringI2Sources;
@@ -34,12 +45,18 @@ internal sealed class HarvestHudController : MonoBehaviour
     private RectTransform? _canvasRect;
     private CanvasGroup? _pillGroup;
     private RectTransform? _pillRect;
+    private RectTransform? _labelRect;
+    private RectTransform? _barTrackRect;
     private int _lastPillScreenW = -1;
     private int _lastPillScreenH = -1;
     private float _lastPillCanvasH = -1f;
     private TextMeshProUGUI? _labelText;
+    private TextMeshProUGUI? _yieldPreviewText;
+    private GameObject? _yieldPreviewObject;
     private GameObject? _barTrackObject;
     private Image? _barFillImage;
+    private RectTransform?[] _segmentDividers = new RectTransform?[MaxSegmentDividers];
+    private int _lastSegmentTotalHits = -1;
 
     private Sprite? _pillSprite;
     private Sprite? _barTrackSprite;
@@ -51,14 +68,18 @@ internal sealed class HarvestHudController : MonoBehaviour
     private TMP_FontAsset? _createdTmpFont;
 
     private float _nextAimScanTime;
+    private float _nextLanguagePollTime;
+    private bool _cachedIsTurkish = true;
     private float _targetAlpha;
     private float _currentAlpha;
     private float _targetFill = 1f;
     private float _currentFill = 1f;
     private float _toastUntilTime;
     private string? _lastDisplayedText;
+    private string? _lastDisplayedYieldText;
     private HarvestMaterialKind _lastMaterialColorKind;
     private bool _barTrackVisible = true;
+    private bool _yieldPreviewVisible = true;
     private bool _ownsVanillaAimSprite;
     private int _inspectedTargetId;
 
@@ -132,6 +153,8 @@ internal sealed class HarvestHudController : MonoBehaviour
         _instance._toastUntilTime = 0f;
         _instance.ApplyTargetIndicatorState(
             outcome.MaterialKind,
+            outcome.SubSpecies,
+            outcome.Archetype,
             outcome.RemainingHits,
             outcome.TotalHitsRequired,
             snapFillImmediate: false);
@@ -150,9 +173,6 @@ internal sealed class HarvestHudController : MonoBehaviour
             Plugin.Log?.LogWarning($"HarvestHudController baslangic kurulumu atlandi: {ex.Message}");
         }
     }
-
-    private int _lastHeldItemIndex = -999;
-    private HarvestToolKind _lastResolvedNonHookTool = HarvestToolKind.None;
 
     private void Update()
     {
@@ -173,6 +193,7 @@ internal sealed class HarvestHudController : MonoBehaviour
             return;
         }
 
+        UpdateLanguageCacheIfNeeded(unscaledNow);
         UpdateResponsivePillOffsetIfChanged();
 
         CanvasHelper? canvasHelper = ComponentManager<CanvasHelper>.Value;
@@ -219,8 +240,8 @@ internal sealed class HarvestHudController : MonoBehaviour
             return;
         }
 
-        HarvestToolKind heldTool = ResolveHeldHarvestTool(localPlayer);
-        if (heldTool == HarvestToolKind.None || !HarvestRuntimeController.CanHarvestRightNow())
+        if (!ResolveActiveAimTool(localPlayer, out HarvestToolKind heldTool, out float effectiveRange) ||
+            !HarvestRuntimeController.CanHarvestRightNow())
         {
             _targetAlpha = 0f;
             _inspectedTargetId = 0;
@@ -232,15 +253,89 @@ internal sealed class HarvestHudController : MonoBehaviour
         if (unscaledNow >= _nextAimScanTime)
         {
             _nextAimScanTime = unscaledNow + AimScanIntervalSeconds;
-            RefreshAimTarget(canvasHelper, heldTool);
+            RefreshAimTarget(canvasHelper, heldTool, effectiveRange);
         }
 
         AnimateHud(dt);
     }
 
-    private void RefreshAimTarget(CanvasHelper canvasHelper, HarvestToolKind heldTool)
+    private void UpdateLanguageCacheIfNeeded(float unscaledNow)
     {
-        float range = Plugin.Settings.CachedHarvestRange;
+        HarvestLanguageMode mode = Plugin.Settings.CachedHudLanguage;
+        if (mode == HarvestLanguageMode.Turkish)
+        {
+            _cachedIsTurkish = true;
+            return;
+        }
+
+        if (mode == HarvestLanguageMode.English)
+        {
+            _cachedIsTurkish = false;
+            return;
+        }
+
+        if (unscaledNow < _nextLanguagePollTime)
+        {
+            return;
+        }
+
+        _nextLanguagePollTime = unscaledNow + LanguagePollIntervalSeconds;
+        try
+        {
+            string? lang = CurrentLanguageFieldRef(null!);
+            string? code = CurrentLanguageCodeFieldRef(null!);
+            if (string.IsNullOrEmpty(lang) && string.IsNullOrEmpty(code))
+            {
+                return;
+            }
+
+            bool isTr =
+                (!string.IsNullOrEmpty(lang) &&
+                 (lang!.IndexOf("turk", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                  lang.IndexOf("türk", StringComparison.OrdinalIgnoreCase) >= 0)) ||
+                (!string.IsNullOrEmpty(code) &&
+                 code!.StartsWith("tr", StringComparison.OrdinalIgnoreCase));
+
+            _cachedIsTurkish = isTr;
+        }
+        catch
+        {
+            // Mevcut dil önbelleğini koru
+        }
+    }
+
+    private bool ResolveActiveAimTool(Network_Player localPlayer, out HarvestToolKind toolKind, out float range)
+    {
+        range = Plugin.Settings.CachedHarvestRange;
+        if (!HarvestRuntimeController.TryResolveHeldTool(localPlayer, out toolKind, out _))
+        {
+            return false;
+        }
+
+        if (toolKind == HarvestToolKind.Hook)
+        {
+            PersonController? pc = localPlayer.PersonController;
+            bool underwater = pc != null && (pc.SubmersionState != SubmersionState.None || pc.controllerType == ControllerType.Water);
+            if (underwater)
+            {
+                return true;
+            }
+
+            if (Plugin.Settings.CachedAllowHookCloseScrapeAboveWater)
+            {
+                range = HarvestRuntimeController.GetEffectiveCloseHookRange();
+                return true;
+            }
+
+            toolKind = HarvestToolKind.None;
+            return false;
+        }
+
+        return true;
+    }
+
+    private void RefreshAimTarget(CanvasHelper canvasHelper, HarvestToolKind heldTool, float range)
+    {
         if (!Helper.HitAtCursor(out RaycastHit hit, range, HarvestRuntimeController.GetHarvestRaycastMask(), QueryTriggerInteraction.Ignore) ||
             hit.collider == null)
         {
@@ -284,6 +379,8 @@ internal sealed class HarvestHudController : MonoBehaviour
         {
             ApplyTargetIndicatorState(
                 classification.MaterialKind,
+                classification.SubSpecies,
+                classification.Archetype,
                 remainingHits,
                 totalHits,
                 snapFillImmediate: changedTarget);
@@ -296,17 +393,32 @@ internal sealed class HarvestHudController : MonoBehaviour
 
     private void ApplyTargetIndicatorState(
         HarvestMaterialKind kind,
+        TreeSubSpecies subSpecies,
+        HarvestPropArchetype archetype,
         int remainingHits,
         int totalHits,
         bool snapFillImmediate)
     {
-        SetBarTrackVisible(true);
+        bool showYieldPreview = Plugin.Settings != null && Plugin.Settings.CachedShowYieldPreviewOnHud;
+        string yieldPreview = showYieldPreview
+            ? HarvestHudTextTable.GetYieldPreview(kind, subSpecies, _cachedIsTurkish)
+            : string.Empty;
+        bool hasYieldLine = yieldPreview.Length > 0;
 
-        string readout = HarvestHudTextTable.GetTargetReadout(kind, remainingHits, totalHits);
+        SetPillLayoutMode(barVisible: true, yieldVisible: hasYieldLine);
+        UpdateSegmentDividers(totalHits);
+
+        string readout = HarvestHudTextTable.GetTargetReadout(archetype, remainingHits, totalHits, _cachedIsTurkish);
         if (!ReferenceEquals(_lastDisplayedText, readout) && _labelText != null)
         {
             _labelText.text = readout;
             _lastDisplayedText = readout;
+        }
+
+        if (hasYieldLine && !ReferenceEquals(_lastDisplayedYieldText, yieldPreview) && _yieldPreviewText != null)
+        {
+            _yieldPreviewText.text = yieldPreview;
+            _lastDisplayedYieldText = yieldPreview;
         }
 
         if (_lastMaterialColorKind != kind && _barFillImage != null)
@@ -329,15 +441,48 @@ internal sealed class HarvestHudController : MonoBehaviour
         _targetAlpha = 1f;
     }
 
+    private void UpdateSegmentDividers(int totalHits)
+    {
+        int clamped = Mathf.Clamp(totalHits, 1, HarvestHudTextTable.MaxCachedHitSlots);
+        if (_lastSegmentTotalHits == clamped)
+        {
+            return;
+        }
+
+        _lastSegmentTotalHits = clamped;
+        int needed = clamped - 1;
+        for (int i = 0; i < MaxSegmentDividers; i++)
+        {
+            RectTransform? notch = _segmentDividers[i];
+            if (notch == null)
+            {
+                continue;
+            }
+
+            if (i < needed)
+            {
+                float frac = (float)(i + 1) / clamped;
+                notch.anchorMin = new Vector2(frac, 0f);
+                notch.anchorMax = new Vector2(frac, 1f);
+                notch.anchoredPosition = Vector2.zero;
+                if (!notch.gameObject.activeSelf)
+                {
+                    notch.gameObject.SetActive(true);
+                }
+            }
+            else if (notch.gameObject.activeSelf)
+            {
+                notch.gameObject.SetActive(false);
+            }
+        }
+    }
+
     private void ShowModeToast(bool isEnabled, float unscaledNow)
     {
         _toastUntilTime = unscaledNow + ToastDisplayDurationSeconds;
-        SetBarTrackVisible(false);
+        SetPillLayoutMode(barVisible: false, yieldVisible: false);
 
-        string toast = isEnabled
-            ? HarvestHudTextTable.ModeEnabledToast
-            : HarvestHudTextTable.ModeProtectedToast;
-
+        string toast = HarvestHudTextTable.GetModeToast(isEnabled, _cachedIsTurkish);
         if (!ReferenceEquals(_lastDisplayedText, toast) && _labelText != null)
         {
             _labelText.text = toast;
@@ -369,22 +514,72 @@ internal sealed class HarvestHudController : MonoBehaviour
         }
     }
 
-    private void SetBarTrackVisible(bool visible)
+    private void SetPillLayoutMode(bool barVisible, bool yieldVisible)
     {
-        if (_barTrackVisible == visible)
+        if (_barTrackVisible == barVisible && _yieldPreviewVisible == yieldVisible)
         {
             return;
         }
 
-        _barTrackVisible = visible;
+        _barTrackVisible = barVisible;
+        _yieldPreviewVisible = yieldVisible;
+
         if (_barTrackObject != null)
         {
-            _barTrackObject.SetActive(visible);
+            _barTrackObject.SetActive(barVisible);
+        }
+
+        if (_yieldPreviewObject != null)
+        {
+            _yieldPreviewObject.SetActive(barVisible && yieldVisible);
         }
 
         if (_pillRect != null)
         {
-            _pillRect.sizeDelta = visible ? new Vector2(180f, 38f) : new Vector2(236f, 30f);
+            if (!barVisible)
+            {
+                _pillRect.sizeDelta = new Vector2(240f, 30f);
+            }
+            else if (yieldVisible)
+            {
+                _pillRect.sizeDelta = new Vector2(224f, 54f);
+            }
+            else
+            {
+                _pillRect.sizeDelta = new Vector2(210f, 40f);
+            }
+        }
+
+        if (_labelRect != null)
+        {
+            if (!barVisible)
+            {
+                _labelRect.anchorMin = new Vector2(0f, 0f);
+                _labelRect.anchorMax = new Vector2(1f, 1f);
+                _labelRect.offsetMin = new Vector2(12f, 2f);
+                _labelRect.offsetMax = new Vector2(-12f, -2f);
+            }
+            else if (yieldVisible)
+            {
+                _labelRect.anchorMin = new Vector2(0f, 1f);
+                _labelRect.anchorMax = new Vector2(1f, 1f);
+                _labelRect.pivot = new Vector2(0.5f, 1f);
+                _labelRect.anchoredPosition = new Vector2(0f, -2f);
+                _labelRect.sizeDelta = new Vector2(-20f, 22f);
+            }
+            else
+            {
+                _labelRect.anchorMin = new Vector2(0f, 1f);
+                _labelRect.anchorMax = new Vector2(1f, 1f);
+                _labelRect.pivot = new Vector2(0.5f, 1f);
+                _labelRect.anchoredPosition = new Vector2(0f, -3f);
+                _labelRect.sizeDelta = new Vector2(-20f, 22f);
+            }
+        }
+
+        if (_barTrackRect != null && barVisible)
+        {
+            _barTrackRect.anchoredPosition = yieldVisible ? new Vector2(0f, 20f) : new Vector2(0f, 6f);
         }
     }
 
@@ -447,67 +642,6 @@ internal sealed class HarvestHudController : MonoBehaviour
         controller._ownsVanillaAimSprite = false;
     }
 
-    private HarvestToolKind ResolveHeldHarvestTool(Network_Player localPlayer)
-    {
-        PlayerItemManager? itemMgr = localPlayer.PlayerItemManager;
-        if ((object?)itemMgr == null || itemMgr.useItemController == null)
-        {
-            _lastHeldItemIndex = -999;
-            _lastResolvedNonHookTool = HarvestToolKind.None;
-            return HarvestToolKind.None;
-        }
-
-        Item_Base? heldItem = itemMgr.useItemController.GetCurrentItemInHand();
-        if ((object?)heldItem == null || heldItem == null)
-        {
-            _lastHeldItemIndex = -999;
-            _lastResolvedNonHookTool = HarvestToolKind.None;
-            return HarvestToolKind.None;
-        }
-
-        int uniqueIndex = heldItem.UniqueIndex;
-        if (uniqueIndex == _lastHeldItemIndex && _lastResolvedNonHookTool != HarvestToolKind.Hook)
-        {
-            return _lastResolvedNonHookTool;
-        }
-
-        _lastHeldItemIndex = uniqueIndex;
-        string name = heldItem.UniqueName ?? string.Empty;
-        if (name.StartsWith("Axe", StringComparison.Ordinal))
-        {
-            _lastResolvedNonHookTool = HarvestToolKind.Axe;
-            return HarvestToolKind.Axe;
-        }
-
-        if (string.Equals(name, "Machete", StringComparison.Ordinal))
-        {
-            _lastResolvedNonHookTool = HarvestToolKind.Machete;
-            return HarvestToolKind.Machete;
-        }
-
-        if (string.Equals(name, "Shovel", StringComparison.Ordinal))
-        {
-            _lastResolvedNonHookTool = HarvestToolKind.Shovel;
-            return HarvestToolKind.Shovel;
-        }
-
-        if (name.StartsWith("Hook_", StringComparison.Ordinal))
-        {
-            _lastResolvedNonHookTool = HarvestToolKind.Hook;
-            // Kanca su üstünde fırlatma aracıyken su altında doğal kazı/söküm aletidir
-            PersonController? pc = localPlayer.PersonController;
-            if (pc != null && (pc.SubmersionState != SubmersionState.None || pc.controllerType == ControllerType.Water))
-            {
-                return HarvestToolKind.Hook;
-            }
-
-            return HarvestToolKind.None;
-        }
-
-        _lastResolvedNonHookTool = HarvestToolKind.None;
-        return HarvestToolKind.None;
-    }
-
     private static AimSprite MapToolToAimSprite(HarvestToolKind tool) =>
         tool switch
         {
@@ -515,20 +649,24 @@ internal sealed class HarvestHudController : MonoBehaviour
             HarvestToolKind.Machete => AimSprite.Macheteable,
             HarvestToolKind.Shovel => AimSprite.Shovelable,
             HarvestToolKind.Hook => AimSprite.Mineable,
+            HarvestToolKind.Shears => AimSprite.Shearable,
             _ => AimSprite.Default,
         };
 
     private static Color GetMaterialAccentColor(HarvestMaterialKind kind) =>
         kind switch
         {
-            // Ekran Görüntüsü 1 & 2 doğal parşömen/ada paleti (sıfır neon)
-            HarvestMaterialKind.Wood => new Color(0.784f, 0.678f, 0.471f, 0.98f),    // #C8AD78
-            HarvestMaterialKind.Foliage => new Color(0.510f, 0.659f, 0.365f, 0.98f), // #82A85D
-            HarvestMaterialKind.Crate => new Color(0.831f, 0.608f, 0.345f, 0.98f),   // #D49B58
-            HarvestMaterialKind.Stone => new Color(0.710f, 0.686f, 0.635f, 0.98f),   // #B5AFA2
-            HarvestMaterialKind.Metal => new Color(0.624f, 0.698f, 0.741f, 0.98f),   // #9FB2BD
-            HarvestMaterialKind.Plastic => new Color(0.478f, 0.698f, 0.749f, 0.98f), // #7AB2BF
-            HarvestMaterialKind.Glass => new Color(0.769f, 0.851f, 0.871f, 0.98f),   // #C4D9DE
+            // Doğal parşömen/ada paleti (sıfır neon)
+            HarvestMaterialKind.Wood => new Color(0.784f, 0.678f, 0.471f, 0.98f),          // #C8AD78
+            HarvestMaterialKind.Foliage => new Color(0.510f, 0.659f, 0.365f, 0.98f),       // #82A85D
+            HarvestMaterialKind.Crate => new Color(0.831f, 0.608f, 0.345f, 0.98f),         // #D49B58
+            HarvestMaterialKind.Stone => new Color(0.710f, 0.686f, 0.635f, 0.98f),         // #B5AFA2
+            HarvestMaterialKind.Metal => new Color(0.624f, 0.698f, 0.741f, 0.98f),         // #9FB2BD
+            HarvestMaterialKind.Plastic => new Color(0.478f, 0.698f, 0.749f, 0.98f),       // #7AB2BF
+            HarvestMaterialKind.Glass => new Color(0.769f, 0.851f, 0.871f, 0.98f),         // #C4D9DE
+            HarvestMaterialKind.Fabric => new Color(0.820f, 0.753f, 0.616f, 0.98f),        // #D1C09D
+            HarvestMaterialKind.ClayAndCeramic => new Color(0.780f, 0.541f, 0.396f, 0.98f),// #C78A65
+            HarvestMaterialKind.TechScrap => new Color(0.765f, 0.616f, 0.431f, 0.98f),     // #C39D6E
             _ => new Color(0.784f, 0.678f, 0.471f, 0.98f),
         };
 
@@ -558,71 +696,67 @@ internal sealed class HarvestHudController : MonoBehaviour
         _pillRect.anchorMax = new Vector2(0.5f, 0.5f);
         _pillRect.pivot = new Vector2(0.5f, 1f);
         _pillRect.anchoredPosition = new Vector2(0f, -44f);
-        _pillRect.sizeDelta = new Vector2(180f, 38f);
+        _pillRect.sizeDelta = new Vector2(224f, 54f);
 
         _pillGroup = pillObj.AddComponent<CanvasGroup>();
         _pillGroup.alpha = 0f;
         _pillGroup.interactable = false;
         _pillGroup.blocksRaycasts = false;
 
-        // PlayerCompass gibi kenarsız yumuşak vinyet arka plan
         Image pillBg = pillObj.AddComponent<Image>();
         pillBg.sprite = _pillSprite;
         pillBg.type = Image.Type.Simple;
         pillBg.raycastTarget = false;
 
-        // Başlık / Kalan vuruş metni (PlayerCompass stili tek geçişli SDF Underlay gölgeli fildişi)
-        var labelObj = new GameObject("Label");
-        labelObj.transform.SetParent(pillObj.transform, worldPositionStays: false);
-        RectTransform labelRect = labelObj.AddComponent<RectTransform>();
-        labelRect.anchorMin = new Vector2(0f, 0.34f);
-        labelRect.anchorMax = new Vector2(1f, 1f);
-        labelRect.offsetMin = new Vector2(12f, 1f);
-        labelRect.offsetMax = new Vector2(-12f, -2f);
-
-        _labelText = labelObj.AddComponent<TextMeshProUGUI>();
         TMP_FontAsset? resolvedFont = ResolveCrispTurkishTmpFont();
-        if (resolvedFont != null)
+        if (resolvedFont != null && resolvedFont.material != null && resolvedFont.material.shader != null)
         {
-            _labelText.font = resolvedFont;
-            if (resolvedFont.material != null && resolvedFont.material.shader != null)
+            ShaderUtilities.GetShaderPropertyIDs();
+            var mat = new Material(resolvedFont.material)
             {
-                ShaderUtilities.GetShaderPropertyIDs();
-                var mat = new Material(resolvedFont.material)
-                {
-                    name = "RaftSimplified_HarvestHud_UnderlaySDF",
-                    hideFlags = HideFlags.HideAndDontSave,
-                };
-                mat.EnableKeyword(ShaderUtilities.Keyword_Underlay);
-                if (mat.HasProperty(ShaderUtilities.ID_UnderlayColor))
-                {
-                    mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0.03f, 0.02f, 0.01f, 0.85f));
-                }
-                if (mat.HasProperty(ShaderUtilities.ID_UnderlayOffsetX))
-                {
-                    mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.38f);
-                }
-                if (mat.HasProperty(ShaderUtilities.ID_UnderlayOffsetY))
-                {
-                    mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.48f);
-                }
-                if (mat.HasProperty(ShaderUtilities.ID_UnderlayDilate))
-                {
-                    mat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.10f);
-                }
-                if (mat.HasProperty(ShaderUtilities.ID_UnderlaySoftness))
-                {
-                    mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.22f);
-                }
-
-                _labelUnderlayMaterial = mat;
-                _labelText.fontSharedMaterial = mat;
+                name = "RaftSimplified_HarvestHud_UnderlaySDF",
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            mat.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+            if (mat.HasProperty(ShaderUtilities.ID_UnderlayColor))
+            {
+                mat.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(0.03f, 0.02f, 0.01f, 0.85f));
             }
+            if (mat.HasProperty(ShaderUtilities.ID_UnderlayOffsetX))
+            {
+                mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.38f);
+            }
+            if (mat.HasProperty(ShaderUtilities.ID_UnderlayOffsetY))
+            {
+                mat.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.48f);
+            }
+            if (mat.HasProperty(ShaderUtilities.ID_UnderlayDilate))
+            {
+                mat.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.10f);
+            }
+            if (mat.HasProperty(ShaderUtilities.ID_UnderlaySoftness))
+            {
+                mat.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.22f);
+            }
+
+            _labelUnderlayMaterial = mat;
         }
 
+        // Başlık / Arketip + Kalan vuruş metni
+        var labelObj = new GameObject("Label");
+        labelObj.transform.SetParent(pillObj.transform, worldPositionStays: false);
+        _labelRect = labelObj.AddComponent<RectTransform>();
+        _labelRect.anchorMin = new Vector2(0f, 1f);
+        _labelRect.anchorMax = new Vector2(1f, 1f);
+        _labelRect.pivot = new Vector2(0.5f, 1f);
+        _labelRect.anchoredPosition = new Vector2(0f, -2f);
+        _labelRect.sizeDelta = new Vector2(-20f, 22f);
+
+        _labelText = labelObj.AddComponent<TextMeshProUGUI>();
+        ApplyFontAndMaterial(_labelText, resolvedFont);
         _labelText.fontSize = 14f;
         _labelText.enableAutoSizing = true;
-        _labelText.fontSizeMin = 11f;
+        _labelText.fontSizeMin = 10.5f;
         _labelText.fontSizeMax = 14f;
         _labelText.fontStyle = FontStyles.Bold;
         _labelText.color = new Color(0.980f, 0.961f, 0.910f, 0.99f);
@@ -631,17 +765,17 @@ internal sealed class HarvestHudController : MonoBehaviour
         _labelText.overflowMode = TextOverflowModes.Ellipsis;
         _labelText.richText = false;
         _labelText.raycastTarget = false;
-        _labelText.extraPadding = true;
+        _labelText.extraPadding = false;
 
-        // Vanilla Ekran Görüntüsü 1 ahşap gömülü ince dayanıklılık çubuğu (#4A331C yuva + #3E2A17 dış kontur)
+        // Vanilla ahşap gömülü ince dayanıklılık çubuğu (#4A331C yuva + #3E2A17 dış kontur)
         _barTrackObject = new GameObject("ProgressTrack");
         _barTrackObject.transform.SetParent(pillObj.transform, worldPositionStays: false);
-        RectTransform trackRect = _barTrackObject.AddComponent<RectTransform>();
-        trackRect.anchorMin = new Vector2(0.5f, 0f);
-        trackRect.anchorMax = new Vector2(0.5f, 0f);
-        trackRect.pivot = new Vector2(0.5f, 0f);
-        trackRect.anchoredPosition = new Vector2(0f, 5f);
-        trackRect.sizeDelta = new Vector2(124f, 6f);
+        _barTrackRect = _barTrackObject.AddComponent<RectTransform>();
+        _barTrackRect.anchorMin = new Vector2(0.5f, 0f);
+        _barTrackRect.anchorMax = new Vector2(0.5f, 0f);
+        _barTrackRect.pivot = new Vector2(0.5f, 0f);
+        _barTrackRect.anchoredPosition = new Vector2(0f, 20f);
+        _barTrackRect.sizeDelta = new Vector2(142f, 7f);
 
         Image trackBg = _barTrackObject.AddComponent<Image>();
         trackBg.sprite = _barTrackSprite;
@@ -665,6 +799,65 @@ internal sealed class HarvestHudController : MonoBehaviour
         _barFillImage.fillAmount = 1f;
         _barFillImage.color = GetMaterialAccentColor(HarvestMaterialKind.Wood);
         _barFillImage.raycastTarget = false;
+
+        // Önceden tahsis edilmiş vuruş çentikleri (0 runtime Instantiate)
+        Color dividerColor = new(0.145f, 0.094f, 0.047f, 0.82f);
+        for (int i = 0; i < MaxSegmentDividers; i++)
+        {
+            var divObj = new GameObject("SegDiv");
+            divObj.transform.SetParent(_barTrackObject.transform, worldPositionStays: false);
+            RectTransform divRect = divObj.AddComponent<RectTransform>();
+            divRect.anchorMin = new Vector2(0.5f, 0f);
+            divRect.anchorMax = new Vector2(0.5f, 1f);
+            divRect.pivot = new Vector2(0.5f, 0.5f);
+            divRect.sizeDelta = new Vector2(1.25f, -2f);
+            divRect.anchoredPosition = Vector2.zero;
+
+            Image divImg = divObj.AddComponent<Image>();
+            divImg.color = dividerColor;
+            divImg.raycastTarget = false;
+
+            divObj.SetActive(false);
+            _segmentDividers[i] = divRect;
+        }
+
+        // İnce beklenen kaynak önizleme satırı (0 B/frame)
+        _yieldPreviewObject = new GameObject("YieldPreview");
+        _yieldPreviewObject.transform.SetParent(pillObj.transform, worldPositionStays: false);
+        RectTransform yieldRect = _yieldPreviewObject.AddComponent<RectTransform>();
+        yieldRect.anchorMin = new Vector2(0f, 0f);
+        yieldRect.anchorMax = new Vector2(1f, 0f);
+        yieldRect.pivot = new Vector2(0.5f, 0f);
+        yieldRect.anchoredPosition = new Vector2(0f, 3f);
+        yieldRect.sizeDelta = new Vector2(-20f, 16f);
+
+        _yieldPreviewText = _yieldPreviewObject.AddComponent<TextMeshProUGUI>();
+        ApplyFontAndMaterial(_yieldPreviewText, resolvedFont);
+        _yieldPreviewText.fontSize = 10.5f;
+        _yieldPreviewText.enableAutoSizing = true;
+        _yieldPreviewText.fontSizeMin = 8.5f;
+        _yieldPreviewText.fontSizeMax = 10.5f;
+        _yieldPreviewText.fontStyle = FontStyles.Normal;
+        _yieldPreviewText.color = new Color(0.910f, 0.871f, 0.776f, 0.86f);
+        _yieldPreviewText.alignment = TextAlignmentOptions.Center;
+        _yieldPreviewText.enableWordWrapping = false;
+        _yieldPreviewText.overflowMode = TextOverflowModes.Ellipsis;
+        _yieldPreviewText.richText = false;
+        _yieldPreviewText.raycastTarget = false;
+        _yieldPreviewText.extraPadding = false;
+    }
+
+    private void ApplyFontAndMaterial(TextMeshProUGUI textComponent, TMP_FontAsset? resolvedFont)
+    {
+        if (resolvedFont != null)
+        {
+            textComponent.font = resolvedFont;
+        }
+
+        if (_labelUnderlayMaterial != null)
+        {
+            textComponent.fontSharedMaterial = _labelUnderlayMaterial;
+        }
     }
 
     private TMP_FontAsset? ResolveCrispTurkishTmpFont()
@@ -689,7 +882,6 @@ internal sealed class HarvestHudController : MonoBehaviour
         }
 
         // 2. Oncelik: Raft'in gomulu font verisi ("Include Font Data") tasiyan Noto/Roboto TTF fontundan SDF uret.
-        // ASLA Font.CreateDynamicFontFromOSFont(...) veya builtin Arial.ttf uzerinde CreateFontAsset cagrilmaz!
         Font? bundledSource = TryFindBundledRaftDynamicFont();
         if (bundledSource != null)
         {
@@ -736,7 +928,7 @@ internal sealed class HarvestHudController : MonoBehaviour
             }
         }
 
-        // 3. Oncelik: Raft'in kendi paketli TMP_FontAsset varliklari (NotoSans-ExtraCondensedSemiBold SDF / calibrib SDF 2 / default)
+        // 3. Oncelik: Raft'in kendi paketli TMP_FontAsset varliklari
         return TryFindBundledRaftTmpFontAsset();
     }
 

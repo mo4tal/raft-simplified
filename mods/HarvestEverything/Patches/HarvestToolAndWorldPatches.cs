@@ -1,4 +1,5 @@
 using System;
+using FMODUnity;
 using HarmonyLib;
 using RaftSimplified.HarvestEverything.Core;
 using RaftSimplified.HarvestEverything.Runtime;
@@ -15,6 +16,8 @@ internal static class HarvestToolAndWorldPatches
     private const byte AxeStateOutsideMask = 1;
     private const byte AxeStateInsideMask = 2;
 
+    private const float ShearSnipIntervalSeconds = 0.42f;
+
     private static readonly AccessTools.FieldRef<Axe, Network_Player> AxePlayerNetworkRef =
         AccessTools.FieldRefAccess<Axe, Network_Player>("playerNetwork");
 
@@ -23,6 +26,9 @@ internal static class HarvestToolAndWorldPatches
 
     private static readonly AccessTools.FieldRef<UsableTool, Network_Player> UsableToolPlayerRef =
         AccessTools.FieldRefAccess<UsableTool, Network_Player>("playerNetwork");
+
+    private static readonly AccessTools.FieldRef<UsableTool, bool> UsableToolIsHoldingRef =
+        AccessTools.FieldRefAccess<UsableTool, bool>("isHoldingUseButton");
 
     private static readonly AccessTools.FieldRef<MeleeWeapon, float> MeleeAttackRangeRef =
         AccessTools.FieldRefAccess<MeleeWeapon, float>("attackRange");
@@ -42,10 +48,19 @@ internal static class HarvestToolAndWorldPatches
     private static readonly AccessTools.FieldRef<Hook, PersonController> HookPersonControllerRef =
         AccessTools.FieldRefAccess<Hook, PersonController>("personController");
 
-    private const float HookScrapeIntervalSeconds = 0.55f;
+    private static readonly AccessTools.FieldRef<Hook, StudioEventEmitter?> HookGatherEmitterRef =
+        AccessTools.FieldRefAccess<Hook, StudioEventEmitter?>("eventEmitter_gather");
+
     private static float _hookScrapeTimer;
     private static int _hookScrapeTargetId;
+    private static bool _hookAboveWaterLocked;
+    private static bool _hookAboveWaterAnimActive;
+
     private static int _customShovelActiveInstanceId;
+
+    private static int _customShearActiveInstanceId;
+    private static int _shearTargetId;
+    private static float _shearSnipTimer;
 
     // =========================================================================
     // 1. BALTA (Axe_Stone, Axe, Axe_Titanium) -> Axe.OnAxeHit()
@@ -143,7 +158,7 @@ internal static class HarvestToolAndWorldPatches
     [HarmonyPrefix]
     private static void MacheteOnMeleeHitPrefix(Machete __instance, out bool __state)
     {
-        __state = false; // __state == true ise çevre hasadı denenecek
+        __state = false;
         if (__instance == null || !__instance.gameObject.activeInHierarchy || !HarvestRuntimeController.CanHarvestRightNow())
         {
             return;
@@ -320,7 +335,6 @@ internal static class HarvestToolAndWorldPatches
             return;
         }
 
-        // Vanilla toprak yığını veya gömülü hazine noktası kazılıyorsa müdahale etme
         if (ShovelCurrentTargetRef(__instance) != null && UseableIsChannelingRef(__instance))
         {
             return;
@@ -381,8 +395,331 @@ internal static class HarvestToolAndWorldPatches
     }
 
     // =========================================================================
-    // 4. KANCA (Hook_Plastic, Hook_Scrap, Hook_Titanium) -> Hook.HandleGathering(PickupItem)
+    // 4. MAKAS (Shear / ResourceCollector_Shear) -> Çalı, Bitki, Sarmaşık ve Kumaş Hasadı
+    //    Evcil hayvan (Lama / ResourceRegenerative) kırkımına ASLA müdahale etmez!
     // =========================================================================
+
+    [HarmonyPatch(typeof(ResourceCollector), nameof(ResourceCollector.ChannelItem), new Type[0])]
+    [HarmonyPostfix]
+    private static void ResourceCollectorChannelItemPostfix(ResourceCollector __instance, ref bool __result)
+    {
+        if (__instance is not ResourceCollector_Shear shear)
+        {
+            return;
+        }
+
+        int instanceId = shear.GetInstanceID();
+        Network_Player? player = UsableToolPlayerRef(shear);
+        if (player == null || !player.IsLocalPlayer)
+        {
+            return;
+        }
+
+        // Vanilla kırkılabilir evcil hayvan (Lama) bulunduysa kesinlikle dokunma
+        if (__result)
+        {
+            ResetCustomShearState(player, clearLoadCircle: false);
+            return;
+        }
+
+        try
+        {
+            if (!shear.gameObject.activeInHierarchy || !HarvestRuntimeController.CanHarvestRightNow())
+            {
+                ResetCustomShearState(player, clearLoadCircle: true);
+                return;
+            }
+
+            // Hayvan / ResourceRegenerative üstüne bakılıyorsa (henüz yünü çıkmamış olsa bile) ASLA müdahale etme
+            if (Helper.HitAtCursor(out RaycastHit animalHit, 3.5f, shear.toolInteractableLayer) &&
+                animalHit.collider != null)
+            {
+                Transform t = animalHit.collider.transform;
+                if (t.GetComponentInParent<AI_NetworkBehaviour>() != null ||
+                    t.GetComponentInChildren<ResourceRegenerative>() != null ||
+                    t.GetComponentInParent<ResourceRegenerative>() != null)
+                {
+                    ResetCustomShearState(player, clearLoadCircle: true);
+                    return;
+                }
+            }
+
+            float range = Plugin.Settings.CachedHarvestRange;
+            if (!Helper.HitAtCursor(out RaycastHit hit, range, HarvestRuntimeController.GetHarvestRaycastMask(), QueryTriggerInteraction.Ignore) ||
+                hit.collider == null ||
+                !HarvestRuntimeController.TryInspectCollider(
+                    hit.collider,
+                    HarvestToolKind.Shears,
+                    out Transform? propRoot,
+                    out _,
+                    out _,
+                    out _) ||
+                propRoot == null)
+            {
+                ResetCustomShearState(player, clearLoadCircle: true);
+                return;
+            }
+
+            int targetId = propRoot.GetInstanceID();
+            if (targetId != _shearTargetId)
+            {
+                _shearTargetId = targetId;
+                _shearSnipTimer = 0f;
+            }
+
+            _customShearActiveInstanceId = instanceId;
+            if (player.Animator != null && player.Animator.anim != null)
+            {
+                player.Animator.anim.SetBool("ItemHit", true);
+            }
+
+            _shearSnipTimer += Time.deltaTime;
+            CanvasHelper? canvas = ComponentManager<CanvasHelper>.Value;
+            if (_shearSnipTimer >= ShearSnipIntervalSeconds)
+            {
+                _shearSnipTimer = 0f;
+                if (canvas != null)
+                {
+                    canvas.SetLoadCircle(state: false);
+                }
+
+                HarvestRuntimeController.TryProcessToolHit(
+                    player,
+                    HarvestToolKind.Shears,
+                    hit,
+                    vanillaAlreadyConsumedDurability: false,
+                    shearInstance: shear);
+            }
+            else if (canvas != null)
+            {
+                canvas.SetLoadCircle(Mathf.Clamp01(_shearSnipTimer / ShearSnipIntervalSeconds));
+            }
+        }
+        catch (Exception ex)
+        {
+            ResetCustomShearState(player, clearLoadCircle: true);
+            Plugin.Log.LogDebug($"Makas çevre hasadı işlenemedi: {ex.Message}");
+        }
+    }
+
+    [HarmonyPatch(typeof(ResourceCollector_Shear), "Update", new Type[0])]
+    [HarmonyPostfix]
+    private static void ShearUpdatePostfix(ResourceCollector_Shear __instance)
+    {
+        if (__instance == null || _customShearActiveInstanceId != __instance.GetInstanceID())
+        {
+            return;
+        }
+
+        if (!UsableToolIsHoldingRef(__instance) || CanvasHelper.ActiveMenu != MenuType.None)
+        {
+            Network_Player? player = UsableToolPlayerRef(__instance);
+            ResetCustomShearState(player, clearLoadCircle: true);
+        }
+    }
+
+    [HarmonyPatch(typeof(ResourceCollector_Shear), "OnToolDeSelect", new Type[0])]
+    [HarmonyPostfix]
+    private static void ShearOnDeSelectPostfix(ResourceCollector_Shear __instance)
+    {
+        if (__instance != null && _customShearActiveInstanceId == __instance.GetInstanceID())
+        {
+            Network_Player? player = UsableToolPlayerRef(__instance);
+            ResetCustomShearState(player, clearLoadCircle: true);
+        }
+    }
+
+    private static void ResetCustomShearState(Network_Player? player, bool clearLoadCircle)
+    {
+        bool wasActive = _customShearActiveInstanceId != 0 || _shearSnipTimer > 0f;
+        _customShearActiveInstanceId = 0;
+        _shearTargetId = 0;
+        _shearSnipTimer = 0f;
+
+        if (!wasActive)
+        {
+            return;
+        }
+
+        if (player != null && player.IsLocalPlayer && player.Animator != null && player.Animator.anim != null)
+        {
+            player.Animator.anim.SetBool("ItemHit", false);
+        }
+
+        if (clearLoadCircle)
+        {
+            CanvasHelper? canvas = ComponentManager<CanvasHelper>.Value;
+            if (canvas != null)
+            {
+                canvas.SetLoadCircle(state: false);
+            }
+        }
+    }
+
+    // =========================================================================
+    // 5. KANCA (Hook_Plastic, Hook_Scrap, Hook_Titanium) ->
+    //    (A) Su Altı Kazıma: Hook.HandleGathering(PickupItem)
+    //    (B) Su Üstü Yakın Mesafe Kazıma (<= 3.35m): Hook.Update Prefix/Postfix
+    //        (Denize kanca fırlatmayı ASLA engellemez!)
+    // =========================================================================
+
+    [HarmonyPatch(typeof(Hook), "Update", new Type[0])]
+    [HarmonyPrefix]
+    private static void HookUpdatePrefix(Hook __instance, out bool __state)
+    {
+        __state = false;
+        if (__instance == null || __instance.throwable == null)
+        {
+            return;
+        }
+
+        Network_Player? player = HookPlayerRef(__instance);
+        PersonController? pc = HookPersonControllerRef(__instance);
+        if (player == null || !player.IsLocalPlayer || pc == null)
+        {
+            return;
+        }
+
+        bool isAboveWaterOnGround = pc.SubmersionState == SubmersionState.None && pc.controllerType == ControllerType.Ground;
+        if (!isAboveWaterOnGround ||
+            CanvasHelper.ActiveMenu != MenuType.None ||
+            Plugin.Settings == null ||
+            !Plugin.Settings.CachedAllowHookCloseScrapeAboveWater ||
+            !HarvestRuntimeController.CanHarvestRightNow() ||
+            !__instance.throwable.InHand ||
+            __instance.throwable.InWater ||
+            __instance.throwable.GetChargeNormal() > 0.001f)
+        {
+            if (_hookAboveWaterLocked)
+            {
+                ReleaseAboveWaterHookLock(__instance, player, restoreCanThrow: isAboveWaterOnGround && __instance.throwable.InHand);
+            }
+
+            return;
+        }
+
+        // Vanilla su üstü PickupHook nesnesi varsa vanilla Hook.Update yönetir
+        if (player.GetMineableItemAtCursor() != null)
+        {
+            if (_hookAboveWaterLocked)
+            {
+                ReleaseAboveWaterHookLock(__instance, player, restoreCanThrow: false);
+            }
+
+            return;
+        }
+
+        float closeRange = HarvestRuntimeController.GetEffectiveCloseHookRange();
+        bool aimedAtCloseProp =
+            Helper.HitAtCursor(out RaycastHit hit, closeRange, HarvestRuntimeController.GetHarvestRaycastMask(), QueryTriggerInteraction.Ignore) &&
+            hit.collider != null &&
+            HarvestRuntimeController.TryInspectCollider(
+                hit.collider,
+                HarvestToolKind.Hook,
+                out _,
+                out _,
+                out _,
+                out _);
+
+        if (aimedAtCloseProp)
+        {
+            // Hook.Update içinde FinishGathering veya HookThrow tetiklenmeden doğal halat/katman
+            // çiziminin çalışması için geçici olarak kilidi açıp CanThrow'u kapatıyoruz; Postfix tekrar kilitler.
+            __instance.throwable.IsLocked = false;
+            __instance.throwable.CanThrow = false;
+            __state = true;
+        }
+        else if (_hookAboveWaterLocked)
+        {
+            ReleaseAboveWaterHookLock(__instance, player, restoreCanThrow: true);
+        }
+    }
+
+    [HarmonyPatch(typeof(Hook), "Update", new Type[0])]
+    [HarmonyPostfix]
+    private static void HookUpdatePostfix(Hook __instance, bool __state)
+    {
+        if (!__state || __instance == null || __instance.throwable == null)
+        {
+            return;
+        }
+
+        Network_Player? player = HookPlayerRef(__instance);
+        if (player == null || !player.IsLocalPlayer)
+        {
+            return;
+        }
+
+        try
+        {
+            // Throwable.HandleLocalClient'ın fırlatma şarjı başlatmasını kesin engelle
+            __instance.throwable.IsLocked = true;
+            __instance.throwable.CanThrow = false;
+            _hookAboveWaterLocked = true;
+
+            CustomInputConfig? inputCfg = SimpleMonoBehaviourSingleton<CustomInputConfig>.Instance;
+            bool pressingLmb = inputCfg != null && inputCfg.IsPressed(__instance.throwable.ThrowableAction, "LMB");
+            if (!pressingLmb)
+            {
+                if (_hookAboveWaterAnimActive)
+                {
+                    _hookAboveWaterAnimActive = false;
+                    if (player.Animator != null && player.Animator.anim != null)
+                    {
+                        player.Animator.anim.SetBool("ItemHit", false);
+                    }
+
+                    StopHookGatherSound(__instance);
+                }
+
+                ResetHookScrapeProgress();
+                return;
+            }
+
+            float closeRange = HarvestRuntimeController.GetEffectiveCloseHookRange();
+            if (!Helper.HitAtCursor(out RaycastHit hit, closeRange, HarvestRuntimeController.GetHarvestRaycastMask(), QueryTriggerInteraction.Ignore) ||
+                hit.collider == null ||
+                !HarvestRuntimeController.TryInspectCollider(
+                    hit.collider,
+                    HarvestToolKind.Hook,
+                    out Transform? propRoot,
+                    out _,
+                    out _,
+                    out _) ||
+                propRoot == null)
+            {
+                ResetHookScrapeProgress();
+                return;
+            }
+
+            if (player.Animator != null && player.Animator.anim != null)
+            {
+                player.Animator.anim.SetBool("ItemHit", true);
+                _hookAboveWaterAnimActive = true;
+            }
+
+            AdvanceHookScrapeTick(__instance, player, hit, propRoot);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogDebug($"Kanca su üstü yakın kazıma işlenemedi: {ex.Message}");
+        }
+    }
+
+    [HarmonyPatch(typeof(Hook), nameof(Hook.OnDeSelect), new Type[0])]
+    [HarmonyPostfix]
+    private static void HookOnDeSelectPostfix(Hook __instance)
+    {
+        if (__instance != null && _hookAboveWaterLocked)
+        {
+            Network_Player? player = HookPlayerRef(__instance);
+            ReleaseAboveWaterHookLock(__instance, player, restoreCanThrow: false);
+        }
+        else
+        {
+            ResetHookScrapeProgress();
+        }
+    }
 
     [HarmonyPatch(typeof(Hook), "HandleGathering", new[] { typeof(PickupItem) })]
     [HarmonyPostfix]
@@ -434,37 +771,83 @@ internal static class HarvestToolAndWorldPatches
                 return;
             }
 
-            int targetId = propRoot.GetInstanceID();
-            if (targetId != _hookScrapeTargetId)
-            {
-                _hookScrapeTargetId = targetId;
-                _hookScrapeTimer = 0f;
-            }
-
-            _hookScrapeTimer += Time.deltaTime;
-            CanvasHelper? canvas = ComponentManager<CanvasHelper>.Value;
-            if (_hookScrapeTimer >= HookScrapeIntervalSeconds)
-            {
-                _hookScrapeTimer = 0f;
-                if (canvas != null)
-                {
-                    canvas.SetLoadCircle(state: false);
-                }
-
-                HarvestRuntimeController.TryProcessToolHit(
-                    player,
-                    HarvestToolKind.Hook,
-                    hit,
-                    vanillaAlreadyConsumedDurability: false);
-            }
-            else if (canvas != null)
-            {
-                canvas.SetLoadCircle(Mathf.Clamp01(_hookScrapeTimer / HookScrapeIntervalSeconds));
-            }
+            AdvanceHookScrapeTick(__instance, player, hit, propRoot);
         }
         catch (Exception ex)
         {
             Plugin.Log.LogError($"Kanca su altı çevre hasadı işlenirken hata: {ex}");
+        }
+    }
+
+    private static void AdvanceHookScrapeTick(Hook hook, Network_Player player, RaycastHit hit, Transform propRoot)
+    {
+        int targetId = propRoot.GetInstanceID();
+        if (targetId != _hookScrapeTargetId)
+        {
+            _hookScrapeTargetId = targetId;
+            _hookScrapeTimer = 0f;
+        }
+
+        HarvestToolTier tier = HarvestRuntimeController.ResolveHeldToolTier(player);
+        float interval = HarvestYieldCalculator.GetHookScrapeIntervalSeconds(
+            tier,
+            Plugin.Settings != null && Plugin.Settings.CachedEnableToolTierScaling);
+
+        _hookScrapeTimer += Time.deltaTime;
+        CanvasHelper? canvas = ComponentManager<CanvasHelper>.Value;
+        if (_hookScrapeTimer >= interval)
+        {
+            _hookScrapeTimer = 0f;
+            if (canvas != null)
+            {
+                canvas.SetLoadCircle(state: false);
+            }
+
+            HarvestRuntimeController.TryProcessToolHit(
+                player,
+                HarvestToolKind.Hook,
+                hit,
+                vanillaAlreadyConsumedDurability: false,
+                hookInstance: hook,
+                explicitTier: tier);
+        }
+        else if (canvas != null)
+        {
+            canvas.SetLoadCircle(Mathf.Clamp01(_hookScrapeTimer / interval));
+        }
+    }
+
+    private static void ReleaseAboveWaterHookLock(Hook hook, Network_Player? player, bool restoreCanThrow)
+    {
+        _hookAboveWaterLocked = false;
+        if (_hookAboveWaterAnimActive)
+        {
+            _hookAboveWaterAnimActive = false;
+            if (player != null && player.IsLocalPlayer && player.Animator != null && player.Animator.anim != null)
+            {
+                player.Animator.anim.SetBool("ItemHit", false);
+            }
+        }
+
+        StopHookGatherSound(hook);
+        ResetHookScrapeProgress();
+
+        if (hook.throwable != null)
+        {
+            hook.throwable.IsLocked = false;
+            if (restoreCanThrow)
+            {
+                hook.throwable.ResetCanThrow();
+            }
+        }
+    }
+
+    private static void StopHookGatherSound(Hook hook)
+    {
+        StudioEventEmitter? gatherEmitter = HookGatherEmitterRef(hook);
+        if (gatherEmitter != null)
+        {
+            gatherEmitter.Stop();
         }
     }
 
@@ -484,7 +867,7 @@ internal static class HarvestToolAndWorldPatches
     }
 
     // =========================================================================
-    // 5. ADA (LANDMARK) VE DÜNYA YAŞAM DÖNGÜSÜ YAMALARI
+    // 6. ADA (LANDMARK) VE DÜNYA YAŞAM DÖNGÜSÜ YAMALARI
     // =========================================================================
 
     [HarmonyPatch(typeof(Landmark), nameof(Landmark.ResetPickups), new Type[0])]
@@ -506,12 +889,17 @@ internal static class HarvestToolAndWorldPatches
     private static void HelperOnLeaveGamePostfix()
     {
         _customShovelActiveInstanceId = 0;
+        _customShearActiveInstanceId = 0;
+        _shearTargetId = 0;
+        _shearSnipTimer = 0f;
+        _hookAboveWaterLocked = false;
+        _hookAboveWaterAnimActive = false;
         ResetHookScrapeProgress();
         HarvestRuntimeController.ResetWorldSession();
     }
 
     // =========================================================================
-    // 6. CO-OP ÇOK OYUNCULU KIRILMA EŞLEME (SIFIR CHAT SIZINTISI & SIFIR .RGD ETKİSİ)
+    // 7. CO-OP ÇOK OYUNCULU KIRILMA EŞLEME (SIFIR CHAT SIZINTISI & SIFIR .RGD ETKİSİ)
     // =========================================================================
 
     [HarmonyPatch(typeof(ChatManager), nameof(ChatManager.HandleChatMessageInput), new[] { typeof(string), typeof(Network_UserId) })]
